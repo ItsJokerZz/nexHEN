@@ -23,3 +23,4 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 ## v1.00 (unreleased)
 
 - First public release.
+- PS5: payloads installed with Payload Manager are listed, started, stopped and loaded at startup like any other payload.

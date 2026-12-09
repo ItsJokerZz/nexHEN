@@ -53,6 +53,8 @@ Payloads, plugins and packages are found in several places, so you can keep them
 
 "Each drive" means `/mnt/usb0` to `/mnt/usb7` and `/mnt/ext0` to `/mnt/ext7`. `payload.bin` and `eboot.bin` are never listed as payloads.
 
+On PS5, payloads installed with [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) are found too, in `/data/pldmgr/payloads/repo` and `/data/pldmgr/payloads/local`. They are searched after every folder above. A payload is known by its file name, so a file in an earlier folder wins over a Payload Manager copy with the same name. Choosing one to load at startup in nexHEN is separate from Payload Manager's own autoload; turn on only one of them for each payload, or it starts twice.
+
 ## config.ini
 
 Lines starting with `;` or `#` are comments. Values are `true`, `false` or whole numbers. When a setting changes, the toolbox rewrites the file and keeps only the comment lines that come with it.

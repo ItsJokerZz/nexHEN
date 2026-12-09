@@ -170,6 +170,24 @@ static void walk_storage(const std::string &folder, StorageKind kind,
   closedir(dir);
 }
 
+#ifdef __PROSPERO__
+// Payload Manager installs one payload per slot folder. Folders starting
+// with '.' are its in-progress transactions, so they are skipped.
+static void walk_payload_manager(StorageWalk &walk) {
+  for (const char *kind : {"repo", "local"}) {
+    const std::string root = std::string(PAYLOAD_MANAGER_DIR) + kind + '/';
+    std::vector<std::string> slots;
+
+    if (!list_dir(root, slots))
+      continue;
+
+    for (const std::string &slot : slots)
+      if (slot[0] != '.')
+        walk_storage(root + slot, storage_payloads, walk);
+  }
+}
+#endif
+
 static size_t drop_missing(StorageFiles &files) {
   size_t dropped = 0;
 
@@ -216,6 +234,10 @@ void rescan_storage(bool limited) {
 
   for (const std::string &folder : storage_folders("payloads"))
     walk_storage(folder, storage_payloads, walk);
+
+#ifdef __PROSPERO__
+  walk_payload_manager(walk);
+#endif
 
   for (const std::string &folder : storage_folders("plugins"))
     walk_storage(folder, storage_plugins, walk);

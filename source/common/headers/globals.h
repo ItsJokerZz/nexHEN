@@ -90,6 +90,10 @@ static inline void hen_tmp_prepare() {
 #define PKGS_DIR HEN_DIRECTORY "pkgs/"
 #define PLUGIN_DIR HEN_DIRECTORY "plugins/"
 
+// Payload Manager keeps each install in its own slot folder:
+// pldmgr/payloads/repo/<slot>/ and pldmgr/payloads/local/<slot>/
+#define PAYLOAD_MANAGER_DIR DATA_DIR "pldmgr/payloads/"
+
 #define DISC_PASS_MARKER HEN_TMP "nexhen-disc-pass"
 #define CLOCK_MARKER HEN_TMP "nexhen-clock"
 #define WELCOME_MARKER HEN_TMP "nexhen-welcome"
