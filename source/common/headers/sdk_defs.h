@@ -197,6 +197,7 @@ static_assert(sizeof(DceFlipStatus) == 72);
 
 #define SCE_NOTIFICATION_LOCAL_USER_ID_SYSTEM 0xFE
 
+#define SYSTEM_SERVICE_PARAM_ID_LANG 1
 #define SYSTEM_SERVICE_PARAM_ID_SYSTEM_NAME 6
 
 #define KERNEL_PRIO_FIFO_HIGHEST 0x100
@@ -273,6 +274,10 @@ __attribute__((weak)) int sceKernelGetThreadName(uint32_t tid, char *name);
 
 int sceKernelGetHwSerialNumber(char *out);
 int sceKernelGetHwModelName(char *out);
+#ifdef __ORBIS__
+__attribute__((weak))
+#endif
+int sceSystemServiceParamGetInt(int id, int *value);
 int sceSystemServiceParamGetString(int id, char *value, size_t size);
 
 __attribute__((weak)) int get_page_table_stats(int vm, int type, int *total,
