@@ -39,7 +39,7 @@ static int hint_right_checks = 0;
 
 struct HintItem {
   int guide_type;
-  const char *text;
+  lang_key label;
 };
 
 static std::string widget_name(MonoObject *widget) {
@@ -122,7 +122,7 @@ static MonoObject *build_hint_guide(MonoObject *root, const char *name,
   size_t added = 0;
 
   for (size_t i = 0; i < count; i++)
-    if (key_guide_add(guide, items[i].guide_type, items[i].text))
+    if (key_guide_add(guide, items[i].guide_type, tr(items[i].label)))
       added++;
 
   if (added != count || key_guide_count(guide) != (int)count) {
@@ -156,15 +156,15 @@ void spawn_hint_strip(MonoObject *page) {
                              mono_string_new(Root_Domain, kHintName)))
       return;
 
-  static const HintItem left[] = {{kGuideEnter, "Select"},
-                                  {kGuideBack, "Back"},
-                                  {kGuideTriangle, "Refresh"}};
+  static constexpr HintItem left[] = {{kGuideEnter, lang_key::hint_select},
+                                      {kGuideBack, lang_key::hint_back},
+                                      {kGuideTriangle, lang_key::hint_refresh}};
 
-  static const HintItem right[] = {{kGuideL1, "Move Up"},
-                                   {kGuideR1, "Move Down"}};
+  static constexpr HintItem right[] = {{kGuideL1, lang_key::hint_move_up},
+                                       {kGuideR1, lang_key::hint_move_down}};
 
-  static const HintItem confirm[] = {{kGuideEnter, "Confirm"},
-                                     {kGuideBack, "Back"}};
+  static constexpr HintItem confirm[] = {{kGuideEnter, lang_key::hint_confirm},
+                                         {kGuideBack, lang_key::hint_back}};
 
   const bool sorting = open_page == kFolderSortKey;
   size_t count = sorting             ? ARRAY_COUNT(confirm)
@@ -173,10 +173,10 @@ void spawn_hint_strip(MonoObject *page) {
 
   build_hint_guide(root, kHintName, sorting ? confirm : left, count, kHintLeft);
 
-  static const HintItem tabs[] = {{kGuideL1, "Previous File"},
-                                  {kGuideR1, "Next File"}};
+  static constexpr HintItem tabs[] = {{kGuideL1, lang_key::hint_prev_file},
+                                      {kGuideR1, lang_key::hint_next_file}};
 
-  static const HintItem removal[] = {{kGuideSquare, "Remove"}};
+  static constexpr HintItem removal[] = {{kGuideSquare, lang_key::hint_remove}};
 
   const HintItem *shoulder = nullptr;
   size_t shoulder_count = ARRAY_COUNT(right);

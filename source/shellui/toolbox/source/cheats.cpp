@@ -114,10 +114,10 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
 #endif
 
   if (files.size() > 1)
-    add_label(doc, list, "id_cheats_tab",
-              files[tab] + "  \xC2\xB7  " + std::to_string(tab + 1) + " of " +
-                  std::to_string(files.size()),
-              true);
+    add_label(
+        doc, list, "id_cheats_tab",
+        tr_fmt(lang_key::cheat_tab, files[tab].c_str(), tab + 1, files.size()),
+        true);
 
   for (const CheatRow &row : rows) {
     if (count >= kMaxCheats)
@@ -143,9 +143,7 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
   }
 
   if (!count && running)
-    add_label(doc, list, "id_cheats_empty",
-              "No cheats cached for this game. Use Download Cheats below to "
-              "fetch them.",
+    add_label(doc, list, "id_cheats_empty", tr(lang_key::cheat_none_cached),
               true);
 
 #ifdef __PROSPERO__
@@ -171,8 +169,8 @@ bool step_cheat_tab(int direction) {
 std::string cheat_page_title() {
   std::string tid = running_title_id();
 
-  return tid.empty() ? std::string(NAME_SYM " Cheats")
-                     : NAME_SYM " Cheats - " + tid;
+  return tid.empty() ? std::string(tr(lang_key::cheat_title))
+                     : tr_fmt(lang_key::cheat_title_id, tid.c_str());
 }
 
 #ifdef __ORBIS__

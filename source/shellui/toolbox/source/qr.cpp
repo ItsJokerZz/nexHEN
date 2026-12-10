@@ -36,14 +36,14 @@ constexpr const char *kBoardId = "id_qr_board";
 
 struct QrCode {
   const char *file;
-  const char *title;
+  lang_key title;
   float source;
 };
 
 constexpr QrCode qr_codes[] = {
-    {"qr_donate.png", "Send a donation", 125.0f},
-    {"qr_issues.png", "Report an issue", 125.0f},
-    {"qr_discord.png", "Join the Discord", 125.0f},
+    {"qr_donate.png", lang_key::about_qr_donate, 125.0f},
+    {"qr_issues.png", lang_key::about_qr_issues, 125.0f},
+    {"qr_discord.png", lang_key::about_qr_discord, 125.0f},
 };
 
 constexpr unsigned qr_count = sizeof(qr_codes) / sizeof(qr_codes[0]);
@@ -74,6 +74,9 @@ float title_width(const char *text) {
   float units = 0.0f;
 
   for (; *text; ++text) {
+    if ((static_cast<unsigned char>(*text) & 0xC0) == 0x80)
+      continue;
+
     if (strchr("iltfrjI ", *text))
       units += 0.6f;
     else if (strchr("mwMW", *text))
@@ -126,11 +129,12 @@ bool create_qr_row(MonoObject *element, const std::string &id) {
     }
 
     std::string title_id = "id_qr_title" + std::to_string(i);
+    const char *label = tr(qr_codes[i].title);
     MonoObject *font = create_ui_font((int)kTitleSize, 0, 0);
 #ifdef __ORBIS__
     MonoRoot title(create_label(title_id.c_str(), center - kTitleWidth / 2,
-                                kTitleY, qr_codes[i].title, font, 1, 0, 1.0f,
-                                1.0f, 1.0f, 1.0f));
+                                kTitleY, label, font, 1, 0, 1.0f, 1.0f, 1.0f,
+                                1.0f));
 
     if (title.get()) {
       MonoClass *klass = mono_object_get_class(title.get());
@@ -140,10 +144,9 @@ bool create_qr_row(MonoObject *element, const std::string &id) {
     }
 #endif
 #ifdef __PROSPERO__
-    float x = center - title_width(qr_codes[i].title) / 2;
-    MonoRoot title(create_label_ui3(title_id.c_str(), x, kTitleY,
-                                    qr_codes[i].title, font, 1.0f, 1.0f, 1.0f,
-                                    1.0f));
+    float x = center - title_width(label) / 2;
+    MonoRoot title(create_label_ui3(title_id.c_str(), x, kTitleY, label, font,
+                                    1.0f, 1.0f, 1.0f, 1.0f));
 #endif
 
     if (!title.get() || !widget_append_child(root, title.get()))

@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
 #include "globals.h"
 #include "hooks.h"
 #include "ipc.h"
+#include "lang.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -34,7 +35,7 @@ static bool asset_matches(const char *path, const uint8_t *data, size_t size) {
   if (fd < 0)
     return false;
 
-  struct stat st {};
+  struct stat st{};
 
   bool same = !fstat(fd, &st) && (size_t)st.st_size == size;
   uint8_t buffer[16384];
@@ -108,7 +109,7 @@ static void remove_tree(const std::string &path, int depth) {
   for (const std::string &name : names) {
     const std::string child = base + name;
 
-    struct stat info {};
+    struct stat info{};
 
     if (depth < 4 && !lstat(child.c_str(), &info) && S_ISDIR(info.st_mode))
       remove_tree(child, depth + 1);
@@ -444,8 +445,7 @@ static bool goldhen_loaded() {
   constexpr int kGoldHenSyscall = 200;
   constexpr long kCmdPrint = 2, kCmdIsLoaded = 6;
 
-  struct sigaction ignore {
-  }, previous{};
+  struct sigaction ignore{}, previous{};
 
   ignore.sa_handler = SIG_IGN;
   sigaction(SIGSYS, &ignore, &previous);
@@ -489,6 +489,7 @@ int main() {
   sceKernelSetProcessName(NAME " Bootstrapper");
 
   escape_sandbox();
+  lang_sync((unsigned)config_integer("language", LANG_AUTO));
   clear_logs();
   hen_log_init("bootstrapper");
   set_logger(log_line);
@@ -591,7 +592,7 @@ static int acquire_bootstrap_lock() {
   if (fd < 0)
     return -1;
 
-  struct flock lock {};
+  struct flock lock{};
 
   lock.l_type = F_WRLCK;
   lock.l_whence = SEEK_SET;
@@ -705,7 +706,7 @@ static bool start_service(const service_definition &service) {
             "[Boot] Could not start %s from %s or the bundled copy "
             "(%llu bytes)",
             service.file, path.c_str(), (unsigned long long)image.size);
-    notify("Failed to start %s!", service.key);
+    notify_tr(lang_key::notify_boot_service_failed, service.key);
     return false;
   }
 
@@ -876,7 +877,7 @@ static bool stop_other_hens() {
         continue;
 
       if (!found)
-        notify("%s is running— stopping it...", hen);
+        notify_tr(lang_key::notify_boot_stopping_hen, hen);
 
       alive = found = true;
 
@@ -959,6 +960,7 @@ int main() {
           build_number);
 
   elfldr_raise_privileges(getpid());
+  lang_sync((unsigned)config_integer("language", LANG_AUTO));
 
   if (launch_latest())
     return 0;
@@ -999,7 +1001,7 @@ int main() {
     restart_shellui();
 
   if (!start_service(*service_for(ELFLDR))) {
-    notify("ELF Loader handoff failed; load nexHEN again");
+    notify_tr(lang_key::notify_boot_elfldr_failed);
     return 1;
   }
 
@@ -1030,7 +1032,7 @@ int main() {
   if (!run_payload(NAME " Daemon", PORT, ASSETS_DIR "daemon.elf",
                    daemon_elf_start, daemon_elf_size)) {
     hen_log(ERROR, "[Boot] The loader refused the daemon");
-    notify("Failed to load daemon— halting...");
+    notify_tr(lang_key::notify_boot_daemon_failed);
     return 1;
   }
 
@@ -1053,7 +1055,7 @@ int main() {
       if (!alive && (daemon_seen || uptime_ms() - daemon_sent > 30000)) {
         hen_log(ERROR, "[Boot] The daemon %s before it was ready",
                 daemon_seen ? "exited" : "never started");
-        notify("The daemon did not start— load " NAME " again");
+        notify_tr(lang_key::notify_boot_daemon_timeout);
 
         return 1;
       }

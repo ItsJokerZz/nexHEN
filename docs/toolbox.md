@@ -100,6 +100,7 @@ A switch for each service in the [README](../README.md#services); each one start
 | Eject Disc on Load | Ejects the disc nexHEN was loaded from |
 | Remote Play | Pair a phone, PC or handheld with the console |
 | Debug Menu | Off, Mini Menu or Full Menu of the console's own debug menu |
+| Language | Interface language for nexHEN (Auto detects the console language) |
 
 ### Date and Time
 

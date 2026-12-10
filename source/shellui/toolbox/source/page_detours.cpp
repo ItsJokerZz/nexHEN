@@ -705,7 +705,7 @@ bool boot_helper_detour(MonoString *uri, int opt,
                         MonoString *titleIdForBootAction) {
   if (uri && Mono_to_String(uri).find("nexhenClose=1") != std::string::npos) {
     if (!ipc_send(EXIT_APP, {}))
-      notify("There is no running app to close");
+      notify_tr(lang_key::notify_no_running_app);
 
     return true;
   }

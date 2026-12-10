@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "lang.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -203,7 +204,7 @@ static constexpr size_t parent_scan_slots = 0x40;
 static constexpr unsigned attach_wait_ms = 5000;
 
 static bool entry_break(pid_t pid, uintptr_t address) {
-  struct dbreg debug {};
+  struct dbreg debug{};
 
   if (ptrace(PT_GETDBREGS, pid, (caddr_t)&debug, 0))
     return false;
@@ -548,7 +549,7 @@ static void entry_unpark(entry_stop &stop, const process_info &game) {
     return;
   }
 
-  struct reg regs {};
+  struct reg regs{};
 
   if (!pt_getregs(stop.pid, &regs) && regs.r_rip != stop.entry)
     hen_log(WARN, "[Plugins] PID %d: its main thread is at 0x%lx, not at 0x%lx",
@@ -769,7 +770,7 @@ static bool load_before_main(const process_info &game,
   }
 
   entry_stop stop;
-  struct reg regs {};
+  struct reg regs{};
 
   stop.pid = pid;
   stop.entry = entry;
@@ -851,7 +852,7 @@ static int64_t plugins_stamp(const std::vector<std::string> &paths) {
   int64_t stamp = 0;
 
   for (const std::string &path : paths) {
-    struct stat info {};
+    struct stat info{};
 
     if (!stat(path.c_str(), &info))
       stamp += (int64_t)info.st_mtime + (int64_t)info.st_size;
@@ -890,9 +891,7 @@ static bool entry_allowed(const process_info &game,
           "loaded at its entry; they load after start-up for this game until "
           "a plugin file changes",
           game.tid.c_str(), guard.quick);
-  notify("%s kept restarting with its plugins loaded at start-up; they now "
-         "load a moment later",
-         game.tid.c_str());
+  notify_tr(lang_key::notify_plugin_restarted, game.tid.c_str());
 
   return false;
 }

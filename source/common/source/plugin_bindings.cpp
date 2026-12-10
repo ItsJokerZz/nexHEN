@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "payload.h"
 #include "payload_internal.h"
@@ -224,7 +225,7 @@ std::string plugin_titles(const plugin_binding *binding) {
 
   for (const plugin_rule &rule : binding->rules) {
     if (rule.title == kPluginEveryTitle)
-      return "any title";
+      return tr(lang_key::plugin_any_title);
 
     if (!out.empty())
       out += ", ";
@@ -240,7 +241,7 @@ std::string plugin_auto_text(const plugin_binding *binding) {
 
   for (const std::string &title : plugin_auto_titles(binding)) {
     if (title == kPluginEveryTitle)
-      return "every title";
+      return tr(lang_key::plugin_every_title);
 
     if (!out.empty())
       out += ", ";
