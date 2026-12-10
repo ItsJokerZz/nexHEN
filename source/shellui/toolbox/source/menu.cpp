@@ -89,14 +89,38 @@ std::string fan_reset_text() {
 #endif
 
   if (stock >= FAN_TARGET_MIN && stock <= FAN_TARGET_MAX)
-    return "Back to the stock " + std::to_string(stock) + " °C";
+    return tr_fmt(lang_key::tb_fan_reset_known, stock);
 
-  return "The stock target is not known yet";
+  return tr(lang_key::tb_fan_reset_unknown);
+}
+
+static const char *item_title(const ToolboxItem &item) {
+  if (item.title != lang_key::none)
+    return tr(item.title);
+
+  if (!strcmp(item.id, "id_config_cheats_source_etahen"))
+    return "etaHEN";
+
+  if (!strcmp(item.id, "id_config_cheats_source_goldhen"))
+    return "GoldHEN";
+
+  if (!strcmp(item.id, "id_config_cheats_source_onionhen"))
+    return "OnionHEN";
+
+  if (!strcmp(item.id, "id_config_overlay_temps_cpu"))
+    return "CPU";
+
+  if (!strcmp(item.id, "id_config_overlay_temps_soc"))
+    return "SoC";
+
+  return "";
 }
 
 std::string item_detail(const ToolboxItem &item) {
   if (!strcmp(item.id, "id_config_fan_reset"))
     return fan_reset_text();
+
+  const char *detail = tr(item.detail);
 
 #ifdef __ORBIS__
   std::string text;
@@ -105,10 +129,10 @@ std::string item_detail(const ToolboxItem &item) {
     return text;
 
   if (is_toolbox_placeholder(item.id))
-    return std::string("Placeholder - ") + item.detail;
+    return tr_fmt(lang_key::tb_placeholder_prefix, detail);
 #endif
 
-  return item.detail;
+  return detail;
 }
 
 void append_page(XMLDocument &doc, XMLElement *list, const char *page);
@@ -134,7 +158,7 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
               file    ? "link"
               : gated ? "button"
                       : item.type,
-              item.id, item.title, item_detail(item), icon_for(item));
+              item.id, item_title(item), item_detail(item), icon_for(item));
 
   if (file) {
     element->SetAttribute("file", file);
@@ -143,8 +167,8 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
 
 #ifdef __PROSPERO__
   if (gated) {
-    element->SetAttribute("confirm", kDebugNoticeText);
-    element->SetAttribute("confirm_phrase", "OK");
+    element->SetAttribute("confirm", tr(lang_key::dialog_debug_notice));
+    element->SetAttribute("confirm_phrase", tr(lang_key::dialog_ok));
   }
 #endif
 
@@ -152,11 +176,10 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
     element->SetAttribute("initial_focus_to", "id_config_services_elfldr");
 
   if (!strcmp(item.id, "id_button_update_toolbox"))
-    set_confirm(element, update_confirm_text);
+    set_confirm(element, tr(lang_key::confirm_update));
 
   if (!strcmp(item.id, "id_dl_all_cheats"))
-    set_confirm(element, "Download every cheat? This can take a while, and "
-                         "it keeps going in the background.");
+    set_confirm(element, tr(lang_key::confirm_dl_all_cheats));
 
   if (!strcmp(item.type, "list_item"))
     element->SetAttribute("value", list_value++);
@@ -190,12 +213,12 @@ static void append_languages(XMLDocument &doc, XMLElement *list) {
           tr(lang_key::tb_language_auto), "", nullptr)
       ->SetAttribute("value", 0);
 
-  for (unsigned i = 1; i <= lang_count(); ++i) {
+  for (unsigned i = 0; i < lang_count(); ++i) {
     lang_info info = lang_meta(i);
-    std::string id = "id_config_language_" + std::to_string(i);
+    std::string id = "id_config_language_" + std::to_string(i + 1);
 
     add_row(doc, list, "list_item", id, info.name, "", nullptr)
-        ->SetAttribute("value", (int)i);
+        ->SetAttribute("value", (int)(i + 1));
   }
 }
 
@@ -476,28 +499,28 @@ void generate_toolbox_xml(std::string &xml_string) {
 
 void generate_pkg_installer_xml(std::string &xml_string) {
   build_page(xml_string, "id_pkg_installer", "id_package_installer",
-             item_for("id_pkg_installer").title);
+             tr(item_for("id_pkg_installer").title));
 }
 
 void generate_pkg_queue_xml(std::string &xml_string) {
   build_page(xml_string, "id_pkg_queue", "id_pkg_queue",
-             item_for("id_pkg_queue").title);
+             tr(item_for("id_pkg_queue").title));
 }
 
 void generate_payloads_menu_xml(std::string &xml_string) {
   build_page(xml_string, "id_payloads", "id_payloads",
-             item_for("id_payloads").title);
+             tr(item_for("id_payloads").title));
 }
 
 void generate_payloads_xml(std::string &xml_string, bool auto_load) {
   const char *page = auto_load ? "id_auto_payloads" : "id_payload_list";
 
-  build_page(xml_string, page, page, item_for(page).title);
+  build_page(xml_string, page, page, tr(item_for(page).title));
 }
 
 void generate_plugins_xml(std::string &xml_string) {
   build_page(xml_string, "id_plugins", "id_plugins",
-             item_for("id_plugins").title);
+             tr(item_for("id_plugins").title));
 }
 
 void generate_cheats_xml(std::string &xml_string, bool shortcut) {
@@ -508,7 +531,8 @@ void generate_cheats_xml(std::string &xml_string, bool shortcut) {
 
 void generate_config_xml(std::string &xml_string) {
   reset_rows();
-  build_page(xml_string, "id_config", "id_config", item_for("id_config").title);
+  build_page(xml_string, "id_config", "id_config",
+             tr(item_for("id_config").title));
 }
 
 static void set_root_list_id(std::string &xml, const char *root_id) {

@@ -125,8 +125,7 @@ void *shellui_worker(void *argument) {
 
     if (welcome_pending && home_finished()) {
       welcome_pending = false;
-      notify_loaded(
-          (std::string("Welcome to " NAME_SYM " ") + version_name).c_str());
+      notify_loaded(tr_fmt(lang_key::notify_welcome_ps4, version_name).c_str());
     }
 
     save_settings();

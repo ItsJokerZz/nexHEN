@@ -194,8 +194,15 @@ std::string print_settings_doc(XMLDocument &doc) {
 #ifdef __ORBIS__
 
 void append_footer(XMLDocument &doc, XMLElement *list) {
-  static constexpr const char *hints[][2] = {
-      {"enter", "Enter"}, {"back", "Back"}, {"triangle", "Refresh"}};
+  struct FooterHint {
+    const char *id;
+    lang_key label;
+  };
+  static constexpr FooterHint hints[] = {
+      {"enter", lang_key::hint_enter},
+      {"back", lang_key::hint_back},
+      {"triangle", lang_key::hint_refresh},
+  };
 
   XMLElement *footer = doc.NewElement("footer");
 
@@ -204,8 +211,8 @@ void append_footer(XMLDocument &doc, XMLElement *list) {
   for (const auto &hint : hints) {
     XMLElement *entry = doc.NewElement("footer_item");
 
-    entry->SetAttribute("id", hint[0]);
-    entry->SetAttribute("title", hint[1]);
+    entry->SetAttribute("id", hint.id);
+    entry->SetAttribute("title", tr(hint.label));
     footer->InsertEndChild(entry);
   }
 

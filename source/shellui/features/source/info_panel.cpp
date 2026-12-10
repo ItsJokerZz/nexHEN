@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "sdk_defs.h"
 #include "system.h"
@@ -57,24 +58,25 @@ enum InfoKind {
 };
 
 struct InfoField {
-  const char *label;
+  const char *native_label;
+  lang_key display_label;
   InfoSection section;
 };
 
 constexpr InfoField info_fields[kInfoCount] = {
-    {"System Software", kInfoSection},
-    {"Release Check Mode", kInfoSection},
-    {"HDD", kInfoSection},
-    {"TRC Check Notifications", kInfoSection},
-    {"NP Debug", kInfoSection},
-    {"Operation Mode", kInfoSection},
-    {"IP Address", kNetworkSection},
-    {"MAC Address", kNetworkSection},
-    {"DHCP Host Name", kNetworkSection},
-    {"Serial No", kSystemSection},
-    {"Model Name", kSystemSection},
-    {"System Name", kSystemSection},
-    {NAME_SYM, kSystemSection},
+    {"System Software", lang_key::info_software, kInfoSection},
+    {"Release Check Mode", lang_key::info_release_mode, kInfoSection},
+    {"HDD", lang_key::info_storage, kInfoSection},
+    {"TRC Check Notifications", lang_key::info_trc_check, kInfoSection},
+    {"NP Debug", lang_key::info_np_debug, kInfoSection},
+    {"Operation Mode", lang_key::info_operation_mode, kInfoSection},
+    {"IP Address", lang_key::info_ip, kNetworkSection},
+    {"MAC Address", lang_key::info_mac, kNetworkSection},
+    {"DHCP Host Name", lang_key::info_dhcp_host, kNetworkSection},
+    {"Serial No", lang_key::info_serial, kSystemSection},
+    {"Model Name", lang_key::info_model, kSystemSection},
+    {"System Name", lang_key::info_system_name, kSystemSection},
+    {NAME_SYM, lang_key::none, kSystemSection},
 };
 
 std::string device_value(size_t kind, const std::string &native);
@@ -82,10 +84,10 @@ std::string device_value(size_t kind, const std::string &native);
 std::string info_value(size_t kind, const std::string &native) {
   switch (kind) {
   case kTrcCheck:
-    return "Disable";
+    return tr(lang_key::info_disable);
 
   case kNpDebug:
-    return "Off";
+    return tr(lang_key::info_off);
 
   case kHenVersion:
     return std::string(version_name) + "b" + build_number;
@@ -104,9 +106,13 @@ std::vector<std::string> info_rows(int section, const std::string &native) {
 
     std::string value = info_value(kind, native);
 
-    if (!value.empty())
-      lines.push_back(std::string(info_fields[kind].label) +
-                      (kind == kHenVersion ? " " : ": ") + value);
+    if (!value.empty()) {
+      const char *label =
+          kind == kHenVersion ? NAME_SYM : tr(info_fields[kind].display_label);
+
+      lines.push_back(std::string(label) + (kind == kHenVersion ? " " : ": ") +
+                      value);
+    }
   }
 
   return lines;
@@ -173,7 +179,7 @@ std::string device_value(size_t kind, const std::string &native) {
     return status_system_name;
 
   default:
-    return native_value(native, info_fields[kind].label);
+    return native_value(native, info_fields[kind].native_label);
   }
 }
 
@@ -421,7 +427,7 @@ std::string mac_address_text() {
 }
 
 std::string storage_text() {
-  struct statvfs st {};
+  struct statvfs st{};
 
   if (statvfs("/user", &st) != 0)
     return "";
@@ -458,9 +464,9 @@ std::string hw_model_text() {
 std::string release_check_mode_text() {
   if (path_exists("/system/priv/lib/libSceDeci5Dtracep.sprx") ||
       path_exists("/system/priv/lib/libSceDeci5Ttyp.sprx"))
-    return "Development";
+    return tr(lang_key::info_development);
 
-  return "Release";
+  return tr(lang_key::info_release);
 }
 
 std::string operation_mode_text() {
@@ -650,10 +656,10 @@ void create_info_panel() {
   float width = 0.0f;
 
   for (const std::string &line : lines) {
-    float chars = (float)line.size();
+    float chars = (float)utf8_codepoints(line.c_str());
 
     if (line.find(kPanelSymbolText) != std::string::npos)
-      chars += kInfoPanelSymbolChars - (float)kPanelSymbolText.size();
+      chars += kInfoPanelSymbolChars - 1.0f;
 
     float line_width = chars * kInfoPanelCharWidth;
 

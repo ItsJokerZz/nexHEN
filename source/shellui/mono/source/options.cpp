@@ -62,7 +62,7 @@ static bool game_title(const std::string &id) {
 
 static void add_cheats_option(MonoObject *factory, MonoString *title) {
   MonoRoot label(
-      (MonoObject *)mono_string_new(Root_Domain, "★ " NAME_SYM " Cheats"));
+      (MonoObject *)mono_string_new(Root_Domain, tr(lang_key::options_cheats)));
   MonoRoot uri((MonoObject *)mono_string_new(
       Root_Domain, "pssettings:play?mode=settings&function=nexhen_toolbox&"
                    "section=cheats"));
@@ -84,7 +84,8 @@ static void add_delete_update_option(MonoObject *factory, MonoString *title,
     if (!isalnum((unsigned char)c))
       return;
 
-  MonoRoot label((MonoObject *)mono_string_new(Root_Domain, "★ Delete Update"));
+  MonoRoot label((MonoObject *)mono_string_new(
+      Root_Domain, tr(lang_key::options_delete_update)));
   MonoRoot uri((MonoObject *)mono_string_new(
       Root_Domain, ("appinst:pat-uninstall?titleid=" + id).c_str()));
 
@@ -260,8 +261,8 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
   close_running_game = close_running_game || close_running_folder;
 
   MonoRoot close_label(close_running_game
-                           ? reinterpret_cast<MonoObject *>(
-                                 mono_string_new(Root_Domain, "Close Game"))
+                           ? reinterpret_cast<MonoObject *>(mono_string_new(
+                                 Root_Domain, tr(lang_key::options_close_game)))
                            : nullptr);
 
   if (close_running_game) {
@@ -287,14 +288,16 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
     MonoString *action = reinterpret_cast<MonoString *>(no_action.get());
     std::string suffix = "&titleid=" + folder_title;
 
-    add_option_entry(inst, array, "MENU_ID_FOLDER_EDIT", "★ Edit Folder",
-                     std::string(NAME) + "?FolderEdit" + suffix, action,
-                     nullptr, true);
+    add_option_entry(
+        inst, array, "MENU_ID_FOLDER_EDIT", tr(lang_key::options_edit_folder),
+        std::string(NAME) + "?FolderEdit" + suffix, action, nullptr, true);
 
-    add_option_entry(inst, array, "MENU_ID_FOLDER_RENAME", "★ Rename Folder",
+    add_option_entry(inst, array, "MENU_ID_FOLDER_RENAME",
+                     tr(lang_key::options_rename_folder),
                      std::string(NAME) + "?FolderRename" + suffix, action,
                      nullptr, true);
-    add_option_entry(inst, array, "MENU_ID_FOLDER_DELETE", "★ Delete Folder",
+    add_option_entry(inst, array, "MENU_ID_FOLDER_DELETE",
+                     tr(lang_key::options_delete_folder),
                      std::string(NAME) + "?FolderDelete" + suffix, action,
                      nullptr, true);
 
@@ -311,11 +314,12 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
     MonoRoot action_root(reinterpret_cast<MonoObject *>(actionId));
 
     add_option_entry(inst, array, "MENU_ID_CHEATS",
-                     "★ " + std::string(NAME_SYM) + " Cheats",
+                     tr(lang_key::options_cheats),
                      std::string(NAME) + "?Cheats", actionId, subMenu, enable);
 
     if (!title.empty() && app_tid() != title) {
-      add_option_entry(inst, array, "MENU_ID_REMOVE_UPDATE", "★ Delete Update",
+      add_option_entry(inst, array, "MENU_ID_REMOVE_UPDATE",
+                       tr(lang_key::options_delete_update),
                        "psappinst:pat-uninstall?titleid=" + title, actionId,
                        subMenu, enable);
     }
@@ -333,9 +337,9 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
     MonoRoot array_root(array), sub_root(subMenu);
     MonoRoot action_root(reinterpret_cast<MonoObject *>(actionId));
 
-    add_option_entry(inst, array, "MENU_ID_GAME_HUB", "Go to Game Hub",
-                     "psgamehub:main?titleId=" + title, actionId, subMenu,
-                     enable);
+    add_option_entry(
+        inst, array, "MENU_ID_GAME_HUB", tr(lang_key::options_game_hub),
+        "psgamehub:main?titleId=" + title, actionId, subMenu, enable);
   }
 
   createJson_orig(inst, array, id, label, actionUrl, actionId, messageId,

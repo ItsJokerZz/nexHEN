@@ -25,6 +25,7 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "funcs.h"
 #include "helpers.h"
+#include "utilities.h"
 #include "overlay.h"
 #include "shellui_hooks.h"
 #include "toolbox_internal.h"
@@ -58,8 +59,14 @@ void save_number_setting(unsigned index, unsigned value) {
   if (index >= SHELLUI_NUMBER_COUNT || value > shellui_numbers[index].maximum)
     return;
 
-  if (index == SHELLUI_NUMBER_LANGUAGE)
+  if (index == SHELLUI_NUMBER_LANGUAGE) {
+    unsigned prev = lang_current();
+
     lang_sync(value);
+
+    if (lang_current() != prev)
+      ui_notify(tr(lang_key::notify_language_changed));
+  }
 
 #ifdef __ORBIS__
   queue_number(index, value);
@@ -90,8 +97,8 @@ int overlay_row_number(const std::string &id) {
 
 std::string overlay_order_xml() {
   XMLDocument doc;
-  XMLElement *list =
-      begin_settings_doc(doc, kOverlayOrderPage, "Display Order");
+  XMLElement *list = begin_settings_doc(doc, kOverlayOrderPage,
+                                        tr(lang_key::tb_overlay_order_title));
   const OverlaySettings settings = overlay_settings();
   unsigned rows[overlay_row_count];
 
@@ -107,9 +114,9 @@ std::string overlay_order_xml() {
 
     add_row(doc, list, "button", kOverlayRowPrefix + std::to_string(number),
             overlay_row_title(rows[slot]),
-            overlay_row_shown(rows[slot], settings.options)
-                ? "Shown in the overlay"
-                : "Turned off",
+            tr(overlay_row_shown(rows[slot], settings.options)
+                   ? lang_key::tb_overlay_row_shown
+                   : lang_key::tb_overlay_row_off),
             "overlay");
   }
 

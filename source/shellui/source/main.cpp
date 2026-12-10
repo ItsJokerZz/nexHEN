@@ -240,9 +240,10 @@ int main() {
                   "overlay readings will not update");
 
   if (!path_exists(WELCOME_MARKER)) {
-    const int sent = notify("Welcome to " NAME_SYM NOTIFY_ACTION
-                            "Open The Toolbox" NOTIFY_ACTION "%s",
-                            debug_settings_boot_uri());
+    const std::string welcome =
+        std::string(tr(lang_key::notify_welcome_ps5)) + NOTIFY_ACTION +
+        tr(lang_key::notify_open_toolbox) + NOTIFY_ACTION + "%s";
+    const int sent = notify(welcome.c_str(), debug_settings_boot_uri());
 
     if (sent)
       hen_log(ERROR, "[Welcome] The notification was refused (0x%x)",
