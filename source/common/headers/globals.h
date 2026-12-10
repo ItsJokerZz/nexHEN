@@ -27,6 +27,7 @@ along with this program; see the file COPYING. If not, see
 #define PLATFORM_NAME "PS4"
 
 #define NAME_SYM NAME ""
+#define SHARE_BUTTON "Share"
 
 #define FAN_TARGET_MIN 50u
 #define FAN_TARGET_MAX 95u
@@ -47,6 +48,7 @@ along with this program; see the file COPYING. If not, see
 #define PLATFORM_NAME "PS5"
 
 #define NAME_SYM NAME ""
+#define SHARE_BUTTON "Create"
 
 #define FAN_TARGET_MIN 50
 #define FAN_TARGET_MAX 95

@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "ipc.h"
+#include "lang.h"
 #include "log.h"
 #include "sdk_defs.h"
 #include "system.h"
@@ -82,6 +83,9 @@ static unsigned number_wanted[SHELLUI_NUMBER_COUNT],
 void queue_number(unsigned index, unsigned value) {
   if (index >= SHELLUI_NUMBER_COUNT || value > shellui_numbers[index].maximum)
     return;
+
+  if (index == SHELLUI_NUMBER_LANGUAGE)
+    lang_sync(value);
 
   __atomic_store_n(&number_wanted[index], value, __ATOMIC_RELEASE);
   __atomic_add_fetch(&number_requested[index], 1, __ATOMIC_RELEASE);

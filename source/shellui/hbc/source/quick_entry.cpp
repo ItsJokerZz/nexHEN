@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "system_includes.h"
 
@@ -83,22 +84,22 @@ constexpr std::string_view kQeTitle = HOMEUI_NAV_TITLE;
 constexpr std::string_view kQeControlId = QUICK_MENU_ID;
 
 struct QeItem {
-  std::string_view label;
+  lang_key label;
   std::string_view link;
   std::string_view icon;
 };
 
 constexpr QeItem kQeItems[] = {
-    {"Toolbox", HOMEUI_NAV_URI_PREFIX "1", HOMEUI_NAV_ICON},
-    {"Payloads", HOMEUI_NAV_URI_PREFIX "payloads",
+    {lang_key::quickmenu_toolbox, HOMEUI_NAV_URI_PREFIX "1", HOMEUI_NAV_ICON},
+    {lang_key::quickmenu_payloads, HOMEUI_NAV_URI_PREFIX "payloads",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_1},
-    {"Plugins", HOMEUI_NAV_URI_PREFIX "plugins",
+    {lang_key::quickmenu_plugins, HOMEUI_NAV_URI_PREFIX "plugins",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_2},
-    {"Cheats", HOMEUI_NAV_URI_PREFIX "cheats",
+    {lang_key::quickmenu_cheats, HOMEUI_NAV_URI_PREFIX "cheats",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_3},
-    {"Package Installer", HOMEUI_NAV_URI_PREFIX "pkg",
+    {lang_key::quickmenu_pkg, HOMEUI_NAV_URI_PREFIX "pkg",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_4},
-    {"Configuration", HOMEUI_NAV_URI_PREFIX "config",
+    {lang_key::quickmenu_config, HOMEUI_NAV_URI_PREFIX "config",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_5},
 };
 
@@ -925,7 +926,7 @@ bool patch_hbc_quick_entry(const BufferView &hbc, size_t file_length) {
   want(kQeControlId);
 
   for (const QeItem &item : kQeItems) {
-    want(item.label);
+    want(tr(item.label));
     want(item.link);
     want(item.icon);
   }
@@ -1066,7 +1067,7 @@ bool patch_hbc_quick_entry(const BufferView &hbc, size_t file_length) {
     qe_op(builder, {kOpCall3, r_aux, r_bind, r_open, r_linking, r_tmp});
     qe_put(builder, r_object, r_aux, press_prop);
 
-    qe_load(builder, r_tmp, id_of(item.label));
+    qe_load(builder, r_tmp, id_of(tr(item.label)));
     qe_put(builder, r_object, r_tmp, label_prop);
 
     qe_op(builder, {kOpNewObject, r_aux});

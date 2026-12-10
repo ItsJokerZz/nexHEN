@@ -63,7 +63,13 @@ OBJ        := $(OUT)/obj/$(NAME)
 OUT_LIB    := $(OUT)/lib/libcommon.a
 PTRACE_LIB := $(OUT)/lib/libptrace.a
 
-INCFLAGS  := $(addprefix -I,$(shell find $(PLATFORM_SRC) . -type d) $(DEPS_INC))
+LANG_GEN   := $(OBJ)/generated
+LANG_HDR   := $(LANG_GEN)/lang_keys.h
+LANG_TBL   := $(LANG_GEN)/lang_tables.inc
+LANG_FILES := $(sort $(wildcard assets/lang/*.ini))
+LANG_TOOL  := ../../tools/gen_lang.py
+
+INCFLAGS  := $(addprefix -I,$(shell find $(PLATFORM_SRC) . -type d) $(DEPS_INC)) -I$(LANG_GEN)
 
 BASEFLAGS  := -Oz $(if $(DEBUG),-g) -Wall -Werror $(ARCH_FLAGS) -ffunction-sections -fdata-sections $(INCFLAGS) -MMD -MP
 CFLAGS     := $(BASEFLAGS) $(C_STD)
@@ -126,9 +132,18 @@ $(OBJ)/shared/%.c.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MT $@ -c $< -o $@
 
-$(PCH): headers/system_includes.h
+$(PCH): headers/system_includes.h $(LANG_HDR)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MT $@ -c -x c++-header $< -o $@
+
+$(LANG_HDR): $(LANG_FILES) $(LANG_TOOL)
+	@mkdir -p $(dir $@)
+	python3 $(LANG_TOOL) assets/lang $(LANG_HDR) $(LANG_TBL)
+
+$(LANG_TBL): $(LANG_HDR)
+	@:
+
+$(OBJ)/shared/source/lang.cpp.o: $(LANG_TBL)
 
 $(OBJ)/shared/%.cpp.o: %.cpp $(PCH)
 	@mkdir -p $(dir $@)

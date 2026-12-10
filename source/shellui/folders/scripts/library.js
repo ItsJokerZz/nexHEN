@@ -18,6 +18,10 @@ along with this program; see the file COPYING. If not, see
 
 (function (g) {
   var NX = g.__nexhen;
+  function uiStr(key, fallback) {
+    var s = g.__nexhenStrings;
+    return s && typeof s[key] === "string" ? s[key] : fallback;
+  }
   var ACCESSOR_MODULE = 556;
   var CONCEPT_MODULE = 553;
   var HUB_CONTEXT_MODULE = 71;
@@ -247,7 +251,7 @@ along with this program; see the file COPYING. If not, see
     if (!link)
       return null;
 
-    var out = relabeled(props, "Open");
+    var out = relabeled(props, uiStr("open", "Open"));
 
     out.actionData = NX.copy(props.actionData);
     out.actionData.params = NX.copy(props.actionData.params);
@@ -286,7 +290,7 @@ along with this program; see the file COPYING. If not, see
 
     var name = typeof params.nexhenFolder === "string"
                    ? decode(params.nexhenFolder)
-                   : "Folder";
+                   : uiStr("folder", "Folder");
     var key = name + "|" + titles;
 
     if (active && active.key === key)
@@ -929,8 +933,8 @@ along with this program; see the file COPYING. If not, see
   }
 
   var FOLDER_SORT = {
-    label: "Folder Default",
-    accessibilityLabel: "Folder Default",
+    label: uiStr("sortDefault", "Folder Default"),
+    accessibilityLabel: uiStr("sortDefault", "Folder Default"),
     enabled: true,
     value: {fieldName: "nexhenFolder", direction: "folder"}
   };
@@ -942,6 +946,10 @@ along with this program; see the file COPYING. If not, see
   function withFolderSort(props, next) {
     if (!active)
       return next;
+
+    var sortLabel = uiStr("sortDefault", "Folder Default");
+    FOLDER_SORT.label = sortLabel;
+    FOLDER_SORT.accessibilityLabel = sortLabel;
 
     var options = props.sortOptions;
     var listed = false;
@@ -1385,7 +1393,9 @@ along with this program; see the file COPYING. If not, see
           once("play|" + playTitle, "play button for " + playTitle);
 
           if (playTitle === g.__nexhenRunningTitle) {
-            var label = g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+            var label = g.__nexhenRunningMedia
+                            ? uiStr("closeMedia", "Close Media")
+                            : uiStr("closeGame", "Close Game");
             var relabeledArgs = Array.prototype.slice.call(arguments);
 
             relabeledArgs[1] = relabeled(props, label);
@@ -1541,7 +1551,9 @@ along with this program; see the file COPYING. If not, see
       if ((PLAY_LABELS[text] || PLAY_KEYS[key]) &&
           (space === "game" || space === "media")) {
         if (selectionIsRunning(g.__nexhenRunningTitle))
-          return g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+          return g.__nexhenRunningMedia
+                     ? uiStr("closeMedia", "Close Media")
+                     : uiStr("closeGame", "Close Game");
       }
 
       if (active && TITLE_LABELS.indexOf(key) !== -1)
@@ -1736,15 +1748,22 @@ along with this program; see the file COPYING. If not, see
     var wrapped = function () {
       var args = Array.prototype.slice.call(arguments);
 
-      if (active && !userSort)
+      if (active && !userSort) {
+        var sortLabel = uiStr("sortDefault", "Folder Default");
+        FOLDER_SORT.label = sortLabel;
+        FOLDER_SORT.accessibilityLabel = sortLabel;
         args[0] = FOLDER_SORT;
+      }
 
       var text = original.apply(this, args);
 
       if (!typedSearch)
         return text;
 
-      var found = "Search: \"" + typedSearch + "\"";
+      var searchFmt = uiStr("searchPrefix", "Search: \"%s\"");
+      var found = searchFmt.indexOf("%s") >= 0
+                      ? searchFmt.split("%s").join(typedSearch)
+                      : searchFmt + " \"" + typedSearch + "\"";
 
       return text ? text + " | " + found : found;
     };

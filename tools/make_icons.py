@@ -310,6 +310,19 @@ def system():
     return finish(erase(im, cut))
 
 
+def language():
+    im, d = new()
+    ring(d, (18, 4, 46, 60), 4.5)
+    line(d, [(5, 32), (59, 32)], 4.5)
+    line(d, [(8, 19), (56, 19)], 4.0)
+    line(d, [(8, 45), (56, 45)], 4.0)
+    mask = Image.new("L", im.size, 0)
+    ImageDraw.Draw(mask).ellipse((px(4), px(4), px(60), px(60)), fill=255)
+    im.putalpha(ImageChops.multiply(im.getchannel("A"), mask))
+    ring(ImageDraw.Draw(im), (4, 4, 60, 60), 5.5)
+    return finish(im)
+
+
 ICONS = {
     "overlay": overlay,
     "plugins": plugins,
@@ -321,6 +334,7 @@ ICONS = {
     "about": about,
     "queue": queue,
     "system": system,
+    "language": language,
     "reset": reset,
     "package": package,
     "buttons": buttons,

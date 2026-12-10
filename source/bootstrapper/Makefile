@@ -65,7 +65,7 @@ ASSET_FILES  := daemon.elf shellui.elf binldr.elf elfldr-ps4.bin elfldr-ps4.elf 
 IMAGE_FILES  :=
 BLOB_OBJCOPY := $(OBJCOPY)
 
-INCFLAGS     := -I$(SHAREDINC) $(addprefix -I,$(DEPS_INC)) -I$(KSTUFF_DIR)/headers -I$(GEN)
+INCFLAGS     := -I$(SHAREDINC) $(addprefix -I,$(DEPS_INC)) -I$(KSTUFF_DIR)/headers -I$(GEN) -I$(OUT)/obj/common/generated
 FLAGS        := -fPIC -Oz $(if $(DEBUG),-g) -Wall -Werror -mstackrealign -ffunction-sections -fdata-sections $(INCFLAGS) -MMD -MP
 CXXFLAGS     := $(FLAGS) -std=c++2b -fno-exceptions -fno-rtti
 LIBS         := -Wl,--start-group $(COMMONLIB) $(KSTUFFLIB) $(PTRACELIB) -Wl,--end-group -lkernel_sys -lpthread -lSceSystemService -lSceUserService
@@ -80,7 +80,7 @@ ASSET_FILES  := daemon.elf shellui.elf elfldr-ps5.elf ftpsrv.elf klogsrv.elf web
 IMAGE_FILES  := logo_sicon.png
 BLOB_OBJCOPY := objcopy
 
-INCFLAGS     := -I$(SHAREDINC) $(addprefix -I,$(DEPS_INC))
+INCFLAGS     := -I$(SHAREDINC) $(addprefix -I,$(DEPS_INC)) -I$(OUT)/obj/common/generated
 FLAGS        := -Oz $(if $(DEBUG),-g) -Wall -Werror -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti $(INCFLAGS) -MMD -MP
 CXXFLAGS     := $(FLAGS) -std=c++2b
 LIBS         := -Wl,--gc-sections $(COMMONLIB) $(PTRACELIB) -lkernel_sys -lSceNotification -lSceSystemService -lSceSysCore -lSceUserService $(KERNEL_RW_WRAP)

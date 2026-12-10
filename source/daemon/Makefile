@@ -55,7 +55,7 @@ WEB_OBJ      := $(OBJ)/index.html.o
 CA_SRC       := $(SHAREDDAEMON)/assets/ca-roots.pem
 CA_OBJ       := $(OBJ)/ca-roots.pem.o
 
-INCFLAGS     := $(addprefix -I,$(shell find $(SHAREDDAEMON) -type d -name headers)) -I$(SHAREDINC) $(addprefix -I,$(DEPS_INC))
+INCFLAGS     := $(addprefix -I,$(shell find $(SHAREDDAEMON) -type d -name headers)) -I$(SHAREDINC) -I$(OUT)/obj/common/generated $(addprefix -I,$(DEPS_INC))
 
 PCH          := $(OBJ)/system_includes.h.pch
 PCHFLAGS     := -include-pch $(PCH)
