@@ -37,16 +37,25 @@ static constexpr char quickmenu_namespace[] = "Sce.Vsh.ShellUI.QuickMenu";
 static constexpr char quickmenu_id[] = "nexhen_quickmenu";
 
 struct QuickMenuEntry {
-  const char *id, *title, *section, *page;
+  const char *id;
+  lang_key title;
+  const char *section;
+  const char *page;
 };
 
 static constexpr QuickMenuEntry quickmenu_entries[] = {
-    {"nexhen_quickmenu_toolbox", "Toolbox", "toolbox", "id_nexhen_toolbox"},
-    {"nexhen_quickmenu_payloads", "Payloads", "payloads", "id_payloads"},
-    {"nexhen_quickmenu_plugins", "Plugins", "plugins", "id_plugins"},
-    {"nexhen_quickmenu_cheats", "Cheats", "cheats", "id_cheats"},
-    {"nexhen_quickmenu_pkg", "Package Installer", "pkg", "id_pkg_installer"},
-    {"nexhen_quickmenu_config", "Configuration", "config", "id_config"},
+    {"nexhen_quickmenu_toolbox", lang_key::quickmenu_toolbox, "toolbox",
+     "id_nexhen_toolbox"},
+    {"nexhen_quickmenu_payloads", lang_key::quickmenu_payloads, "payloads",
+     "id_payloads"},
+    {"nexhen_quickmenu_plugins", lang_key::quickmenu_plugins, "plugins",
+     "id_plugins"},
+    {"nexhen_quickmenu_cheats", lang_key::quickmenu_cheats, "cheats",
+     "id_cheats"},
+    {"nexhen_quickmenu_pkg", lang_key::quickmenu_pkg, "pkg",
+     "id_pkg_installer"},
+    {"nexhen_quickmenu_config", lang_key::quickmenu_config, "config",
+     "id_config"},
 };
 
 static unsigned quickmenu_list_hook, quickmenu_submenu_hook;
@@ -83,7 +92,7 @@ static MonoString *quick_menu_text_detour(MonoString *prefix, MonoString *id) {
 
     for (const auto &entry : quickmenu_entries)
       if (name == entry.id)
-        return mono_string_new(Root_Domain, entry.title);
+        return mono_string_new(Root_Domain, tr(entry.title));
   }
 
   return original<MonoString *(*)(MonoString *, MonoString *)>(

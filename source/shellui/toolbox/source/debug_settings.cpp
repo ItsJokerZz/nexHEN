@@ -78,12 +78,13 @@ bool debug_settings_pressed(MonoObject *scene) {
     return true;
   }
 
-  MonoObject *dialog =
-      show_message_dialog(scene, "Debug Settings", kDebugNoticeText, "OK");
+  MonoObject *dialog = show_message_dialog(
+      scene, tr(lang_key::dialog_debug_title),
+      tr(lang_key::dialog_debug_notice), tr(lang_key::dialog_ok));
 
   if (!dialog) {
     save_number_setting(SHELLUI_NUMBER_DEBUG_WARNED, 1);
-    ui_notify(kDebugNoticeText);
+    ui_notify(tr(lang_key::dialog_debug_notice));
     return true;
   }
 

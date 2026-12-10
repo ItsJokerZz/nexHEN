@@ -43,11 +43,11 @@ bool toolbox_slider_text(const std::string &id, std::string &text) {
   if (index < 0)
     return false;
 
-  const char *detail = item_for(id.c_str()).detail;
+  const char *detail = tr(item_for(id.c_str()).detail);
   unsigned value = shellui_integer_value(index);
 
   if (index == SHELLUI_FAN_INDEX && value < FAN_TARGET_MIN) {
-    text = std::string(detail) + " - reading the stock target";
+    text = std::string(detail) + " - " + tr(lang_key::tb_fan_reading_stock);
     return true;
   }
 

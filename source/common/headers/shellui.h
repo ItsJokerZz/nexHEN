@@ -62,7 +62,8 @@ along with this program; see the file COPYING. If not, see
 #define SHELLUI_NUMBER_DEBUG_MENU 4u
 #define SHELLUI_NUMBER_DEBUG_WARNED 7u
 #define SHELLUI_NUMBER_CHEAT_SOURCE 8u
-#define SHELLUI_NUMBER_COUNT 9u
+#define SHELLUI_NUMBER_LANGUAGE 9u
+#define SHELLUI_NUMBER_COUNT 10u
 #define SHELLUI_CHEAT_SOURCES 3u
 #define SHELLUI_CLOCK_NETWORK 0u
 #define SHELLUI_CLOCK_FAKE 1u
@@ -100,6 +101,7 @@ along with this program; see the file COPYING. If not, see
 #ifdef __cplusplus
 
 #include "config.h"
+#include "lang.h"
 
 struct ShellUISetting {
   uint64_t bit;
@@ -208,6 +210,7 @@ inline constexpr ShellUINumber shellui_numbers[] = {
     {"datetime.auto", "id_config_datetime_auto", 1},
     {"debug.warned", "", 1},
     {"cheats.source", "id_config_cheats_source", SHELLUI_CHEAT_SOURCES - 1},
+    {"language", "id_config_language", LANG_COUNT},
 };
 
 static_assert(sizeof(shellui_numbers) / sizeof(shellui_numbers[0]) ==

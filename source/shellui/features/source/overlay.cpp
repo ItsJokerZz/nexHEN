@@ -311,46 +311,60 @@ enum Group { kPerformance, kThermals, kMemory, kSession };
 
 struct OverlayItem {
   uint64_t bit;
-  const char *caption;
+  lang_key caption;
   const char *caption_id;
   const char *value_id;
-  const char *name;
+  lang_key name;
   Group group;
 };
 
 static_assert(kOrderableCount == SHELLUI_OVERLAY_ROWS, "overlay order rows");
 
 constexpr OverlayItem overlay_items[kReadingCount] = {
-    {SHELLUI_OPTION_FPS, "FPS", "id_overlay_fps_caption",
-     "id_overlay_fps_value", "FPS", kPerformance},
-    {SHELLUI_OPTION_CPU_AVERAGE, "Usage", "id_overlay_average_caption",
-     "id_overlay_average_value", "CPU Usage", kPerformance},
-    {SHELLUI_OPTION_CPU_FREQ, "Freq", "id_overlay_freq_caption",
-     "id_overlay_freq_value", "CPU Frequency", kPerformance},
-    {SHELLUI_OPTION_THREADS, "Threads", "id_overlay_threads_caption",
-     "id_overlay_threads_value", "Thread Count", kPerformance},
-    {SHELLUI_OPTION_CPU, "CPU", "id_overlay_cpu_caption",
-     "id_overlay_cpu_value", "CPU Temperature", kThermals},
-    {SHELLUI_OPTION_SOC, "SOC", "id_overlay_soc_caption",
-     "id_overlay_soc_value", "SoC Temperature", kThermals},
-    {SHELLUI_OPTION_FAN, "Fan", "id_overlay_fan_caption",
-     "id_overlay_fan_value", "Fan Speed", kThermals},
-    {SHELLUI_OPTION_RAM, "RAM", "id_overlay_ram_caption",
-     "id_overlay_ram_value", "RAM Usage", kMemory},
-    {SHELLUI_OPTION_VRAM, "VRAM", "id_overlay_vram_caption",
-     "id_overlay_vram_value", "VRAM Usage", kMemory},
-    {SHELLUI_OPTION_RUNTIME, "Time", "id_overlay_runtime_caption",
-     "id_overlay_runtime_value", "Play Time", kSession},
-    {SHELLUI_OPTION_IP, "IP", "id_overlay_ip_caption", "id_overlay_ip_value",
-     "IP Address", kSession},
-    {SHELLUI_OPTION_FRAME_TIME, "Frame", "id_overlay_frame_caption",
-     "id_overlay_frame_value", "Frame Time", kPerformance},
-    {SHELLUI_OPTION_FPS_MIN, "Low", "id_overlay_fps_min_caption",
-     "id_overlay_fps_min_value", "Lowest FPS", kPerformance},
-    {SHELLUI_OPTION_FPS_AVERAGE, "Avg", "id_overlay_fps_avg_caption",
-     "id_overlay_fps_avg_value", "Average FPS", kPerformance},
-    {SHELLUI_OPTION_UPTIME, "Uptime", "id_overlay_uptime_caption",
-     "id_overlay_uptime_value", "Console Uptime", kSession},
+    {SHELLUI_OPTION_FPS, lang_key::overlay_fps_caption,
+     "id_overlay_fps_caption", "id_overlay_fps_value",
+     lang_key::overlay_fps_name, kPerformance},
+    {SHELLUI_OPTION_CPU_AVERAGE, lang_key::overlay_cpu_avg_caption,
+     "id_overlay_average_caption", "id_overlay_average_value",
+     lang_key::overlay_cpu_avg_name, kPerformance},
+    {SHELLUI_OPTION_CPU_FREQ, lang_key::overlay_cpu_freq_caption,
+     "id_overlay_freq_caption", "id_overlay_freq_value",
+     lang_key::overlay_cpu_freq_name, kPerformance},
+    {SHELLUI_OPTION_THREADS, lang_key::overlay_threads_caption,
+     "id_overlay_threads_caption", "id_overlay_threads_value",
+     lang_key::overlay_threads_name, kPerformance},
+    {SHELLUI_OPTION_CPU, lang_key::overlay_cpu_temp_caption,
+     "id_overlay_cpu_caption", "id_overlay_cpu_value",
+     lang_key::overlay_cpu_temp_name, kThermals},
+    {SHELLUI_OPTION_SOC, lang_key::overlay_soc_temp_caption,
+     "id_overlay_soc_caption", "id_overlay_soc_value",
+     lang_key::overlay_soc_temp_name, kThermals},
+    {SHELLUI_OPTION_FAN, lang_key::overlay_fan_caption,
+     "id_overlay_fan_caption", "id_overlay_fan_value",
+     lang_key::overlay_fan_name, kThermals},
+    {SHELLUI_OPTION_RAM, lang_key::overlay_ram_caption,
+     "id_overlay_ram_caption", "id_overlay_ram_value",
+     lang_key::overlay_ram_name, kMemory},
+    {SHELLUI_OPTION_VRAM, lang_key::overlay_vram_caption,
+     "id_overlay_vram_caption", "id_overlay_vram_value",
+     lang_key::overlay_vram_name, kMemory},
+    {SHELLUI_OPTION_RUNTIME, lang_key::overlay_runtime_caption,
+     "id_overlay_runtime_caption", "id_overlay_runtime_value",
+     lang_key::overlay_runtime_name, kSession},
+    {SHELLUI_OPTION_IP, lang_key::overlay_ip_caption, "id_overlay_ip_caption",
+     "id_overlay_ip_value", lang_key::overlay_ip_name, kSession},
+    {SHELLUI_OPTION_FRAME_TIME, lang_key::overlay_frame_time_caption,
+     "id_overlay_frame_caption", "id_overlay_frame_value",
+     lang_key::overlay_frame_time_name, kPerformance},
+    {SHELLUI_OPTION_FPS_MIN, lang_key::overlay_fps_min_caption,
+     "id_overlay_fps_min_caption", "id_overlay_fps_min_value",
+     lang_key::overlay_fps_min_name, kPerformance},
+    {SHELLUI_OPTION_FPS_AVERAGE, lang_key::overlay_fps_avg_caption,
+     "id_overlay_fps_avg_caption", "id_overlay_fps_avg_value",
+     lang_key::overlay_fps_avg_name, kPerformance},
+    {SHELLUI_OPTION_UPTIME, lang_key::overlay_uptime_caption,
+     "id_overlay_uptime_caption", "id_overlay_uptime_value",
+     lang_key::overlay_uptime_name, kSession},
 };
 
 constexpr const char *kPanelId = "id_overlay_panel";
@@ -484,7 +498,7 @@ bool build_widgets(MonoObject *root, const OverlaySettings &settings) {
     const OverlayItem &item = overlay_items[i];
 
     if (!attach(rows[i].caption,
-                create_label(item.caption_id, 0, 0, item.caption,
+                create_label(item.caption_id, 0, 0, tr(item.caption),
                              create_ui_font(font, 0, 0), 1, 0, c[0] / 255.0f,
                              c[1] / 255.0f, c[2] / 255.0f, kCaptionAlpha)) ||
         !attach(rows[i].value,
@@ -538,7 +552,8 @@ float label_width(uint32_t handle, const char *text, bool estimate) {
 
   return measured > 0.0f && measured < kWidestLabel
              ? measured
-             : (float)strlen(text) * text_sizes[built_text_size].character;
+             : (float)utf8_codepoints(text) *
+                   text_sizes[built_text_size].character;
 }
 
 void place(MonoClass *klass, uint32_t handle, float x, float y) {
@@ -570,7 +585,7 @@ void remove_named(MonoObject *root, const char *name) {
 #endif
 
 const char *overlay_row_title(unsigned row) {
-  return row < kReadingCount ? overlay_items[row].name : "";
+  return row < kReadingCount ? tr(overlay_items[row].name) : "";
 }
 
 bool overlay_row_shown(unsigned row, uint64_t options) {
@@ -927,8 +942,9 @@ void update_game_overlay() {
       settle_passes = kSettlePasses;
     }
 
-    offsets[i] = label_width(rows[i].caption, overlay_items[i].caption, fresh) +
-                 kCaptionPad;
+    offsets[i] =
+        label_width(rows[i].caption, tr(overlay_items[i].caption), fresh) +
+        kCaptionPad;
     values[i] = label_width(rows[i].value, text, fresh);
     widths[i] = offsets[i] + values[i];
 

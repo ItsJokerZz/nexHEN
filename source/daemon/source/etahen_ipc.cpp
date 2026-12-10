@@ -25,6 +25,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "json.h"
 
+#include "lang.h"
 #include "log.h"
 #include "system.h"
 #include "system_includes.h"
@@ -353,7 +354,7 @@ void decrypt_game(const std::string &target) {
   int failed = 0;
 
   decrypt_game_selfs(target, decrypted, failed);
-  notify("Decryption done: %d decrypted, %d failed", decrypted, failed);
+  notify_tr_fmt(lang_key::notify_decrypt_done, decrypted, failed);
   mkdir("/data/decryption_done.log", 0777);
   launch_app("DUMP00000", nullptr);
 }

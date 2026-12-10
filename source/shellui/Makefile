@@ -46,7 +46,7 @@ SHAREDUI  := ../shellui
 SHAREDHEADERS := $(shell find $(SHAREDUI) -type d -name headers)
 COMMONLIBINC := $(DEPS_INC)
 
-INCFLAGS  := $(addprefix -I,$(SHAREDHEADERS)) -I$(SHAREDINC) $(addprefix -I,$(COMMONLIBINC))
+INCFLAGS  := $(addprefix -I,$(SHAREDHEADERS)) -I$(SHAREDINC) -I$(OUT)/obj/common/generated $(addprefix -I,$(COMMONLIBINC))
 
 BASEFLAGS := -fPIC -Oz $(if $(DEBUG),-g) -Wall -Werror -mstackrealign -ffunction-sections -fdata-sections $(INCFLAGS) -MMD -MP
 
@@ -128,11 +128,11 @@ COMMONLIBINC := $(DEPS_INC)
 
 GENERATED := $(OBJ)/generated
 PATCH_REV := $(GENERATED)/patch_rev.h
-UIFILES   := $(sort $(shell find $(SHAREDUI) -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.js' -o -name '*.inc' \)))
+UIFILES   := $(sort $(shell find $(SHAREDUI) -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.js' -o -name '*.inc' \)) $(wildcard ../common/assets/lang/*.ini))
 UIREV     := $(shell cat $(UIFILES) | sha256sum | cut -c1-16)
 UIREVLINE := \#define NEXHEN_PATCH_REV "$(UIREV)"
 
-INCFLAGS  := $(addprefix -I,$(SHAREDHEADERS)) -I$(SHAREDINC) -I$(GENERATED) $(addprefix -I,$(COMMONLIBINC))
+INCFLAGS  := $(addprefix -I,$(SHAREDHEADERS)) -I$(SHAREDINC) -I$(GENERATED) -I$(OUT)/obj/common/generated $(addprefix -I,$(COMMONLIBINC))
 
 BASEFLAGS := -Oz $(if $(DEBUG),-g) -Wall -Werror -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti $(INCFLAGS) -MMD -MP
 

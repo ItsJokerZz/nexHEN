@@ -22,6 +22,8 @@ along with this program; see the file COPYING. If not, see
 #include "overlay.h"
 #include "shellui.h"
 
+struct MonoImage;
+
 inline constexpr const char *kPayloadPrefix = "id_toggle_payload_";
 inline constexpr const char *kAutoPayloadPrefix = "id_toggle_auto_payload_";
 inline constexpr const char *kPluginPrefix = "id_toggle_plugin_";
@@ -204,8 +206,8 @@ float row_offset(const std::string &id);
 struct SliderSpec {
   const char *page;
   const char *id;
-  const char *title;
-  const char *second_title;
+  lang_key title;
+  lang_key second_title;
   const char *icon;
   const char *config;
   int min;

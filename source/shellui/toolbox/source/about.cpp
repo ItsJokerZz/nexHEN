@@ -33,13 +33,11 @@ constexpr const char *credit_lines[] = {
     "Al-Azif   BestPig   Sonic-Iso   zecoxao   SocraticBliss   Biorn1950",
     "idc   Joonie   Vortex   red_prig   Kernel Panic   TheMagịcalBlob",
     "Niels Lohmann   Lee Thomason   kokke   Lasse Collin   Igor Pavlov",
-    "Tsuda Kageyu   Michael Maltsev   Andrey Unis   Vyacheslav Patkov",
-    "illusionyy   Bucanero   ... and everyone else <3"};
+    "Tsuda Kageyu   Michael Maltsev   Andrey Unis   Vyacheslav Patkov"};
 
-constexpr const char *tester_lines[] = {
-    "Thank you to everyone who tested " NAME_SYM " on their consoles.",
+constexpr const char *tester_names =
     "ArabPixel   kalaposfos   zReal   Grum   GOTAY   RaringM   Nobody64   "
-    "Optus"};
+    "Optus";
 
 constexpr const char *reference_lines[] = {
     "etaHEN (+ its forks)   PS4-HEN   Orbis Toolbox",
@@ -70,13 +68,13 @@ void append_about_page(XMLDocument &doc, XMLElement *list, const char *page) {
   std::vector<std::string> lines;
 
   if (!strcmp(page, "id_credits")) {
-    lines.push_back(std::string("Thanks for choosing " NAME_SYM " ") +
-                    version_name + " (build " + build_number +
-                    "), open-source by ItsJokerZz.");
+    lines.push_back(tr_fmt(lang_key::about_intro, version_name, build_number));
   } else if (!strcmp(page, "id_about_credits")) {
     lines.assign(std::begin(credit_lines), std::end(credit_lines));
+    lines.push_back(tr(lang_key::about_credits_more));
   } else if (!strcmp(page, "id_about_testers")) {
-    lines.assign(std::begin(tester_lines), std::end(tester_lines));
+    lines.push_back(tr(lang_key::about_testers_intro));
+    lines.push_back(tester_names);
   } else if (!strcmp(page, "id_about_references")) {
     lines.assign(std::begin(reference_lines), std::end(reference_lines));
   } else {
@@ -97,15 +95,12 @@ void append_qr_text(XMLDocument &doc, XMLElement *list, const char *page) {
   constexpr size_t reserved = 4;
 #endif
 
-  static const char *const lines[] = {
-      "Consider a small donation @ https://www.github.com/sponsors/ItsJokerZz "
-      "<3",
-      "Found a bug? Please report it @ "
-      "https://github.com/ItsJokerZz/nexHEN/issues",
-      "Feel free to hang out in the community Discord @ "
-      "https://discord.gg/RjG4Whf",
-      "This is not a support focused server, so please report issues on the "
-      "GitHub Repository."};
+  static constexpr lang_key line_keys[] = {
+      lang_key::about_support_donate,
+      lang_key::about_support_issues,
+      lang_key::about_support_discord,
+      lang_key::about_support_note,
+  };
 
   list->SetAttribute("style", "center");
 
@@ -115,7 +110,7 @@ void append_qr_text(XMLDocument &doc, XMLElement *list, const char *page) {
                      : ("id_qr_gap" + std::to_string(i)).c_str(),
               "\xC2\xA0", true);
 
-  for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) {
+  for (size_t i = 0; i < sizeof(line_keys) / sizeof(line_keys[0]); i++) {
 #ifdef __ORBIS__
     if (i > 0)
       add_label(doc, list, ("id_qr_space" + std::to_string(i)).c_str(), " ",
@@ -123,6 +118,6 @@ void append_qr_text(XMLDocument &doc, XMLElement *list, const char *page) {
 #endif
 
     add_label(doc, list, ("id_qr_text" + std::to_string(i + 1)).c_str(),
-              lines[i], true);
+              tr(line_keys[i]), true);
   }
 }

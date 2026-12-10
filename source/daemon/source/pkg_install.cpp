@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "daemon.h"
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "pkg.h"
 #include "sdk_defs.h"
@@ -97,11 +98,10 @@ static bool is_conflict_error(uint32_t code) {
 
 static const char *describe_error(uint32_t code) {
   if (is_conflict_error(code))
-    return "Conflicts with installed title";
+    return tr(lang_key::notify_pkg_conflict);
 
   if ((code & 0xFFFF0000) == 0x80B20000)
-    return "Source could not be read - it must stay mounted and readable for "
-           "the whole install (try copying it to internal storage)";
+    return tr(lang_key::notify_pkg_source_unreadable);
 
   return nullptr;
 }
@@ -274,7 +274,9 @@ static int appinst_status(const std::string &content_id,
       snprintf(b, sizeof(b), "0x%08X: %s", st.error_info.error_code,
                st.error_info.description);
     else
-      snprintf(b, sizeof(b), "Error 0x%08X", st.error_info.error_code);
+      snprintf(b, sizeof(b), "%s",
+               tr_fmt(lang_key::notify_pkg_error_code, st.error_info.error_code)
+                   .c_str());
 
     *err = b;
 
@@ -289,7 +291,7 @@ static int appinst_status(const std::string &content_id,
   }
 
   if (!strcmp(st.status, "error"))
-    *err = "Install error";
+    *err = tr(lang_key::notify_pkg_install_error);
 
   return 0;
 }
@@ -348,16 +350,16 @@ bool run_install(int id, const std::string &target, const std::string &label) {
         (uint64_t)actual + slack < declared) {
       char m[224];
 
-      snprintf(m, sizeof(m),
-               "Incomplete package: %llu MiB present, %llu MiB expected "
-               "(%llu MiB missing) - the download did not finish",
-               (unsigned long long)((uint64_t)actual >> 20),
-               (unsigned long long)(declared >> 20),
-               (unsigned long long)((declared - (uint64_t)actual) >> 20));
+      snprintf(m, sizeof(m), "%s",
+               tr_fmt(lang_key::notify_pkg_incomplete_detail,
+                      (unsigned long long)((uint64_t)actual >> 20),
+                      (unsigned long long)(declared >> 20),
+                      (unsigned long long)((declared - (uint64_t)actual) >> 20))
+                   .c_str());
 
       hen_log(INFO, "[PKG] %s: %s", label.c_str(), m);
       set_state(id, QState::Error, m);
-      notify("Incomplete package: %s", label.c_str());
+      notify_tr(lang_key::notify_pkg_incomplete, label.c_str());
 
       return false;
     }
@@ -370,10 +372,11 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
   if (irc) {
     set_state(id, QState::Error,
-              is_conflict_error((uint32_t)irc)
-                  ? "Conflicts with installed title"
-                  : "Install failed to start");
-    notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)irc);
+              tr(is_conflict_error((uint32_t)irc)
+                     ? lang_key::notify_pkg_conflict
+                     : lang_key::notify_pkg_start_failed));
+    notify_tr(lang_key::notify_pkg_install_failed_code, label.c_str(),
+              (uint32_t)irc);
     return false;
   }
 
@@ -415,7 +418,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       set_state(id, QState::Paused,
                 sceAppInstUtilPauseInstall_f
                     ? ""
-                    : "Paused (console keeps downloading)");
+                    : tr(lang_key::notify_pkg_paused_console));
 
       if (!wait_while_paused(id))
         continue;
@@ -453,8 +456,9 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 label.c_str(),
                 last_status.empty() ? "no status" : last_status.c_str(),
                 last_pct, ret);
-        set_state(id, QState::Error, "Lost track of install");
-        notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)ret);
+        set_state(id, QState::Error, tr(lang_key::notify_pkg_lost_track));
+        notify_tr(lang_key::notify_pkg_install_failed_code, label.c_str(),
+                  (uint32_t)ret);
         break;
       }
 
@@ -470,7 +474,8 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 label.c_str(), content_title_id(content_id).c_str());
 
       set_state(id, QState::Error, err);
-      notify("Install failed: %s (0x%08X)", label.c_str(), conflict_code);
+      notify_tr(lang_key::notify_pkg_install_failed_code, label.c_str(),
+                conflict_code);
       break;
     }
 
@@ -496,8 +501,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 "[PKG] %s handed to the console - update progress is "
                 "not reported through GetInstallStatus",
                 label.c_str());
-        set_state(id, QState::Done,
-                  "Handed to console - watch Downloads for progress");
+        set_state(id, QState::Done, tr(lang_key::notify_pkg_handed_console));
         break;
       }
 
@@ -509,9 +513,10 @@ bool run_install(int id, const std::string &target, const std::string &label) {
               label.c_str(), status.c_str(), first_pct, want.c_str());
 
       set_state(id, QState::Error,
-                want.empty() ? "Install never started"
-                             : want + " is not installed");
-      notify("Needs %s installed to apply %s", want.c_str(), label.c_str());
+                want.empty()
+                    ? std::string(tr(lang_key::notify_pkg_never_started))
+                    : tr_fmt(lang_key::notify_pkg_not_installed, want.c_str()));
+      notify_tr(lang_key::notify_pkg_needs_base, want.c_str(), label.c_str());
       break;
     }
 
@@ -568,10 +573,12 @@ static std::string error_text(const char *operation, int code) {
   std::string result(out);
 
   if ((uint32_t)code == 0x80990088 || (uint32_t)code == 0x80990015)
-    result = "Conflicts with installed title";
+    result = tr(lang_key::notify_pkg_conflict);
 
-  if ((uint32_t)code == bgft_task_queued)
-    result += " (already in the system download queue)";
+  if ((uint32_t)code == bgft_task_queued) {
+    result += ' ';
+    result += tr(lang_key::notify_pkg_already_sys_queue);
+  }
 
   return result;
 }
@@ -633,7 +640,7 @@ static bool init_backend(std::string &error) {
            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 
   if (backend.memory.heap == MAP_FAILED) {
-    error = "Cannot allocate BGFT heap";
+    error = tr(lang_key::notify_pkg_bgft_heap);
     return false;
   }
 
@@ -706,7 +713,7 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content,
   path = canonical;
 
   if (!valid_target(path)) {
-    error = "Invalid package path";
+    error = tr(lang_key::notify_pkg_invalid_path);
     return false;
   }
 
@@ -717,7 +724,7 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content,
     return false;
   }
 
-  struct stat st {};
+  struct stat st{};
 
   unsigned char header[0x438]{};
   bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 0x2000 &&
@@ -737,7 +744,7 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content,
              "CNT",
              4) ||
       declared != (uint64_t)st.st_size) {
-    error = "Invalid or incomplete PS4 PKG (header/file size mismatch)";
+    error = tr(lang_key::notify_pkg_invalid_or_incomplete);
     return false;
   }
 
@@ -745,7 +752,7 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content,
 
   for (unsigned char c : content)
     if (!(isalnum(c) || c == '-' || c == '_')) {
-      error = "Invalid package content ID";
+      error = tr(lang_key::notify_pkg_invalid_cid);
       return false;
     }
 
@@ -770,7 +777,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
     hen_log(INFO, "[PKG] %s: %s", label.c_str(), message.c_str());
     set_state(id, QState::Error, message);
-    notify("Install failed: %s", label.c_str());
+    notify_tr(lang_key::notify_pkg_install_failed, label.c_str());
 
     return false;
   };
@@ -858,7 +865,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
         backend.pause(task);
 
       set_state(id, QState::Paused,
-                backend.pause ? "" : "Paused (console keeps downloading)");
+                backend.pause ? "" : tr(lang_key::notify_pkg_paused_console));
 
       if (!wait_while_paused(id))
         continue;
@@ -884,7 +891,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
       if (++misses >= 15) {
         owned = -1;
-        return fail("Lost track of install");
+        return fail(tr(lang_key::notify_pkg_lost_track));
       }
 
       sleep(1);
@@ -892,7 +899,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     }
 
     if (p.error)
-      return fail(error_text("Install error", p.error));
+      return fail(error_text(tr(lang_key::notify_pkg_install_error), p.error));
 
     misses = missing = 0;
 

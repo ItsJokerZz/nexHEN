@@ -35,13 +35,9 @@ along with this program; see the file COPYING. If not, see
 #ifdef __ORBIS__
 
 void show_remote_play(MonoObject *scene, MonoObject *) {
-  show_message_dialog(
-      scene, "Remote Play",
-      "Remote Play is unlocked each time " NAME " loads.\n\nTo pair a "
-      "device, open Settings > Remote Play Connection Settings > Add Device "
-      "and enter the code shown there in your Remote Play app. The user's "
-      "account has to be activated first.",
-      "OK");
+  show_message_dialog(scene, tr(lang_key::dialog_remote_play_title),
+                      tr(lang_key::dialog_remote_play_ps4),
+                      tr(lang_key::dialog_ok));
 }
 
 #endif
@@ -188,7 +184,7 @@ void *confirm_thread(void *) {
     }
 
     if (state == kPaired) {
-      notify("Remote Play device paired");
+      notify_tr(lang_key::notify_remote_play_paired);
       break;
     }
 
@@ -221,8 +217,8 @@ void show_remote_play(MonoObject *, MonoObject *element) {
   const RemotePlayApi *api = remote_play_api();
 
   if (!api) {
-    report(element, "Not available on this firmware",
-           "Remote Play pairing is not available on this firmware");
+    report(element, tr(lang_key::notify_remote_play_unavail_row),
+           tr(lang_key::notify_remote_play_unavail_toast));
     return;
   }
 
@@ -230,8 +226,8 @@ void show_remote_play(MonoObject *, MonoObject *element) {
 
   if (!account) {
     hen_log(WARN, "[RemotePlay] The foreground user has no activated account");
-    report(element, "This user's account is not activated",
-           "Remote Play needs an activated account for this user");
+    report(element, tr(lang_key::notify_remote_play_no_acct_row),
+           tr(lang_key::notify_remote_play_no_acct_toast));
     return;
   }
 
@@ -249,19 +245,17 @@ void show_remote_play(MonoObject *, MonoObject *element) {
   if (result) {
     hen_log(ERROR, "[RemotePlay] The pairing code request returned 0x%x",
             (unsigned)result);
-    report(element, "The console would not give a pairing code",
-           "The console would not give a Remote Play pairing code");
+    report(element, tr(lang_key::notify_remote_play_no_pin_row),
+           tr(lang_key::notify_remote_play_no_pin_toast));
     return;
   }
 
-  char row[160], toast[160];
+  std::string row = tr_fmt(lang_key::notify_remote_play_code_row, pin / 10000,
+                           pin % 10000, base64(account).c_str());
+  std::string toast =
+      tr_fmt(lang_key::notify_remote_play_code_toast, pin / 10000, pin % 10000);
 
-  snprintf(row, sizeof(row), "Code %04u %04u   Account ID %s", pin / 10000,
-           pin % 10000, base64(account).c_str());
-  snprintf(toast, sizeof(toast), "Remote Play code %04u %04u", pin / 10000,
-           pin % 10000);
-
-  report(element, row, toast);
+  report(element, row.c_str(), toast.c_str());
 
   pthread_t thread;
 

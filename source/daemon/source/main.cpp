@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "daemon.h"
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -671,6 +672,8 @@ int main() {
 
   hen_log(INFO, "[Daemon] %s build %s starting; IPC ports %d and %d (local)",
           version_name, build_number, PORT, LOCAL_PORT);
+
+  lang_sync((unsigned)config_integer("language", LANG_AUTO));
 
   init_plugins_ini();
 
