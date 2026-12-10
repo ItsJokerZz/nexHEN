@@ -39,12 +39,10 @@ struct ToolboxItem {
 #ifdef __ORBIS__
 inline constexpr const char *kDebugSettingsFile =
     "DebugSettings/data/debug_settings.xml";
-#define SHARE_BUTTON "Share"
 #endif
 
 #ifdef __PROSPERO__
 inline constexpr const char *kDebugSettingsFile = "stock_debug_settings.xml";
-#define SHARE_BUTTON "Create"
 #endif
 
 inline constexpr size_t kMaxRows = 64;
@@ -246,6 +244,8 @@ inline constexpr ToolboxItem toolbox_items[] = {
      "list_item", "", nullptr},
     {"id_config_debug_menu", "id_config_debug_menu_full", "Full Menu",
      "list_item", "", nullptr},
+    {"id_system", "id_config_language", "Language", "list",
+     "Interface language for " NAME, "language"},
     {"id_config", "id_datetime", "Date and Time", "setting_list",
      "Set the clock from the network or to a fixed date", "clock"},
     {"id_datetime", "id_datetime_update", "Update Date and Time", "button",

@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "globals.h"
+#include "lang.h"
 #include "shellui.h"
 #include "system_includes.h"
 #include "xml.h"
@@ -184,8 +185,27 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
     append_page(doc, element, item.id);
 }
 
+static void append_languages(XMLDocument &doc, XMLElement *list) {
+  add_row(doc, list, "list_item", "id_config_language_auto",
+          tr(lang_key::tb_language_auto), "", nullptr)
+      ->SetAttribute("value", 0);
+
+  for (unsigned i = 1; i <= lang_count(); ++i) {
+    lang_info info = lang_meta(i);
+    std::string id = "id_config_language_" + std::to_string(i);
+
+    add_row(doc, list, "list_item", id, info.name, "", nullptr)
+        ->SetAttribute("value", (int)i);
+  }
+}
+
 void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
   int list_value = 0;
+
+  if (!strcmp(page, "id_config_language")) {
+    append_languages(doc, list);
+    return;
+  }
 
   append_qr_text(doc, list, page);
 
