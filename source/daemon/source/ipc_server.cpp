@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
 #include "daemon.h"
 #include "globals.h"
 #include "ipc.h"
+#include "lang.h"
 #include "log.h"
 #include "process.h"
 #include "sdk_defs.h"
@@ -340,6 +341,9 @@ Reply setting(Request &request) {
     if (!set_config_int(key, wanted))
       return fail("Cannot save config.ini");
 
+    if (key == "language")
+      lang_sync((unsigned)wanted);
+
     return ok(std::to_string(wanted));
   }
 
@@ -436,7 +440,7 @@ Reply package_install(Request &request) {
   if (target.empty())
     return fail("Expected a package path, folder or URL");
 
-  struct stat info {};
+  struct stat info{};
 
   if (!stat(target.c_str(), &info) && S_ISDIR(info.st_mode))
     return package_install_all(target);

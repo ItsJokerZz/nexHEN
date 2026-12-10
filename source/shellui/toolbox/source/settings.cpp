@@ -58,6 +58,9 @@ void save_number_setting(unsigned index, unsigned value) {
   if (index >= SHELLUI_NUMBER_COUNT || value > shellui_numbers[index].maximum)
     return;
 
+  if (index == SHELLUI_NUMBER_LANGUAGE)
+    lang_sync(value);
+
 #ifdef __ORBIS__
   queue_number(index, value);
 #endif
@@ -174,9 +177,20 @@ bool apply_overlay_choice(const std::string &id, const std::string &value) {
   }
 
   if (int number = number_setting_index(id); number >= 0) {
-    if (value.size() == 1 && value[0] >= '0' &&
-        unsigned(value[0] - '0') <= shellui_numbers[number].maximum)
-      save_number_setting(number, value[0] - '0');
+    if (value.empty() || value.size() > 3)
+      return true;
+
+    unsigned parsed = 0;
+
+    for (char digit : value) {
+      if (digit < '0' || digit > '9')
+        return true;
+
+      parsed = parsed * 10 + digit - '0';
+    }
+
+    if (parsed <= shellui_numbers[number].maximum)
+      save_number_setting(number, parsed);
 
     return true;
   }

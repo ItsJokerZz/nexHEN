@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "ipc.h"
+#include "lang.h"
 #include "log.h"
 #include "sdk_defs.h"
 #include "system.h"
@@ -164,6 +165,7 @@ int main() {
             RNPS_DUMP_DIR);
 
   show_title_ids = config_enabled("home_screen.show_title_ids");
+  lang_sync((unsigned)config_integer("language", LANG_AUTO));
 
   Root_Domain = mono_get_root_domain();
 

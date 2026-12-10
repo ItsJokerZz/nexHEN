@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "ipc.h"
+#include "lang.h"
 #include "log.h"
 #include "sdk_defs.h"
 #include "system.h"
@@ -111,6 +112,7 @@ void *shellui_worker(void *argument) {
 
   bool welcome_pending = first_load_since_boot();
 
+  lang_sync(shellui_number_value(SHELLUI_NUMBER_LANGUAGE));
   install_mono_hooks();
   c->ready = 3;
 
@@ -130,7 +132,7 @@ void *shellui_worker(void *argument) {
     save_settings();
     update_payloads();
 
-    struct timespec now {};
+    struct timespec now{};
 
     if (!clock_gettime(CLOCK_MONOTONIC, &now) && now.tv_sec != last_sample) {
       last_sample = now.tv_sec;
@@ -228,6 +230,8 @@ void *shellui_worker(void *argument) {
         } else if (packet.set.kind == SHELLUI_SET_NUMBERS) {
           for (unsigned i = 0; i < SHELLUI_NUMBER_COUNT; ++i)
             __atomic_store_n(&c->numbers[i], values[i], __ATOMIC_RELEASE);
+
+          lang_sync(values[SHELLUI_NUMBER_LANGUAGE]);
         }
       } else if (command == SHELLUI_STOP_MAGIC ||
                  command == SHELLUI_STATUS_MAGIC) {

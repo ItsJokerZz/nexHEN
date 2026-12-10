@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
 #include "globals.h"
 #include "hooks.h"
 #include "ipc.h"
+#include "lang.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -34,7 +35,7 @@ static bool asset_matches(const char *path, const uint8_t *data, size_t size) {
   if (fd < 0)
     return false;
 
-  struct stat st {};
+  struct stat st{};
 
   bool same = !fstat(fd, &st) && (size_t)st.st_size == size;
   uint8_t buffer[16384];
@@ -108,7 +109,7 @@ static void remove_tree(const std::string &path, int depth) {
   for (const std::string &name : names) {
     const std::string child = base + name;
 
-    struct stat info {};
+    struct stat info{};
 
     if (depth < 4 && !lstat(child.c_str(), &info) && S_ISDIR(info.st_mode))
       remove_tree(child, depth + 1);
@@ -444,8 +445,7 @@ static bool goldhen_loaded() {
   constexpr int kGoldHenSyscall = 200;
   constexpr long kCmdPrint = 2, kCmdIsLoaded = 6;
 
-  struct sigaction ignore {
-  }, previous{};
+  struct sigaction ignore{}, previous{};
 
   ignore.sa_handler = SIG_IGN;
   sigaction(SIGSYS, &ignore, &previous);
@@ -489,6 +489,7 @@ int main() {
   sceKernelSetProcessName(NAME " Bootstrapper");
 
   escape_sandbox();
+  lang_sync((unsigned)config_integer("language", LANG_AUTO));
   clear_logs();
   hen_log_init("bootstrapper");
   set_logger(log_line);
@@ -591,7 +592,7 @@ static int acquire_bootstrap_lock() {
   if (fd < 0)
     return -1;
 
-  struct flock lock {};
+  struct flock lock{};
 
   lock.l_type = F_WRLCK;
   lock.l_whence = SEEK_SET;
@@ -959,6 +960,7 @@ int main() {
           build_number);
 
   elfldr_raise_privileges(getpid());
+  lang_sync((unsigned)config_integer("language", LANG_AUTO));
 
   if (launch_latest())
     return 0;
