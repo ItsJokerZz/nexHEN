@@ -154,6 +154,7 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | `cheats.source` | Cheat Source: `0` etaHEN, `1` GoldHEN, `2` OnionHEN | PS4 `1`, PS5 `0` |
 | `datetime.source` | Update Source: `0` Network, `1` Fake Date | `0` |
 | `datetime.auto` | Update at Startup: `0` Off, `1` On | `0` |
+| `language` | Interface language: `0` Auto (System), `1` English, `2` العربية, `3` Deutsch, `4` Español, `5` Français, `6` Italiano, `7` 日本語, `8` 한국어, `9` Polski, `10` Português, `11` Português (Portugal), `12` Русский, `13` ไทย, `14` Türkçe, `15` Tiếng Việt, `16` 中文 (简体) | `0` |
 
 ### [general.debug]
 
