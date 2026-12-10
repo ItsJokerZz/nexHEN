@@ -706,7 +706,7 @@ static bool start_service(const service_definition &service) {
             "[Boot] Could not start %s from %s or the bundled copy "
             "(%llu bytes)",
             service.file, path.c_str(), (unsigned long long)image.size);
-    notify("Failed to start %s!", service.key);
+    notify_tr(lang_key::notify_boot_service_failed, service.key);
     return false;
   }
 
@@ -877,7 +877,7 @@ static bool stop_other_hens() {
         continue;
 
       if (!found)
-        notify("%s is running— stopping it...", hen);
+        notify_tr(lang_key::notify_boot_stopping_hen, hen);
 
       alive = found = true;
 
@@ -1001,7 +1001,7 @@ int main() {
     restart_shellui();
 
   if (!start_service(*service_for(ELFLDR))) {
-    notify("ELF Loader handoff failed; load nexHEN again");
+    notify_tr(lang_key::notify_boot_elfldr_failed);
     return 1;
   }
 
@@ -1032,7 +1032,7 @@ int main() {
   if (!run_payload(NAME " Daemon", PORT, ASSETS_DIR "daemon.elf",
                    daemon_elf_start, daemon_elf_size)) {
     hen_log(ERROR, "[Boot] The loader refused the daemon");
-    notify("Failed to load daemon— halting...");
+    notify_tr(lang_key::notify_boot_daemon_failed);
     return 1;
   }
 
@@ -1055,7 +1055,7 @@ int main() {
       if (!alive && (daemon_seen || uptime_ms() - daemon_sent > 30000)) {
         hen_log(ERROR, "[Boot] The daemon %s before it was ready",
                 daemon_seen ? "exited" : "never started");
-        notify("The daemon did not start— load " NAME " again");
+        notify_tr(lang_key::notify_boot_daemon_timeout);
 
         return 1;
       }

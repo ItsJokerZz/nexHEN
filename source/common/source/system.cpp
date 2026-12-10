@@ -21,6 +21,7 @@ along with this program; see the file COPYING. If not, see
 #endif
 
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "process.h"
 #include "sdk_defs.h"
@@ -32,7 +33,7 @@ along with this program; see the file COPYING. If not, see
 #include <time.h>
 
 int64_t uptime_ms() {
-  struct timespec now {};
+  struct timespec now{};
 
   clock_gettime(CLOCK_MONOTONIC, &now);
 
@@ -488,14 +489,14 @@ int notify(const char *format, ...) {
 #ifdef __PROSPERO__
   using json = nlohmann::json;
 
-  struct timespec now {};
+  struct timespec now{};
   char created[32], expires[32];
 
   clock_gettime(CLOCK_REALTIME, &now);
 
   for (int later = 0; later < 2; ++later) {
     const time_t at = now.tv_sec + later * 30;
-    struct tm parts {};
+    struct tm parts{};
 
     gmtime_r(&at, &parts);
     snprintf(later ? expires : created, sizeof(created),
@@ -521,7 +522,8 @@ int notify(const char *format, ...) {
                   {"parameters", {{"url", ICONS_DIR "logo.png"}}}};
   view["message"]["body"] = message;
   view["subMessage"]["body"] =
-      std::string(NAME_SYM " ") + version_name + " by ItsJokerZz";
+      tr_fmt(lang_key::notify_by_author,
+             (std::string(NAME_SYM " ") + version_name).c_str());
 
   if (action_uri) {
     json &action = view["actions"].emplace_back();
@@ -534,7 +536,7 @@ int notify(const char *format, ...) {
 
   summary["icon"] = {{"type", "Predefined"},
                      {"parameters", {{"icon", "download"}}}};
-  summary["message"]["body"] = std::string(NAME) + " Notification";
+  summary["message"]["body"] = tr(lang_key::notify_summary);
 
   toast["createdDateTime"] = created;
   toast["updatedDateTime"] = created;

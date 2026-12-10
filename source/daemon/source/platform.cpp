@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "daemon.h"
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -172,7 +173,7 @@ bool mount_drives(bool wanted, std::string &message) {
   if (!wanted) {
     int released = unmount_drives();
 
-    notify("Released %d drive(s)", released);
+    notify_tr(lang_key::notify_drives_released, released);
     message = "Released " + std::to_string(released) + " drive(s)";
 
     return true;
@@ -181,16 +182,16 @@ bool mount_drives(bool wanted, std::string &message) {
   std::string tid = app_tid();
 
   if (tid == SHELLUI_TID) {
-    notify("Will mount drives when an app opens");
+    notify_tr(lang_key::notify_drives_wait);
     message = "Drives will mount when an app opens";
     return true;
   }
 
   if (mount_drives_for_app(tid).empty()) {
-    notify("Found no drives to mount for %s", tid.c_str());
+    notify_tr(lang_key::notify_drives_none, tid.c_str());
     message = "No drives to mount for " + tid;
   } else {
-    notify("Mounted drives for %s", tid.c_str());
+    notify_tr(lang_key::notify_drives_mounted, tid.c_str());
     message = "Mounted drives for " + tid;
   }
 
@@ -201,7 +202,7 @@ bool mount_drives(bool wanted, std::string &message) {
 bool apply_update(const char *path, std::string &message) {
 #ifdef __ORBIS__
   if (!config_enabled("services.elfldr")) {
-    message = "Enable ELF Loader before updating";
+    message = tr(lang_key::notify_update_need_elfldr);
     return false;
   }
 #endif
@@ -209,7 +210,7 @@ bool apply_update(const char *path, std::string &message) {
   MappedFile image(path, 0);
 
   if (!image.data || !elf_valid(image.data, image.size)) {
-    message = "The update is not a usable payload";
+    message = tr(lang_key::notify_update_not_usable);
     return false;
   }
 
@@ -217,12 +218,13 @@ bool apply_update(const char *path, std::string &message) {
   const release_tag running = running_release();
 
   if (update.build < 0) {
-    message = "That update is not a " NAME " build for " PLATFORM_NAME;
+    message = tr(lang_key::notify_update_wrong_build);
     return false;
   }
 
   if (compare_release(update, running) <= 0) {
-    message = "Already up to date (" + release_text(running) + ")";
+    message = tr_fmt(lang_key::notify_update_up_to_date,
+                     release_text(running).c_str());
     return false;
   }
 
@@ -235,7 +237,7 @@ bool apply_update(const char *path, std::string &message) {
             "[Update] Could not keep the update as " UPDATE_FILE ": errno=%d",
             errno);
 
-  notify("Starting the update...");
+  notify_tr(lang_key::notify_update_starting);
 
 #ifdef __PROSPERO__
   if (!port_open(ELFLDR_PORT)) {
@@ -243,7 +245,7 @@ bool apply_update(const char *path, std::string &message) {
             (int)ELFLDR_PORT);
 
     if (spawn_payload(NAME ".elf", image.data, image.size) < 0) {
-      message = "The update could not be started";
+      message = tr(lang_key::notify_update_start_failed);
       return false;
     }
 
@@ -254,7 +256,7 @@ bool apply_update(const char *path, std::string &message) {
 #endif
 
   if (!relay_elf(image.data, image.size)) {
-    message = "The update could not be started";
+    message = tr(lang_key::notify_update_start_failed);
     return false;
   }
 
@@ -338,7 +340,7 @@ bool sync_clock(std::string &message) {
   int64_t seconds = 0;
 
   if (!network_time(seconds)) {
-    message = "The time server did not answer";
+    message = tr(lang_key::notify_clock_no_answer);
     return false;
   }
 
@@ -362,7 +364,7 @@ static void *start_thread(void *) {
     sleep(10);
   }
 
-  notify("Could not reach the time server");
+  notify_tr(lang_key::notify_clock_unreachable);
   return nullptr;
 }
 

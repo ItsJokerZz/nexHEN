@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "daemon.h"
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "pkg.h"
 #include "system.h"
@@ -344,8 +345,10 @@ void set_pct(int id, double pct) {
 
 static std::string state_json() {
   MtxGuard lk(g_mtx);
-  std::string s = "{\"deleteAfter\":";
+  std::string s = "{\"lang\":\"";
 
+  s += jesc(lang_code());
+  s += "\",\"deleteAfter\":";
   s += delete_after_enabled() ? "true" : "false";
   s += ",\"items\":[";
 
@@ -481,7 +484,7 @@ static bool cancel_item(int id) {
 
   if (it->state == QState::Installing) {
     it->cancel_req = true;
-    it->msg = "Cancelling...";
+    it->msg = tr(lang_key::notify_pkg_cancelling);
     return false;
   }
 
@@ -498,7 +501,7 @@ static bool cancel_item(int id) {
 static bool drop_locked(std::vector<QItem>::iterator &it) {
   if (it->state == QState::Installing) {
     it->cancel_req = true;
-    it->msg = "Cancelling...";
+    it->msg = tr(lang_key::notify_pkg_cancelling);
     ++it;
 
     return false;
@@ -620,7 +623,7 @@ bool install_pkg(const std::string &target, bool *already_queued,
     *already_queued = false;
 
   if (!valid_target(target)) {
-    say("Expected an absolute .pkg path or an http(s) link");
+    say(tr(lang_key::notify_pkg_expect_target));
     return false;
   }
 
@@ -635,7 +638,7 @@ bool install_pkg(const std::string &target, bool *already_queued,
         if (already_queued)
           *already_queued = true;
 
-        say("Already queued");
+        say(tr(lang_key::notify_pkg_state_already));
 
         return true;
       }
@@ -643,11 +646,11 @@ bool install_pkg(const std::string &target, bool *already_queued,
       if (!requeue_locked(it)) {
         hen_log(WARN, "[PKG] Cannot queue %s again: the uploaded file is gone",
                 target.c_str());
-        say("The uploaded file is no longer on the console");
+        say(tr(lang_key::notify_pkg_state_uploaded_gone));
         return false;
       }
 
-      say("Queued");
+      say(tr(lang_key::notify_pkg_state_queued));
 
       return true;
     }
@@ -655,7 +658,7 @@ bool install_pkg(const std::string &target, bool *already_queued,
 
   add_item(base_name(target), target, QState::Waiting, false, "", 0);
   hen_log(INFO, "[PKG] Queued %s", target.c_str());
-  say("Queued");
+  say(tr(lang_key::notify_pkg_state_queued));
 
   return true;
 }
@@ -956,10 +959,10 @@ static void *upload_thread(void *argument) {
   set_sent(job->id, received);
 
   if (out >= 0 && close(out) && error.empty())
-    error = "Cannot finish the package file: " + std::string(strerror(errno));
+    error = tr_fmt(lang_key::notify_pkg_err_finish, strerror(errno));
 
   if (error.empty() && rename(part.c_str(), job->path.c_str()))
-    error = "Cannot store the package: " + std::string(strerror(errno));
+    error = tr_fmt(lang_key::notify_pkg_err_store, strerror(errno));
 
   if (error.empty()) {
     set_state(job->id, QState::Waiting);
@@ -983,12 +986,12 @@ static bool start_upload(int c, Request &rq) {
   const std::string name = upload_name(query_param(rq.query, "name"));
 
   if (name.empty()) {
-    http_error(c, 400, "Expected ?name= with a file name ending in .pkg");
+    http_error(c, 400, tr(lang_key::notify_pkg_err_bad_name));
     return false;
   }
 
   if (!rq.length) {
-    http_error(c, 400, "Expected the package as the request body");
+    http_error(c, 400, tr(lang_key::notify_pkg_err_no_body));
     return false;
   }
 
@@ -1005,7 +1008,7 @@ static bool start_upload(int c, Request &rq) {
 
       if (!finished_state(it->state)) {
         http_error(c, 400,
-                   name + " is still in the queue; wait for it to finish");
+                   tr_fmt(lang_key::notify_pkg_in_queue_wait, name.c_str()));
         return false;
       }
 
@@ -1028,8 +1031,8 @@ static bool start_upload(int c, Request &rq) {
     hen_log(ERROR, "[PKG] Could not start the upload thread for %s",
             full.c_str());
     delete job;
-    set_state(id, QState::Error, "Upload failed");
-    http_error(c, 400, "Cannot start the upload");
+    set_state(id, QState::Error, tr(lang_key::notify_pkg_upload_failed));
+    http_error(c, 400, tr(lang_key::notify_pkg_upload_start_failed));
 
     return false;
   }
@@ -1039,11 +1042,68 @@ static bool start_upload(int c, Request &rq) {
   return true;
 }
 
+static std::string i18n_json() {
+  struct WebString {
+    const char *name;
+    lang_key key;
+  };
+  static constexpr WebString kWebStrings[] = {
+      {"title", lang_key::web_title},
+      {"entry_placeholder", lang_key::web_entry_placeholder},
+      {"entry_aria", lang_key::web_entry_aria},
+      {"add", lang_key::web_add},
+      {"drop", lang_key::web_drop},
+      {"delete_after", lang_key::web_delete_after},
+      {"list_aria", lang_key::web_list_aria},
+      {"loading", lang_key::web_loading},
+      {"clear", lang_key::web_clear},
+      {"request_failed", lang_key::web_request_failed},
+      {"uploading", lang_key::web_uploading},
+      {"installing", lang_key::web_installing},
+      {"paused", lang_key::web_paused},
+      {"failed", lang_key::web_failed},
+      {"installed", lang_key::web_installed},
+      {"waiting", lang_key::web_waiting},
+      {"pause", lang_key::web_pause},
+      {"resume", lang_key::web_resume},
+      {"retry", lang_key::web_retry},
+      {"stop", lang_key::web_stop},
+      {"remove_title", lang_key::web_remove_title},
+      {"empty", lang_key::web_empty},
+      {"upload_rejected", lang_key::web_upload_rejected},
+      {"conn_closed", lang_key::web_conn_closed},
+      {"upload_busy", lang_key::web_upload_busy},
+      {"pkg_only", lang_key::web_pkg_only},
+  };
+
+  std::string s = "{";
+
+  for (size_t i = 0; i < sizeof(kWebStrings) / sizeof(kWebStrings[0]); ++i) {
+    if (i)
+      s += ',';
+
+    s += '"';
+    s += kWebStrings[i].name;
+    s += "\":\"";
+    s += jesc(tr(kWebStrings[i].key));
+    s += '"';
+  }
+
+  s += '}';
+
+  return s;
+}
+
 static bool handle_http(int c, Request &rq) {
   if (rq.method == "GET" && rq.path == "/") {
     http_send(c, 200, "text/html; charset=utf-8",
               std::string(_binary_index_html_start,
                           _binary_index_html_end - _binary_index_html_start));
+    return false;
+  }
+
+  if (rq.method == "GET" && rq.path == "/i18n") {
+    http_send(c, 200, "application/json", i18n_json());
     return false;
   }
 
@@ -1056,12 +1116,12 @@ static bool handle_http(int c, Request &rq) {
     hen_log(WARN, "[PKG] Rejected %s %s from origin %s (host %s)",
             rq.method.c_str(), rq.path.c_str(), rq.origin.c_str(),
             rq.host.c_str());
-    http_error(c, 403, "Cross-origin request rejected");
+    http_error(c, 403, tr(lang_key::notify_pkg_err_cors));
     return false;
   }
 
   if (rq.method != "POST") {
-    http_error(c, 405, "This request must be a POST");
+    http_error(c, 405, tr(lang_key::notify_pkg_err_post));
     return false;
   }
 

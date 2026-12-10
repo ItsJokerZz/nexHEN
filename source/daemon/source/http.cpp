@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "payload.h"
 #include "sdk_defs.h"
@@ -493,10 +494,10 @@ static void *update_thread(void *) {
   std::string message;
 
   hen_log(INFO, "[Update] Downloading %s", url.c_str());
-  notify("Downloading the latest " NAME_SYM "...");
+  notify_tr(lang_key::notify_update_downloading);
 
   if (!download_to(url.c_str(), UPDATE_FILE ".tmp")) {
-    notify("The update download failed");
+    notify_tr(lang_key::notify_update_dl_failed);
   } else if (!apply_update(UPDATE_FILE ".tmp", message)) {
     hen_log(INFO, "[Update] %s", message.c_str());
     notify("%s", message.c_str());
@@ -511,12 +512,12 @@ static void *update_thread(void *) {
 bool start_update(const std::string &url, std::string &message) {
   if (!url.empty() && !url.starts_with("http://") &&
       !url.starts_with("https://")) {
-    message = "Expected an http or https link";
+    message = tr(lang_key::notify_update_bad_url);
     return false;
   }
 
   if (update_running.exchange(true)) {
-    message = "An update is already running";
+    message = tr(lang_key::notify_update_already_running);
     return false;
   }
 
@@ -527,7 +528,7 @@ bool start_update(const std::string &url, std::string &message) {
   if (pthread_create(&thread, nullptr, update_thread, nullptr) != 0) {
     update_running = false;
     hen_log(ERROR, "[Update] Could not start the update thread");
-    message = "Could not start the update thread";
+    message = tr(lang_key::notify_update_no_thread);
 
     return false;
   }
@@ -573,8 +574,8 @@ static void *update_check_thread(void *) {
 
   hen_log(PASS, "[Update] %s is available, running %s",
           release_text(latest).c_str(), release_text(running).c_str());
-  notify(NAME_SYM " %s is available. Update it from the toolbox",
-         release_text(latest).c_str());
+  notify_tr_fmt(lang_key::notify_update_available,
+                release_text(latest).c_str());
 
   return nullptr;
 }

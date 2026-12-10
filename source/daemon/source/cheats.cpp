@@ -22,6 +22,7 @@ along with this program; see the file COPYING. If not, see
 using json = nlohmann::json;
 
 #include "globals.h"
+#include "lang.h"
 #include "log.h"
 #include "process.h"
 #include "sdk_defs.h"
@@ -1001,7 +1002,7 @@ bool toggle_cheat(size_t index) {
 
   if (tid != target_tid || target_pid <= 0 || kill(target_pid, 0) != 0) {
     hen_log(WARN, "[Cheats] %s is not mapped yet", tid.c_str());
-    notify("Is still reading %s, try again in a moment", tid.c_str());
+    notify_tr(lang_key::notify_cheat_reading, tid.c_str());
     return false;
   }
 
@@ -1031,7 +1032,7 @@ bool toggle_cheat(size_t index) {
       hen_log(FAIL, "[Cheats] No module base for %s, refusing to patch %s",
               entry.module.empty() ? "the executable" : entry.module.c_str(),
               entry.name.c_str());
-      notify("Could not locate %s in memory", tid.c_str());
+      notify_tr(lang_key::notify_cheat_no_mem, tid.c_str());
       pt_detach(pid, 0);
 
       return false;
@@ -1220,13 +1221,11 @@ static void *cheat_download_thread(void *) {
   std::string tid = download_title.empty() ? running_title() : download_title;
 
   if (everything) {
-    tid = "every title";
-    notify("Is downloading every %s cheat; this takes a few "
-           "minutes",
-           name);
+    tid = tr(lang_key::notify_cheat_every_title);
+    notify_tr(lang_key::notify_cheat_dl_all, name);
   } else if (no_game(tid)) {
     hen_log(WARN, "[Cheats] Download from %s needs a running game", name);
-    notify("Needs a game running to find its cheats");
+    notify_tr(lang_key::notify_cheat_need_game);
     download_running = false;
     return nullptr;
   }
@@ -1242,16 +1241,14 @@ static void *cheat_download_thread(void *) {
     std::lock_guard<std::mutex> guard(cheat_lock);
 
     if (!everything && tid == loaded_tid && !usable && skipped_files)
-      notify("Found cheats for %s, but none for version %s", tid.c_str(),
-             loaded_version.c_str());
+      notify_tr(lang_key::notify_cheat_wrong_ver, tid.c_str(),
+                loaded_version.c_str());
     else
-      notify("Downloaded %d cheat file(s) for %s", taken, tid.c_str());
+      notify_tr(lang_key::notify_cheat_dl_count, taken, tid.c_str());
   } else if (taken < 0) {
-    notify("Could not reach %s for cheats; check the "
-           "network",
-           name);
+    notify_tr(lang_key::notify_cheat_unreachable, name);
   } else {
-    notify("Found no %s cheats for %s", name, tid.c_str());
+    notify_tr(lang_key::notify_cheat_none_found, name, tid.c_str());
   }
 
   hen_log(INFO, "[Cheats] Fetched %d file(s) for %s from %s", taken,

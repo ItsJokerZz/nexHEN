@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "daemon.h"
+#include "lang.h"
 #include "log.h"
 #include "process.h"
 #include "sdk_defs.h"
@@ -135,14 +136,15 @@ void unjail_app(pid_t override_pid, bool announce) {
     hen_log(WARN, "[Jail] No foreground application process found");
 
     if (announce)
-      notify("No foreground application found to unjail");
+      notify_tr(lang_key::notify_jail_none_unjail);
 
     return;
   }
 
   if (saved_jail_creds.count(app.process_id)) {
     if (announce)
-      notify("[%s] Already unjailed (PID %d)", app.tid.c_str(), app.process_id);
+      notify_tr(lang_key::notify_jail_already, app.tid.c_str(),
+                (int)app.process_id);
 
     return;
   }
@@ -154,7 +156,8 @@ void unjail_app(pid_t override_pid, bool announce) {
             app.process_id);
 
     if (announce)
-      notify("Could not unjail %s (PID %d)", app.tid.c_str(), app.process_id);
+      notify_tr(lang_key::notify_jail_unjail_fail, app.tid.c_str(),
+                (int)app.process_id);
 
     return;
   }
@@ -164,7 +167,8 @@ void unjail_app(pid_t override_pid, bool announce) {
           (int)app.process_id);
 
   if (announce)
-    notify("[%s] Un-jailed (PID %d)", app.tid.c_str(), app.process_id);
+    notify_tr(lang_key::notify_jail_unjail_ok, app.tid.c_str(),
+              (int)app.process_id);
 }
 
 void rejail_app(pid_t override_pid, bool announce) {
@@ -176,7 +180,7 @@ void rejail_app(pid_t override_pid, bool announce) {
     hen_log(WARN, "[Jail] No foreground application process found");
 
     if (announce)
-      notify("No foreground application found to rejail");
+      notify_tr(lang_key::notify_jail_none_rejail);
 
     return;
   }
@@ -187,8 +191,8 @@ void rejail_app(pid_t override_pid, bool announce) {
     hen_log(WARN, "[Jail] PID %d has no saved jail state", app.process_id);
 
     if (announce)
-      notify("[%s] No saved jail state (PID %d)", app.tid.c_str(),
-             app.process_id);
+      notify_tr(lang_key::notify_jail_no_saved, app.tid.c_str(),
+                (int)app.process_id);
 
     return;
   }
@@ -200,7 +204,7 @@ void rejail_app(pid_t override_pid, bool announce) {
             app.process_id);
 
     if (announce)
-      notify("Could not restore credentials for PID %d", app.process_id);
+      notify_tr(lang_key::notify_jail_rejail_fail, (int)app.process_id);
 
     return;
   }
@@ -209,7 +213,8 @@ void rejail_app(pid_t override_pid, bool announce) {
           (int)app.process_id);
 
   if (announce)
-    notify("[%s] Re-jailed (PID %d)", app.tid.c_str(), app.process_id);
+    notify_tr(lang_key::notify_jail_rejail_ok, app.tid.c_str(),
+              (int)app.process_id);
 
   release_creds(old_creds);
   saved_jail_creds.erase(saved);
