@@ -1,0 +1,1343 @@
+# Arabic language pack for nexHEN.
+#
+# Every msgid is the English text from the source; msgstr is what the toolbox
+# and notifications show when the language is Arabic. Run
+# tools/check_translations.py after editing: it lists strings that are
+# missing here and translations whose %s, %d or {0} values do not match.
+#
+# Style guide
+# - Modern Standard Arabic, short and direct, as on the console's own menus.
+# - Terms follow the console's Arabic interface where it has one: الإعدادات,
+#   التشغيل عن بُعد, زر المشاركة (PS4), زر الإنشاء (PS5), وحدة التخزين الموسّعة.
+# - Names stay in Latin script: nexHEN, ShellUI, FTP, ELF, Discord, PS.
+# - Sentences start with an Arabic word, so the console lays them out right to
+#   left even when a file name, title ID or path follows.
+# - A left-to-right mark (U+200E, invisible) sits before paths that start with
+#   "/", so the slash stays at the start of the path in right-to-left text.
+# - printf values (%s, %d) must stay in the English order. {0}, {1} may move.
+# - Plural entries give all six Arabic forms: zero, one, two, 3-10, 11-99 and
+#   100 and up.
+msgid ""
+msgstr ""
+"Project-Id-Version: nexHEN\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+
+# ---------------------------------------------------------------------------
+# Language
+# ---------------------------------------------------------------------------
+
+msgid "Language"
+msgstr "اللغة"
+
+msgid "Language of the toolbox and its notifications"
+msgstr "لغة صندوق الأدوات وإشعاراته"
+
+msgid "Auto (System Language)"
+msgstr "تلقائي (لغة النظام)"
+
+msgid "Shown on first start · it stays in Configuration afterwards"
+msgstr "تظهر هنا عند التشغيل الأول فقط · وستجدها دائمًا في التكوين"
+
+#. {0} is the language's own name, such as العربية or English.
+msgid "Language set to {0}. Pages already open change when you open them again."
+msgstr "تم ضبط اللغة على {0}. ستتغيّر الصفحات المفتوحة حاليًا عند فتحها من جديد."
+
+msgid "Choose Language"
+msgstr "اختيار اللغة"
+
+msgid "Open The Toolbox"
+msgstr "فتح صندوق الأدوات"
+
+#. {0} is nexHEN with its version.
+msgid "Welcome to {0}"
+msgstr "مرحبًا بك في {0}"
+
+msgid "Welcome to {0} · Language: {1}"
+msgstr "مرحبًا بك في {0} · اللغة: {1}"
+
+msgid "Welcome to {0} · Language: {1} · You can change it at the top of the toolbox"
+msgstr "مرحبًا بك في {0} · اللغة: {1} · يمكنك تغييرها من أعلى صندوق الأدوات"
+
+#. Notification footer: nexHEN, its version and its author.
+msgid "{0} {1} by {2}"
+msgstr "{0} {1} من تطوير {2}"
+
+msgid "{0} Notification"
+msgstr "إشعار {0}"
+
+# ---------------------------------------------------------------------------
+# Toolbox: main page
+# ---------------------------------------------------------------------------
+
+msgid "Toolbox"
+msgstr "صندوق الأدوات"
+
+msgid "Package Installer"
+msgstr "مثبّت الحزم"
+
+msgid "From /data/nexHEN/pkgs, /data/pkgs or pkgs on a drive"
+msgstr "من ‎/data/nexHEN/pkgs أو ‎/data/pkgs أو مجلد pkgs على وحدة تخزين"
+
+msgid "Installation Queue"
+msgstr "قائمة انتظار التثبيت"
+
+msgid "Waiting, installing and completed packages"
+msgstr "الحزم المنتظرة وقيد التثبيت والمكتملة"
+
+msgid "Payloads"
+msgstr "الحمولات"
+
+msgid "Start payloads and choose what loads with nexHEN"
+msgstr "شغّل الحمولات واختر ما يُحمَّل مع nexHEN"
+
+msgid "Installed Payloads"
+msgstr "الحمولات المثبّتة"
+
+msgid "From /data/nexHEN/payloads or plugins, /data/payloads or payloads on a drive"
+msgstr "من ‎/data/nexHEN/payloads أو plugins، أو ‎/data/payloads، أو مجلد payloads على وحدة تخزين"
+
+msgid "Load at Startup"
+msgstr "التحميل عند البدء"
+
+msgid "Choose automatic payloads"
+msgstr "اختر الحمولات التي تُحمَّل تلقائيًا"
+
+msgid "Plugins"
+msgstr "الإضافات"
+
+msgid "Load plugins into the running game"
+msgstr "حمّل الإضافات في اللعبة الجارية"
+
+msgid "Cheats"
+msgstr "الغش"
+
+msgid "Cheats for the running game and cheat downloads"
+msgstr "غش اللعبة الجارية وتنزيل ملفات الغش"
+
+msgid "Configuration"
+msgstr "التكوين"
+
+msgid "Language, services, game overlay and system"
+msgstr "اللغة والخدمات وطبقة معلومات اللعبة والنظام"
+
+msgid "Debug Settings"
+msgstr "إعدادات تصحيح الأخطاء"
+
+msgid "The console's own debug settings"
+msgstr "إعدادات تصحيح الأخطاء الخاصة بجهاز الألعاب"
+
+msgid "Update nexHEN"
+msgstr "تحديث nexHEN"
+
+msgid "Checks for and installs updates"
+msgstr "يبحث عن التحديثات ويثبّتها"
+
+msgid "Download and install the latest nexHEN?"
+msgstr "هل تريد تنزيل أحدث إصدار من nexHEN وتثبيته؟"
+
+msgid "About"
+msgstr "حول"
+
+msgid "Version, credits and support"
+msgstr "الإصدار وفريق العمل والدعم"
+
+#. Replaces the PS Plus caption next to the toolbox on the PS4 settings page.
+msgid "Payloads, plugins, cheats, packages and settings"
+msgstr "الحمولات والإضافات والغش والحزم والإعدادات"
+
+#. Shown for rows that do nothing yet.
+msgid "Placeholder - {0}"
+msgstr "غير متاح بعد - {0}"
+
+# ---------------------------------------------------------------------------
+# Button hints
+# ---------------------------------------------------------------------------
+
+msgid "Enter"
+msgstr "دخول"
+
+msgid "Select"
+msgstr "تحديد"
+
+msgid "Back"
+msgstr "رجوع"
+
+msgid "Refresh"
+msgstr "تحديث"
+
+msgid "Confirm"
+msgstr "تأكيد"
+
+msgid "Move Up"
+msgstr "نقل لأعلى"
+
+msgid "Move Down"
+msgstr "نقل لأسفل"
+
+msgid "Previous File"
+msgstr "الملف السابق"
+
+msgid "Next File"
+msgstr "الملف التالي"
+
+msgid "Remove"
+msgstr "إزالة"
+
+msgid "OK"
+msgstr "موافق"
+
+# ---------------------------------------------------------------------------
+# Package installer and queue
+# ---------------------------------------------------------------------------
+
+msgid "{0} package"
+msgid_plural "{0} packages"
+msgstr[0] "لا توجد حزم"
+msgstr[1] "حزمة واحدة"
+msgstr[2] "حزمتان"
+msgstr[3] "{0} حزم"
+msgstr[4] "{0} حزمة"
+msgstr[5] "{0} حزمة"
+
+#. {0} is a number of packages, {1} the folder they are in.
+msgid "{0} from {1}"
+msgstr "{0} من ‎{1}"
+
+msgid "Install All"
+msgstr "تثبيت الكل"
+
+msgid "Queues {0}"
+msgstr "إضافة {0} إلى قائمة الانتظار"
+
+msgid "Queue {0}?"
+msgstr "هل تريد إضافة {0} إلى قائمة الانتظار؟"
+
+msgid "No packages here"
+msgstr "لا توجد حزم هنا"
+
+msgid "Showing {0} of {1} · Install All queues every one"
+msgstr "يُعرض {0} من أصل {1} · يضيف «تثبيت الكل» جميعها إلى قائمة الانتظار"
+
+msgid "No packages found on any drive"
+msgstr "لم يُعثر على حزم في أي وحدة تخزين"
+
+#. {0} is a link such as http://192.168.1.20:12800.
+msgid "Upload or add a link from a browser at {0}"
+msgstr "ارفع حزمة أو أضف رابطًا من المتصفح عبر ‎{0}"
+
+msgid "this console"
+msgstr "هذا الجهاز"
+
+msgid "USB {0}"
+msgstr "USB {0}"
+
+msgid "Extended Storage {0}"
+msgstr "وحدة التخزين الموسّعة {0}"
+
+#. {0} is a percentage, such as 45%.
+msgid "Installing {0}"
+msgstr "جارٍ التثبيت {0}"
+
+msgid "Uploading {0}"
+msgstr "جارٍ الرفع {0}"
+
+msgid "Queued for install"
+msgstr "في قائمة انتظار التثبيت"
+
+msgid "Paused"
+msgstr "متوقف مؤقتًا"
+
+msgid "Paused (console keeps downloading)"
+msgstr "متوقف مؤقتًا (يواصل الجهاز التنزيل)"
+
+msgid "Installed · press to install again"
+msgstr "تم التثبيت · اضغط لإعادة التثبيت"
+
+msgid "Install failed · press to retry"
+msgstr "فشل التثبيت · اضغط لإعادة المحاولة"
+
+msgid "No packages queued"
+msgstr "لا توجد حزم في قائمة الانتظار"
+
+msgid "Clear Queue"
+msgstr "مسح قائمة الانتظار"
+
+msgid "Removes every entry; one that is installing is cancelled"
+msgstr "يزيل كل العناصر، ويُلغى تثبيت الحزمة الجاري تثبيتها"
+
+msgid "Remove every entry from the queue?"
+msgstr "هل تريد إزالة كل العناصر من قائمة الانتظار؟"
+
+msgid "Cancelling..."
+msgstr "جارٍ الإلغاء..."
+
+msgid "Conflicts with installed title"
+msgstr "تتعارض مع عنوان مثبّت"
+
+msgid "Install failed to start"
+msgstr "تعذّر بدء التثبيت"
+
+msgid "Install never started"
+msgstr "لم يبدأ التثبيت"
+
+msgid "Lost track of install"
+msgstr "فُقدت متابعة حالة التثبيت"
+
+msgid "Handed to console - watch Downloads for progress"
+msgstr "سُلِّمت إلى الجهاز - تابع التقدّم من التنزيلات"
+
+msgid "Upload failed"
+msgstr "فشل الرفع"
+
+msgid "Upload stalled"
+msgstr "توقف الرفع عن التقدّم"
+
+msgid "Upload stopped"
+msgstr "توقف الرفع"
+
+msgid "Upload interrupted"
+msgstr "انقطع الرفع"
+
+msgid "The package service is stopping"
+msgstr "خدمة الحزم قيد الإيقاف"
+
+# ---------------------------------------------------------------------------
+# Payloads and plugins
+# ---------------------------------------------------------------------------
+
+msgid "Load this payload whenever nexHEN starts"
+msgstr "حمّل هذه الحمولة في كل مرة يبدأ فيها nexHEN"
+
+msgid "Loads automatically with nexHEN"
+msgstr "تُحمَّل تلقائيًا مع nexHEN"
+
+msgid "Start or stop this payload"
+msgstr "تشغيل هذه الحمولة أو إيقافها"
+
+#. {0} is a folder such as /data/nexHEN/payloads.
+msgid "No payloads found in {0}, /data/payloads or payloads on a drive"
+msgstr "لم يُعثر على حمولات في ‎{0} أو ‎/data/payloads أو مجلد payloads على وحدة تخزين"
+
+msgid "Payload list loading; reopen Toolbox"
+msgstr "جارٍ تحميل قائمة الحمولات، أعد فتح صندوق الأدوات"
+
+msgid "{0} plugin"
+msgid_plural "{0} plugins"
+msgstr[0] "لا توجد إضافات"
+msgstr[1] "إضافة واحدة"
+msgstr[2] "إضافتان"
+msgstr[3] "{0} إضافات"
+msgstr[4] "{0} إضافة"
+msgstr[5] "{0} إضافة"
+
+msgid "Load into the game; ELF plugins remain until the game closes"
+msgstr "تحميل في اللعبة؛ تبقى إضافات ELF حتى إغلاق اللعبة"
+
+msgid "Load or unload in the running game"
+msgstr "تحميل أو إلغاء تحميل في اللعبة الجارية"
+
+#. {0} is a list of title IDs, or "every title".
+msgid "Loads automatically with {0}"
+msgstr "تُحمَّل تلقائيًا مع {0}"
+
+msgid "Load into the running game"
+msgstr "تحميل في اللعبة الجارية"
+
+#. {0} is a list of title IDs, or "any title".
+msgid "only for {0}"
+msgstr "فقط لـ {0}"
+
+msgid "any title"
+msgstr "أي عنوان"
+
+msgid "every title"
+msgstr "كل العناوين"
+
+msgid "Not installed"
+msgstr "غير مثبّتة"
+
+msgid "Every title, including ones installed later"
+msgstr "كل العناوين، بما فيها التي تُثبَّت لاحقًا"
+
+msgid "Open now"
+msgstr "مفتوحة الآن"
+
+msgid "open now"
+msgstr "مفتوحة الآن"
+
+msgid "Load by itself with every title"
+msgstr "تُحمَّل تلقائيًا مع كل العناوين"
+
+msgid "Already loads with every title"
+msgstr "تُحمَّل بالفعل مع كل العناوين"
+
+msgid "Load by itself when this title starts"
+msgstr "تُحمَّل تلقائيًا عند بدء هذا العنوان"
+
+#. {0} is a folder such as /data/nexHEN/plugins.
+msgid "No plugins found in {0}, /data/plugins or plugins on a drive"
+msgstr "لم يُعثر على إضافات في ‎{0} أو ‎/data/plugins أو مجلد plugins على وحدة تخزين"
+
+msgid "Plugin list loading; reopen Toolbox"
+msgstr "جارٍ تحميل قائمة الإضافات، أعد فتح صندوق الأدوات"
+
+#. {0} is a title ID.
+msgid "Running game: {0}"
+msgstr "اللعبة الجارية: {0}"
+
+msgid "Autoload"
+msgstr "التحميل التلقائي"
+
+msgid "Choose the plugins each title loads"
+msgstr "اختر الإضافات التي يحمّلها كل عنوان"
+
+msgid "Plugin Autoload"
+msgstr "التحميل التلقائي للإضافات"
+
+# ---------------------------------------------------------------------------
+# Cheats
+# ---------------------------------------------------------------------------
+
+msgid "Cheat Source"
+msgstr "مصدر الغش"
+
+msgid "Where cheat downloads come from"
+msgstr "المصدر الذي تُنزَّل منه ملفات الغش"
+
+msgid "etaHEN"
+msgstr "etaHEN"
+
+msgid "GoldHEN"
+msgstr "GoldHEN"
+
+msgid "OnionHEN"
+msgstr "OnionHEN"
+
+msgid "Download Cheats"
+msgstr "تنزيل الغش"
+
+msgid "Gets the latest cheats for the running game"
+msgstr "يجلب أحدث ملفات الغش للعبة الجارية"
+
+msgid "Download All Cheats"
+msgstr "تنزيل كل ملفات الغش"
+
+msgid "Gets every cheat there is; no game needs to be running"
+msgstr "يجلب كل ملفات الغش المتوفرة، ولا يلزم تشغيل أي لعبة"
+
+msgid "Download every cheat? This can take a while, and it keeps going in the background."
+msgstr "هل تريد تنزيل كل ملفات الغش؟ قد يستغرق ذلك بعض الوقت، ويستمر التنزيل في الخلفية."
+
+msgid "No cheats cached for this game. Use Download Cheats below to fetch them."
+msgstr "لا توجد ملفات غش محفوظة لهذه اللعبة. استخدم «تنزيل الغش» بالأسفل لجلبها."
+
+#. Cheat file tabs: {0} is this file's number, {1} how many there are.
+msgid "{0} of {1}"
+msgstr "{0} من {1}"
+
+msgid "{0} Cheats"
+msgstr "الغش في {0}"
+
+#. {1} is the running game's title ID.
+msgid "{0} Cheats - {1}"
+msgstr "الغش في {0} - {1}"
+
+# ---------------------------------------------------------------------------
+# Configuration: services
+# ---------------------------------------------------------------------------
+
+msgid "Services"
+msgstr "الخدمات"
+
+msgid "Servers that start with nexHEN"
+msgstr "الخوادم التي تبدأ مع nexHEN"
+
+msgid "BIN Loader"
+msgstr "مُحمِّل BIN"
+
+msgid "binldr · port 9090"
+msgstr "binldr · المنفذ 9090"
+
+msgid "ELF Loader"
+msgstr "مُحمِّل ELF"
+
+msgid "elfldr · port 9021"
+msgstr "elfldr · المنفذ 9021"
+
+msgid "FTP Server"
+msgstr "خادم FTP"
+
+msgid "ftpsrv · port 2121"
+msgstr "ftpsrv · المنفذ 2121"
+
+msgid "Kernel Log Server"
+msgstr "خادم سجل النواة"
+
+msgid "klogsrv · port 3232"
+msgstr "klogsrv · المنفذ 3232"
+
+msgid "Web Server"
+msgstr "خادم الويب"
+
+msgid "websrv · port 8080"
+msgstr "websrv · المنفذ 8080"
+
+msgid "Shell Server"
+msgstr "خادم سطر الأوامر"
+
+msgid "shsrv · port 2323"
+msgstr "shsrv · المنفذ 2323"
+
+msgid "Debug Server"
+msgstr "خادم تصحيح الأخطاء"
+
+msgid "gdbsrv · port 2159"
+msgstr "gdbsrv · المنفذ 2159"
+
+msgid "Discord RPC Server"
+msgstr "خادم Discord RPC"
+
+msgid "rpcsrv · port 8000"
+msgstr "rpcsrv · المنفذ 8000"
+
+# ---------------------------------------------------------------------------
+# Configuration: game overlay
+# ---------------------------------------------------------------------------
+
+msgid "Game Overlay"
+msgstr "طبقة معلومات اللعبة"
+
+msgid "Performance stats drawn over games"
+msgstr "إحصاءات الأداء معروضة فوق الألعاب"
+
+msgid "Show Overlay"
+msgstr "إظهار طبقة المعلومات"
+
+msgid "Turns the whole overlay on or off"
+msgstr "يشغّل طبقة المعلومات بالكامل أو يوقفها"
+
+msgid "Position"
+msgstr "الموضع"
+
+msgid "Screen corner the overlay sits in"
+msgstr "زاوية الشاشة التي تظهر فيها طبقة المعلومات"
+
+msgid "Top Left"
+msgstr "أعلى اليسار"
+
+msgid "Top Right"
+msgstr "أعلى اليمين"
+
+msgid "Bottom Left"
+msgstr "أسفل اليسار"
+
+msgid "Bottom Right"
+msgstr "أسفل اليمين"
+
+msgid "Top Center"
+msgstr "أعلى المنتصف"
+
+msgid "Bottom Center"
+msgstr "أسفل المنتصف"
+
+msgid "Colors"
+msgstr "الألوان"
+
+msgid "Red, green and blue for the overlay"
+msgstr "الأحمر والأخضر والأزرق لطبقة المعلومات"
+
+msgid "Label Red"
+msgstr "أحمر العناوين"
+
+msgid "Red channel of the captions"
+msgstr "قناة اللون الأحمر لعناوين القراءات"
+
+msgid "Label Green"
+msgstr "أخضر العناوين"
+
+msgid "Green channel of the captions"
+msgstr "قناة اللون الأخضر لعناوين القراءات"
+
+msgid "Label Blue"
+msgstr "أزرق العناوين"
+
+msgid "Blue channel of the captions"
+msgstr "قناة اللون الأزرق لعناوين القراءات"
+
+msgid "Value Red"
+msgstr "أحمر القيم"
+
+msgid "Red channel of the readings"
+msgstr "قناة اللون الأحمر للقراءات"
+
+msgid "Value Green"
+msgstr "أخضر القيم"
+
+msgid "Green channel of the readings"
+msgstr "قناة اللون الأخضر للقراءات"
+
+msgid "Value Blue"
+msgstr "أزرق القيم"
+
+msgid "Blue channel of the readings"
+msgstr "قناة اللون الأزرق للقراءات"
+
+msgid "Background Red"
+msgstr "أحمر الخلفية"
+
+msgid "Red channel of the panel behind the overlay"
+msgstr "قناة اللون الأحمر للوحة خلف طبقة المعلومات"
+
+msgid "Background Green"
+msgstr "أخضر الخلفية"
+
+msgid "Green channel of the panel behind the overlay"
+msgstr "قناة اللون الأخضر للوحة خلف طبقة المعلومات"
+
+msgid "Background Blue"
+msgstr "أزرق الخلفية"
+
+msgid "Blue channel of the panel behind the overlay"
+msgstr "قناة اللون الأزرق للوحة خلف طبقة المعلومات"
+
+msgid "Background Opacity"
+msgstr "عتامة الخلفية"
+
+msgid "How solid the panel behind the overlay is"
+msgstr "مدى وضوح اللوحة خلف طبقة المعلومات"
+
+msgid "Text Size"
+msgstr "حجم النص"
+
+msgid "How large the overlay text is"
+msgstr "حجم نص طبقة المعلومات"
+
+msgid "Small"
+msgstr "صغير"
+
+msgid "Medium"
+msgstr "متوسط"
+
+msgid "Large"
+msgstr "كبير"
+
+msgid "Display Order"
+msgstr "ترتيب العرض"
+
+msgid "Choose which stats come first"
+msgstr "اختر الإحصاءات التي تظهر أولًا"
+
+msgid "Shown in the overlay"
+msgstr "تظهر في طبقة المعلومات"
+
+msgid "Turned off"
+msgstr "متوقفة"
+
+msgid "FPS"
+msgstr "FPS"
+
+msgid "Frame rate of the running game"
+msgstr "معدل الإطارات في اللعبة الجارية"
+
+msgid "Frame Time"
+msgstr "زمن الإطار"
+
+msgid "How long each frame takes, in milliseconds"
+msgstr "الوقت الذي يستغرقه كل إطار بالمللي ثانية"
+
+msgid "Lowest FPS"
+msgstr "أدنى معدل إطارات"
+
+msgid "The lowest frame rate since the game opened"
+msgstr "أدنى معدل إطارات منذ فتح اللعبة"
+
+msgid "Average FPS"
+msgstr "متوسط معدل الإطارات"
+
+msgid "The average frame rate since the game opened"
+msgstr "متوسط معدل الإطارات منذ فتح اللعبة"
+
+msgid "Play Time"
+msgstr "مدة اللعب"
+
+msgid "How long the running game has been open"
+msgstr "المدة التي مضت منذ فتح اللعبة الجارية"
+
+msgid "Console Uptime"
+msgstr "مدة تشغيل الجهاز"
+
+msgid "How long the console has been on"
+msgstr "المدة التي مضت منذ تشغيل الجهاز"
+
+msgid "CPU Frequency"
+msgstr "تردد المعالج"
+
+msgid "Current CPU clock speed"
+msgstr "سرعة ساعة المعالج الحالية"
+
+msgid "CPU Usage"
+msgstr "استخدام المعالج"
+
+msgid "How busy the CPU is, averaged across all cores"
+msgstr "مدى انشغال المعالج، كمتوسط لجميع الأنوية"
+
+msgid "Thread Count"
+msgstr "عدد المسارات"
+
+msgid "Threads running on the console"
+msgstr "المسارات قيد التشغيل على الجهاز"
+
+msgid "RAM Usage"
+msgstr "استخدام الذاكرة"
+
+msgid "System memory in use"
+msgstr "ذاكرة النظام المستخدمة"
+
+msgid "VRAM Usage"
+msgstr "استخدام ذاكرة الرسوميات"
+
+msgid "Video memory in use"
+msgstr "ذاكرة الرسوميات المستخدمة"
+
+msgid "Off"
+msgstr "إيقاف"
+
+msgid "On"
+msgstr "تشغيل"
+
+msgid "Used / Total"
+msgstr "المستخدم / الإجمالي"
+
+msgid "Used / Total (%)"
+msgstr "المستخدم / الإجمالي (%)"
+
+msgid "Percentage"
+msgstr "النسبة المئوية"
+
+msgid "Used"
+msgstr "المستخدم"
+
+msgid "IP Address"
+msgstr "عنوان IP"
+
+msgid "Network address of this console"
+msgstr "عنوان هذا الجهاز على الشبكة"
+
+msgid "Fan Speed"
+msgstr "سرعة المروحة"
+
+msgid "Current cooling fan duty cycle"
+msgstr "نسبة عمل مروحة التبريد الحالية"
+
+msgid "Background"
+msgstr "الخلفية"
+
+msgid "Draws a translucent panel behind the overlay"
+msgstr "يرسم لوحة شبه شفافة خلف طبقة المعلومات"
+
+msgid "Temperatures"
+msgstr "درجات الحرارة"
+
+msgid "CPU, SoC or both"
+msgstr "المعالج أو الشريحة (SoC) أو كلاهما"
+
+msgid "None"
+msgstr "لا شيء"
+
+msgid "CPU"
+msgstr "المعالج"
+
+msgid "SoC"
+msgstr "الشريحة (SoC)"
+
+msgid "Both"
+msgstr "كلاهما"
+
+msgid "CPU Temperature"
+msgstr "حرارة المعالج"
+
+msgid "SoC Temperature"
+msgstr "حرارة الشريحة (SoC)"
+
+msgid "Use Fahrenheit"
+msgstr "استخدام الفهرنهايت"
+
+msgid "Shows temperatures in °F"
+msgstr "يعرض درجات الحرارة بالفهرنهايت (°F)"
+
+# ---------------------------------------------------------------------------
+# Configuration: system
+# ---------------------------------------------------------------------------
+
+msgid "System"
+msgstr "النظام"
+
+msgid "Fan, drives, disc and home screen"
+msgstr "المروحة ووحدات التخزين والقرص والشاشة الرئيسية"
+
+msgid "Fan Target"
+msgstr "حرارة المروحة المستهدفة"
+
+msgid "Temperature the fan works to hold"
+msgstr "درجة الحرارة التي تعمل المروحة على الحفاظ عليها"
+
+#. {0} is the row's own description.
+msgid "{0} - reading the stock target"
+msgstr "{0} - جارٍ قراءة القيمة الأصلية"
+
+msgid "Reset Fan Target"
+msgstr "إعادة ضبط حرارة المروحة"
+
+msgid "Restores the stock temperature target"
+msgstr "يستعيد درجة الحرارة المستهدفة الأصلية"
+
+#. {0} is a temperature in degrees Celsius.
+msgid "Back to the stock {0} °C"
+msgstr "العودة إلى القيمة الأصلية {0} °م"
+
+msgid "The stock target is not known yet"
+msgstr "القيمة الأصلية غير معروفة بعد"
+
+msgid "Console Info Overlay"
+msgstr "معلومات الجهاز على الشاشة الرئيسية"
+
+msgid "Shows console information on the home screen"
+msgstr "يعرض معلومات الجهاز على الشاشة الرئيسية"
+
+msgid "Mount USB and External Drives"
+msgstr "ربط وحدات USB والتخزين الخارجية"
+
+msgid "Makes connected drives available to apps"
+msgstr "يجعل وحدات التخزين المتصلة متاحة للتطبيقات"
+
+msgid "Show Title IDs on Home Screen"
+msgstr "إظهار معرّفات الألعاب على الشاشة الرئيسية"
+
+msgid "Shows the title ID on each game tile"
+msgstr "يعرض معرّف اللعبة على كل بطاقة لعبة"
+
+msgid "Hide PSN Tiles on Home Screen"
+msgstr "إخفاء بطاقات PSN من الشاشة الرئيسية"
+
+msgid "Hides What's New, PlayStation Store, Live from PlayStation and other PSN items"
+msgstr "يخفي «ما الجديد» وPlayStation Store وLive from PlayStation وعناصر PSN الأخرى"
+
+msgid "Close Disc Player on Load"
+msgstr "إغلاق مشغّل الأقراص عند التحميل"
+
+msgid "Closes the disc player once nexHEN has loaded from it"
+msgstr "يغلق مشغّل الأقراص بعد تحميل nexHEN منه"
+
+msgid "Eject Disc on Load"
+msgstr "إخراج القرص عند التحميل"
+
+msgid "Ejects the disc nexHEN was loaded from"
+msgstr "يُخرج القرص الذي حُمِّل منه nexHEN"
+
+msgid "Remote Play"
+msgstr "التشغيل عن بُعد"
+
+msgid "Pair a phone, PC or handheld with this console"
+msgstr "اقرن هاتفًا أو حاسوبًا أو جهازًا محمولًا بهذا الجهاز"
+
+msgid "Remote Play is unlocked each time nexHEN loads.\n\nTo pair a device, open Settings > Remote Play Connection Settings > Add Device and enter the code shown there in your Remote Play app. The user's account has to be activated first."
+msgstr ""
+"يُفعَّل التشغيل عن بُعد في كل مرة يُحمَّل فيها nexHEN.\n"
+"\n"
+"لإقران جهاز، افتح الإعدادات > إعدادات اتصال التشغيل عن بُعد > إضافة جهاز، ثم أدخل الرمز الظاهر هناك في تطبيق التشغيل عن بُعد. يجب تفعيل حساب المستخدم أولًا."
+
+msgid "Not available on this firmware"
+msgstr "غير متاح على إصدار برنامج النظام هذا"
+
+msgid "Remote Play pairing is not available on this firmware"
+msgstr "إقران التشغيل عن بُعد غير متاح على إصدار برنامج النظام هذا"
+
+msgid "This user's account is not activated"
+msgstr "حساب هذا المستخدم غير مفعّل"
+
+msgid "Remote Play needs an activated account for this user"
+msgstr "يتطلب التشغيل عن بُعد حسابًا مفعّلًا لهذا المستخدم"
+
+msgid "The console would not give a pairing code"
+msgstr "لم يُصدر الجهاز رمز إقران"
+
+msgid "The console would not give a Remote Play pairing code"
+msgstr "لم يُصدر الجهاز رمز إقران للتشغيل عن بُعد"
+
+#. {0} is the pairing code, {1} the account ID.
+msgid "Code {0}   Account ID {1}"
+msgstr "الرمز {0}   معرّف الحساب {1}"
+
+msgid "Remote Play code {0}"
+msgstr "رمز التشغيل عن بُعد: {0}"
+
+msgid "Remote Play device paired"
+msgstr "تم إقران جهاز التشغيل عن بُعد"
+
+msgid "Debug Menu"
+msgstr "قائمة تصحيح الأخطاء"
+
+msgid "How much of the console's own debug menu is offered"
+msgstr "مقدار ما يُعرض من قائمة تصحيح الأخطاء الخاصة بالجهاز"
+
+msgid "Mini Menu"
+msgstr "قائمة مختصرة"
+
+msgid "Full Menu"
+msgstr "قائمة كاملة"
+
+# ---------------------------------------------------------------------------
+# Configuration: date and time
+# ---------------------------------------------------------------------------
+
+msgid "Date and Time"
+msgstr "التاريخ والوقت"
+
+msgid "Set the clock from the network or to a fixed date"
+msgstr "اضبط الساعة من الشبكة أو على تاريخ ثابت"
+
+msgid "Update Date and Time"
+msgstr "تحديث التاريخ والوقت"
+
+msgid "Sets the console clock now from the chosen source"
+msgstr "يضبط ساعة الجهاز الآن من المصدر المحدد"
+
+msgid "Update Source"
+msgstr "مصدر التحديث"
+
+msgid "Where the date and time come from"
+msgstr "المصدر الذي يُؤخذ منه التاريخ والوقت"
+
+msgid "Network (time1.google.com)"
+msgstr "الشبكة (time1.google.com)"
+
+msgid "Fake Date (2025/01/01)"
+msgstr "تاريخ وهمي (2025/01/01)"
+
+msgid "Update at Startup"
+msgstr "التحديث عند البدء"
+
+msgid "Sets the clock every time nexHEN loads"
+msgstr "يضبط الساعة في كل مرة يُحمَّل فيها nexHEN"
+
+msgid "Date and time updated"
+msgstr "تم تحديث التاريخ والوقت"
+
+msgid "The date and time could not be set"
+msgstr "تعذّر ضبط التاريخ والوقت"
+
+msgid "The time server did not answer"
+msgstr "لم يستجب خادم الوقت"
+
+msgid "Could not reach the time server"
+msgstr "تعذّر الوصول إلى خادم الوقت"
+
+# ---------------------------------------------------------------------------
+# Configuration: controller shortcuts
+# ---------------------------------------------------------------------------
+
+msgid "Controller Shortcuts"
+msgstr "اختصارات وحدة التحكم"
+
+msgid "Open the toolbox or cheats from anywhere"
+msgstr "افتح صندوق الأدوات أو الغش من أي مكان"
+
+msgid "Open Toolbox"
+msgstr "فتح صندوق الأدوات"
+
+msgid "Opens the toolbox, even while a game is running"
+msgstr "يفتح صندوق الأدوات حتى أثناء تشغيل لعبة"
+
+msgid "Open Cheats"
+msgstr "فتح الغش"
+
+msgid "Opens cheats for the running game"
+msgstr "يفتح الغش الخاص باللعبة الجارية"
+
+#. PS4 controller button.
+msgid "Hold Share"
+msgstr "ضغط مطوّل على زر المشاركة"
+
+msgid "Tap Share"
+msgstr "ضغطة على زر المشاركة"
+
+msgid "Double-tap Share"
+msgstr "ضغطتان على زر المشاركة"
+
+#. PS5 controller button.
+msgid "Hold Create"
+msgstr "ضغط مطوّل على زر الإنشاء"
+
+msgid "Tap Create"
+msgstr "ضغطة على زر الإنشاء"
+
+msgid "Double-tap Create"
+msgstr "ضغطتان على زر الإنشاء"
+
+msgid "Double-press PS"
+msgstr "ضغطتان على زر PS"
+
+# ---------------------------------------------------------------------------
+# Configuration: debug
+# ---------------------------------------------------------------------------
+
+msgid "Debug"
+msgstr "تصحيح الأخطاء"
+
+msgid "Application and nexHEN controls"
+msgstr "التحكم في التطبيقات وفي nexHEN"
+
+msgid "Close Running App"
+msgstr "إغلاق التطبيق الجاري"
+
+msgid "Closes the foreground application through ShellCore"
+msgstr "يغلق التطبيق الظاهر حاليًا عبر ShellCore"
+
+msgid "Reload ShellUI"
+msgstr "إعادة تحميل ShellUI"
+
+msgid "Reloads the nexHEN ShellUI worker"
+msgstr "يعيد تحميل عامل ShellUI الخاص بـ nexHEN"
+
+msgid "Restarts ShellUI and loads nexHEN into it again"
+msgstr "يعيد تشغيل ShellUI ويحمّل nexHEN فيه من جديد"
+
+msgid "Restart Daemon"
+msgstr "إعادة تشغيل الخدمة الخلفية"
+
+msgid "Restarts nexHEN while keeping service payloads running"
+msgstr "يعيد تشغيل nexHEN مع إبقاء حمولات الخدمات قيد التشغيل"
+
+msgid "These are the console's own developer settings. Only change something here if you know what it does, because a wrong setting can cause problems."
+msgstr "هذه إعدادات المطوّرين الخاصة بالجهاز. لا تغيّر أي شيء هنا إلا إذا كنت تعرف وظيفته، فقد يسبب الإعداد الخاطئ مشكلات."
+
+# ---------------------------------------------------------------------------
+# About and support
+# ---------------------------------------------------------------------------
+
+msgid "Credits"
+msgstr "فريق العمل"
+
+msgid "The people who made nexHEN"
+msgstr "الأشخاص الذين صنعوا nexHEN"
+
+msgid "Testers"
+msgstr "المختبرون"
+
+msgid "The people who tested nexHEN"
+msgstr "الأشخاص الذين اختبروا nexHEN"
+
+msgid "References"
+msgstr "المراجع"
+
+msgid "The projects nexHEN builds on"
+msgstr "المشاريع التي يعتمد عليها nexHEN"
+
+msgid "Support"
+msgstr "الدعم"
+
+msgid "Donate, report issues, hang out"
+msgstr "تبرّع، أبلغ عن المشكلات، وانضم إلى المجتمع"
+
+#. {0} nexHEN, {1} version, {2} build number, {3} author.
+msgid "Thanks for choosing {0} {1} (build {2}), open-source by {3}."
+msgstr "شكرًا لاختيارك {0} {1} (البنية {2})، مشروع مفتوح المصدر من تطوير {3}."
+
+msgid "Thank you to everyone who tested nexHEN on their consoles."
+msgstr "شكرًا لكل من اختبر nexHEN على أجهزته."
+
+msgid "Send a donation"
+msgstr "أرسل تبرعًا"
+
+msgid "Report an issue"
+msgstr "أبلغ عن مشكلة"
+
+msgid "Join the Discord"
+msgstr "انضم إلى Discord"
+
+msgid "Consider a small donation @ https://www.github.com/sponsors/ItsJokerZz <3"
+msgstr "يسعدنا دعمك بتبرّع بسيط عبر ‎https://www.github.com/sponsors/ItsJokerZz <3"
+
+msgid "Found a bug? Please report it @ https://github.com/ItsJokerZz/nexHEN/issues"
+msgstr "وجدت خللًا؟ يُرجى الإبلاغ عنه عبر ‎https://github.com/ItsJokerZz/nexHEN/issues"
+
+msgid "Feel free to hang out in the community Discord @ https://discord.gg/RjG4Whf"
+msgstr "انضم إلينا في خادم Discord الخاص بالمجتمع عبر ‎https://discord.gg/RjG4Whf"
+
+msgid "This is not a support focused server, so please report issues on the GitHub Repository."
+msgstr "هذا الخادم ليس مخصّصًا للدعم الفني، لذا يُرجى الإبلاغ عن المشكلات في مستودع GitHub."
+
+# ---------------------------------------------------------------------------
+# Home screen folders and options menu (PS5)
+# ---------------------------------------------------------------------------
+
+msgid "★ Add to Folder"
+msgstr "★ إضافة إلى مجلد"
+
+#. {0} is the folder's name.
+msgid "★ Remove from {0}"
+msgstr "★ إزالة من {0}"
+
+msgid "Add to Folder"
+msgstr "إضافة إلى مجلد"
+
+msgid "Add to New Folder"
+msgstr "إضافة إلى مجلد جديد"
+
+msgid "Add to Existing Folder"
+msgstr "إضافة إلى مجلد موجود"
+
+msgid "Edit Folder"
+msgstr "تعديل المجلد"
+
+msgid "Choose the game again with Add to Folder in its Options menu."
+msgstr "اختر اللعبة مرة أخرى عبر «إضافة إلى مجلد» من قائمة الخيارات الخاصة بها."
+
+msgid "New"
+msgstr "جديد"
+
+msgid "Rename Folder"
+msgstr "إعادة تسمية المجلد"
+
+msgid "Folder Name"
+msgstr "اسم المجلد"
+
+msgid "Search"
+msgstr "بحث"
+
+#. Default name of a new folder; {0} is a number.
+msgid "Folder {0}"
+msgstr "مجلد {0}"
+
+msgid "{0} game"
+msgid_plural "{0} games"
+msgstr[0] "لا توجد ألعاب"
+msgstr[1] "لعبة واحدة"
+msgstr[2] "لعبتان"
+msgstr[3] "{0} ألعاب"
+msgstr[4] "{0} لعبة"
+msgstr[5] "{0} لعبة"
+
+msgid "Close Game"
+msgstr "إغلاق اللعبة"
+
+msgid "Go to Game Hub"
+msgstr "الانتقال إلى مركز اللعبة"
+
+# ---------------------------------------------------------------------------
+# Notifications from the toolbox
+# ---------------------------------------------------------------------------
+
+msgid "The cheat download could not start"
+msgstr "تعذّر بدء تنزيل الغش"
+
+msgid "That cheat could not be applied"
+msgstr "تعذّر تطبيق هذا الغش"
+
+msgid "There is no running app to close"
+msgstr "لا يوجد تطبيق قيد التشغيل لإغلاقه"
+
+msgid "The stock fan target is not known yet"
+msgstr "درجة حرارة المروحة الأصلية غير معروفة بعد"
+
+#, c-format
+msgid "Fan target reset to %d C"
+msgstr "أُعيد ضبط حرارة المروحة المستهدفة إلى %d درجة مئوية"
+
+#, c-format
+msgid "Please launch an application first!"
+msgstr "يُرجى تشغيل تطبيق أولًا!"
+
+#. The first %s is a plugin file, the second a list of title IDs.
+#, c-format
+msgid "%s is only for %s"
+msgstr "الإضافة %s مخصّصة فقط لـ %s"
+
+# ---------------------------------------------------------------------------
+# Notifications from nexHEN itself
+# ---------------------------------------------------------------------------
+
+#, c-format
+msgid "Failed to start %s!"
+msgstr "تعذّر تشغيل %s!"
+
+#, c-format
+msgid "%s is running— stopping it..."
+msgstr "العملية %s قيد التشغيل، جارٍ إيقافها..."
+
+msgid "ELF Loader handoff failed; load nexHEN again"
+msgstr "فشل تسليم التحميل إلى مُحمِّل ELF، حمّل nexHEN مرة أخرى"
+
+msgid "Failed to load daemon— halting..."
+msgstr "تعذّر تحميل الخدمة الخلفية، جارٍ الإيقاف..."
+
+msgid "The daemon did not start— load nexHEN again"
+msgstr "لم تبدأ الخدمة الخلفية، حمّل nexHEN مرة أخرى"
+
+#. %s is a title ID.
+#, c-format
+msgid "Is still reading %s, try again in a moment"
+msgstr "ما زالت قراءة %s جارية، حاول مرة أخرى بعد لحظات"
+
+#, c-format
+msgid "Could not locate %s in memory"
+msgstr "تعذّر العثور على %s في الذاكرة"
+
+#. %s is a cheat source, such as GoldHEN.
+#, c-format
+msgid "Is downloading every %s cheat; this takes a few minutes"
+msgstr "جارٍ تنزيل كل ملفات الغش من %s، وقد يستغرق ذلك بضع دقائق"
+
+msgid "Needs a game running to find its cheats"
+msgstr "يلزم تشغيل لعبة للعثور على ملفات الغش الخاصة بها"
+
+#. The first %s is a title ID, the second a game version.
+#, c-format
+msgid "Found cheats for %s, but none for version %s"
+msgstr "عُثر على غش للعبة %s، لكن لا يوجد غش للإصدار %s"
+
+#, c-format
+msgid "Downloaded %d cheat file(s) for %s"
+msgstr "تم تنزيل ملفات الغش (%d) للعبة %s"
+
+#. %s is a cheat source, such as GoldHEN.
+#, c-format
+msgid "Could not reach %s for cheats; check the network"
+msgstr "تعذّر الوصول إلى %s لجلب الغش، تحقّق من اتصال الشبكة"
+
+#. The first %s is a cheat source, the second a title ID.
+#, c-format
+msgid "Found no %s cheats for %s"
+msgstr "لم يُعثر على غش من %s للعبة %s"
+
+#, c-format
+msgid "Decryption done: %d decrypted, %d failed"
+msgstr "اكتمل فك التشفير: نجح %d وفشل %d"
+
+msgid "Downloading the latest nexHEN..."
+msgstr "جارٍ تنزيل أحدث إصدار من nexHEN..."
+
+msgid "Starting the update..."
+msgstr "جارٍ بدء التحديث..."
+
+msgid "The update download failed"
+msgstr "فشل تنزيل التحديث"
+
+#. %s is the new version.
+#, c-format
+msgid "nexHEN %s is available. Update it from the toolbox"
+msgstr "يتوفر الإصدار %s من nexHEN. حدّثه من صندوق الأدوات"
+
+msgid "Enable ELF Loader before updating"
+msgstr "فعّل مُحمِّل ELF قبل التحديث"
+
+msgid "The update is not a usable payload"
+msgstr "ملف التحديث ليس حمولة صالحة للاستخدام"
+
+msgid "That update is not a nexHEN build for PS4"
+msgstr "هذا التحديث ليس إصدارًا من nexHEN لجهاز PS4"
+
+msgid "That update is not a nexHEN build for PS5"
+msgstr "هذا التحديث ليس إصدارًا من nexHEN لجهاز PS5"
+
+#. {0} is the running version.
+msgid "Already up to date ({0})"
+msgstr "لديك أحدث إصدار بالفعل ({0})"
+
+msgid "The update could not be started"
+msgstr "تعذّر بدء التحديث"
+
+msgid "Update started without the loader"
+msgstr "بدأ التحديث دون المُحمِّل"
+
+msgid "Update handed to the loader"
+msgstr "سُلِّم التحديث إلى المُحمِّل"
+
+#, c-format
+msgid "Queued %u of %u packages"
+msgstr "أُضيف %u من أصل %u من الحزم إلى قائمة الانتظار"
+
+#. %s is a package name.
+#, c-format
+msgid "Queued: %s"
+msgstr "أُضيفت إلى قائمة الانتظار: %s"
+
+#, c-format
+msgid "Already queued: %s"
+msgstr "موجودة بالفعل في قائمة الانتظار: %s"
+
+#, c-format
+msgid "Could not queue: %s"
+msgstr "تعذّرت الإضافة إلى قائمة الانتظار: %s"
+
+#, c-format
+msgid "Incomplete package: %s"
+msgstr "حزمة غير مكتملة: %s"
+
+#, c-format
+msgid "Install failed: %s (0x%08X)"
+msgstr "فشل التثبيت: %s (0x%08X)"
+
+#, c-format
+msgid "Install failed: %s"
+msgstr "فشل التثبيت: %s"
+
+#. The first %s is the game the update needs, the second the update.
+#, c-format
+msgid "Needs %s installed to apply %s"
+msgstr "يجب تثبيت %s لتطبيق %s"
+
+#, c-format
+msgid "Released %d drive(s)"
+msgstr "تم تحرير وحدات التخزين (%d)"
+
+msgid "Will mount drives when an app opens"
+msgstr "ستُربط وحدات التخزين عند فتح تطبيق"
+
+#, c-format
+msgid "Found no drives to mount for %s"
+msgstr "لم يُعثر على وحدات تخزين لربطها مع %s"
+
+#, c-format
+msgid "Mounted drives for %s"
+msgstr "تم ربط وحدات التخزين مع %s"
+
+#. A process that sandboxes are lifted from; "jail" is the app sandbox.
+msgid "No foreground application found to unjail"
+msgstr "لا يوجد تطبيق ظاهر لرفع قيود الحماية عنه"
+
+#, c-format
+msgid "[%s] Already unjailed (PID %d)"
+msgstr "قيود الحماية مرفوعة بالفعل عن [%s] (PID %d)"
+
+#, c-format
+msgid "Could not unjail %s (PID %d)"
+msgstr "تعذّر رفع قيود الحماية عن %s (PID %d)"
+
+#, c-format
+msgid "[%s] Un-jailed (PID %d)"
+msgstr "رُفعت قيود الحماية عن [%s] (PID %d)"
+
+msgid "No foreground application found to rejail"
+msgstr "لا يوجد تطبيق ظاهر لإعادة قيود الحماية إليه"
+
+#, c-format
+msgid "[%s] No saved jail state (PID %d)"
+msgstr "لا توجد حالة حماية محفوظة لـ [%s] (PID %d)"
+
+#, c-format
+msgid "Could not restore credentials for PID %d"
+msgstr "تعذّرت استعادة صلاحيات العملية PID %d"
+
+#, c-format
+msgid "[%s] Re-jailed (PID %d)"
+msgstr "أُعيدت قيود الحماية إلى [%s] (PID %d)"
+
+#. %s is a title ID.
+#, c-format
+msgid "%s kept restarting with its plugins loaded at start-up; they now load a moment later"
+msgstr "ظلّت اللعبة %s تُعاد تشغيلها مع تحميل إضافاتها عند البدء، لذا ستُحمَّل الإضافات بعد لحظات من بدئها"

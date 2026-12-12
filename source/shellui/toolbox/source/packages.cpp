@@ -158,24 +158,24 @@ std::string package_status_text(const QueueEntry &entry) {
   std::string percent = std::to_string(entry.percent) + "%";
 
   if (entry.state == "installing")
-    return "Installing " + percent;
+    return tr_format("Installing {0}", {percent});
 
   if (entry.state == "uploading")
-    return "Uploading " + percent;
+    return tr_format("Uploading {0}", {percent});
 
   if (entry.state == "waiting")
-    return "Queued for install";
+    return tr("Queued for install");
 
   if (entry.state == "paused")
-    return entry.message.empty() ? "Paused" : entry.message;
+    return entry.message.empty() ? tr("Paused") : tr(entry.message);
 
   if (entry.state == "done")
-    return entry.message.empty() ? "Installed · press to install again"
-                                 : entry.message;
+    return entry.message.empty() ? tr("Installed · press to install again")
+                                 : tr(entry.message);
 
   if (entry.state == "error")
-    return entry.message.empty() ? "Install failed · press to retry"
-                                 : entry.message;
+    return entry.message.empty() ? tr("Install failed · press to retry")
+                                 : tr(entry.message);
 
   return "";
 }
@@ -239,9 +239,11 @@ std::string package_summary(const PackageFile &file) {
 std::string package_upload_hint() {
   std::string address = console_ip_address();
 
-  return "Upload or add a link from a browser at http://" +
-         (address.empty() ? std::string("this console") : address) + ":" +
-         std::to_string(NEXHEN_PKG_PORT);
+  const std::string url =
+      "http://" + (address.empty() ? tr("this console") : address) + ":" +
+      std::to_string(NEXHEN_PKG_PORT);
+
+  return tr_format("Upload or add a link from a browser at {0}", {url});
 }
 
 struct PackageSource {
@@ -269,8 +271,9 @@ std::vector<PackageSource> package_sources() {
       const std::string name = family + std::to_string(index);
 
       sources.push_back({name,
-                         (*family == 'u' ? "USB " : "Extended Storage ") +
-                             std::to_string(index),
+                         tr_format(*family == 'u' ? N_("USB {0}")
+                                                  : N_("Extended Storage {0}"),
+                                   {std::to_string(index)}),
                          "/mnt/" + name, *family == 'u' ? "usb" : "drive"});
     }
 
@@ -292,7 +295,7 @@ std::vector<PackageFile> source_files(const PackageSource &source,
 }
 
 std::string package_count(size_t count) {
-  return std::to_string(count) + (count == 1 ? " package" : " packages");
+  return tr_count(count, "{0} package", "{0} packages");
 }
 
 void append_package_source(XMLDocument &doc, XMLElement *list,
@@ -306,12 +309,12 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
   size_t count = 0;
 
   if (!files.empty()) {
-    const std::string what =
-        package_count(files.size()) + " from " + display_dir(source.root);
+    const std::string what = tr_format(
+        "{0} from {1}", {package_count(files.size()), display_dir(source.root)});
 
-    add_row(doc, list, "button", kPackageAllPrefix + source.key, "Install All",
-            "Queues " + what, "download_all")
-        ->SetAttribute("confirm", ("Queue " + what + "?").c_str());
+    add_row(doc, list, "button", kPackageAllPrefix + source.key,
+            tr("Install All"), tr_format("Queues {0}", {what}), "download_all")
+        ->SetAttribute("confirm", tr_format("Queue {0}?", {what}).c_str());
     list->LastChildElement()->SetAttribute("confirm_phrase", kConfirmPhrase);
   }
 
@@ -346,12 +349,11 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
   }
 
   if (!count)
-    add_label(doc, list, "id_no_pkgs_label", "No packages here");
+    add_label(doc, list, "id_no_pkgs_label", tr("No packages here"));
   else if (files.size() > count)
     add_label(doc, list, "id_more_pkgs_label",
-              "Showing " + std::to_string(count) + " of " +
-                  std::to_string(files.size()) +
-                  " · Install All queues every one");
+              tr_format("Showing {0} of {1} · Install All queues every one",
+                        {std::to_string(count), std::to_string(files.size())}));
 }
 }
 
@@ -381,7 +383,8 @@ void append_packages(XMLDocument &doc, XMLElement *list) {
   }
 
   if (!count)
-    add_label(doc, list, "id_no_pkgs_label", "No packages found on any drive");
+    add_label(doc, list, "id_no_pkgs_label",
+              tr("No packages found on any drive"));
 
   add_label(doc, list, "id_pkg_upload_hint", package_upload_hint());
 }
@@ -413,13 +416,14 @@ void append_queue(XMLDocument &doc, XMLElement *list) {
   }
 
   if (!count) {
-    add_label(doc, list, "id_no_queue_label", "No packages queued");
+    add_label(doc, list, "id_no_queue_label", tr("No packages queued"));
     return;
   }
 
-  add_row(doc, list, "button", "id_clear_pkg_queue", "Clear Queue",
-          "Removes every entry; one that is installing is cancelled", "trash")
-      ->SetAttribute("confirm", "Remove every entry from the queue?");
+  add_row(doc, list, "button", "id_clear_pkg_queue", tr("Clear Queue"),
+          tr("Removes every entry; one that is installing is cancelled"),
+          "trash")
+      ->SetAttribute("confirm", tr("Remove every entry from the queue?"));
   list->LastChildElement()->SetAttribute("confirm_phrase", kConfirmPhrase);
 }
 

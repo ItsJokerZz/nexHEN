@@ -41,12 +41,13 @@ struct QuickMenuEntry {
 };
 
 static constexpr QuickMenuEntry quickmenu_entries[] = {
-    {"nexhen_quickmenu_toolbox", "Toolbox", "toolbox", "id_nexhen_toolbox"},
-    {"nexhen_quickmenu_payloads", "Payloads", "payloads", "id_payloads"},
-    {"nexhen_quickmenu_plugins", "Plugins", "plugins", "id_plugins"},
-    {"nexhen_quickmenu_cheats", "Cheats", "cheats", "id_cheats"},
-    {"nexhen_quickmenu_pkg", "Package Installer", "pkg", "id_pkg_installer"},
-    {"nexhen_quickmenu_config", "Configuration", "config", "id_config"},
+    {"nexhen_quickmenu_toolbox", N_("Toolbox"), "toolbox", "id_nexhen_toolbox"},
+    {"nexhen_quickmenu_payloads", N_("Payloads"), "payloads", "id_payloads"},
+    {"nexhen_quickmenu_plugins", N_("Plugins"), "plugins", "id_plugins"},
+    {"nexhen_quickmenu_cheats", N_("Cheats"), "cheats", "id_cheats"},
+    {"nexhen_quickmenu_pkg", N_("Package Installer"), "pkg",
+     "id_pkg_installer"},
+    {"nexhen_quickmenu_config", N_("Configuration"), "config", "id_config"},
 };
 
 static unsigned quickmenu_list_hook, quickmenu_submenu_hook;
@@ -83,7 +84,7 @@ static MonoString *quick_menu_text_detour(MonoString *prefix, MonoString *id) {
 
     for (const auto &entry : quickmenu_entries)
       if (name == entry.id)
-        return mono_string_new(Root_Domain, entry.title);
+        return mono_string_new(Root_Domain, tr(entry.title));
   }
 
   return original<MonoString *(*)(MonoString *, MonoString *)>(

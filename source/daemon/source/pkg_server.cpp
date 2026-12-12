@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "daemon.h"
 #include "globals.h"
+#include "i18n.h"
 #include "log.h"
 #include "pkg.h"
 #include "system.h"
@@ -481,7 +482,7 @@ static bool cancel_item(int id) {
 
   if (it->state == QState::Installing) {
     it->cancel_req = true;
-    it->msg = "Cancelling...";
+    it->msg = N_("Cancelling...");
     return false;
   }
 
@@ -498,7 +499,7 @@ static bool cancel_item(int id) {
 static bool drop_locked(std::vector<QItem>::iterator &it) {
   if (it->state == QState::Installing) {
     it->cancel_req = true;
-    it->msg = "Cancelling...";
+    it->msg = N_("Cancelling...");
     ++it;
 
     return false;
@@ -900,7 +901,7 @@ static void *upload_thread(void *argument) {
 
   while (error.empty() && received < job->size) {
     if (stopping) {
-      error = "The package service is stopping";
+      error = N_("The package service is stopping");
       break;
     }
 
@@ -917,9 +918,9 @@ static void *upload_thread(void *argument) {
 
     if (!rc) {
       if (time(nullptr) - last > 30)
-        error = "Upload stalled";
+        error = N_("Upload stalled");
       else if (!item_exists(job->id))
-        error = "Upload stopped";
+        error = N_("Upload stopped");
 
       continue;
     }
@@ -932,7 +933,7 @@ static void *upload_thread(void *argument) {
       continue;
 
     if (n <= 0) {
-      error = "Upload interrupted";
+      error = N_("Upload interrupted");
       break;
     }
 
@@ -944,7 +945,7 @@ static void *upload_thread(void *argument) {
 
     if (received >= next_report) {
       if (!item_exists(job->id)) {
-        error = "Upload stopped";
+        error = N_("Upload stopped");
         break;
       }
 
@@ -1028,7 +1029,7 @@ static bool start_upload(int c, Request &rq) {
     hen_log(ERROR, "[PKG] Could not start the upload thread for %s",
             full.c_str());
     delete job;
-    set_state(id, QState::Error, "Upload failed");
+    set_state(id, QState::Error, N_("Upload failed"));
     http_error(c, 400, "Cannot start the upload");
 
     return false;

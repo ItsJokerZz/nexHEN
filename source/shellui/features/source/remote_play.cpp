@@ -36,12 +36,12 @@ along with this program; see the file COPYING. If not, see
 
 void show_remote_play(MonoObject *scene, MonoObject *) {
   show_message_dialog(
-      scene, "Remote Play",
-      "Remote Play is unlocked each time " NAME " loads.\n\nTo pair a "
-      "device, open Settings > Remote Play Connection Settings > Add Device "
-      "and enter the code shown there in your Remote Play app. The user's "
-      "account has to be activated first.",
-      "OK");
+      scene, tr("Remote Play"),
+      tr("Remote Play is unlocked each time " NAME " loads.\n\nTo pair a "
+         "device, open Settings > Remote Play Connection Settings > Add Device "
+         "and enter the code shown there in your Remote Play app. The user's "
+         "account has to be activated first."),
+      tr("OK"));
 }
 
 #endif
@@ -202,6 +202,9 @@ void *confirm_thread(void *) {
 }
 
 void report(MonoObject *element, const char *row, const char *toast) {
+  row = tr(row);
+  toast = tr(toast);
+
   if (element && set_property_value(element, "SecondTitle",
                                     mono_string_new(Root_Domain, row))) {
     MonoRoot manager(get_property_object(mono_object_get_class(element),
@@ -221,8 +224,8 @@ void show_remote_play(MonoObject *, MonoObject *element) {
   const RemotePlayApi *api = remote_play_api();
 
   if (!api) {
-    report(element, "Not available on this firmware",
-           "Remote Play pairing is not available on this firmware");
+    report(element, N_("Not available on this firmware"),
+           N_("Remote Play pairing is not available on this firmware"));
     return;
   }
 
@@ -230,8 +233,8 @@ void show_remote_play(MonoObject *, MonoObject *element) {
 
   if (!account) {
     hen_log(WARN, "[RemotePlay] The foreground user has no activated account");
-    report(element, "This user's account is not activated",
-           "Remote Play needs an activated account for this user");
+    report(element, N_("This user's account is not activated"),
+           N_("Remote Play needs an activated account for this user"));
     return;
   }
 
@@ -249,19 +252,20 @@ void show_remote_play(MonoObject *, MonoObject *element) {
   if (result) {
     hen_log(ERROR, "[RemotePlay] The pairing code request returned 0x%x",
             (unsigned)result);
-    report(element, "The console would not give a pairing code",
-           "The console would not give a Remote Play pairing code");
+    report(element, N_("The console would not give a pairing code"),
+           N_("The console would not give a Remote Play pairing code"));
     return;
   }
 
-  char row[160], toast[160];
+  char code[16];
 
-  snprintf(row, sizeof(row), "Code %04u %04u   Account ID %s", pin / 10000,
-           pin % 10000, base64(account).c_str());
-  snprintf(toast, sizeof(toast), "Remote Play code %04u %04u", pin / 10000,
-           pin % 10000);
+  snprintf(code, sizeof(code), "%04u %04u", pin / 10000, pin % 10000);
 
-  report(element, row, toast);
+  const std::string row = tr_format("Code {0}   Account ID {1}",
+                                    {code, base64(account)});
+  const std::string toast = tr_format("Remote Play code {0}", {code});
+
+  report(element, row.c_str(), toast.c_str());
 
   pthread_t thread;
 

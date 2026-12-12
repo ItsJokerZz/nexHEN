@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "globals.h"
+#include "i18n.h"
 #include "ipc.h"
 #include "log.h"
 #include "system_includes.h"
@@ -41,9 +42,9 @@ struct QrCode {
 };
 
 constexpr QrCode qr_codes[] = {
-    {"qr_donate.png", "Send a donation", 125.0f},
-    {"qr_issues.png", "Report an issue", 125.0f},
-    {"qr_discord.png", "Join the Discord", 125.0f},
+    {"qr_donate.png", N_("Send a donation"), 125.0f},
+    {"qr_issues.png", N_("Report an issue"), 125.0f},
+    {"qr_discord.png", N_("Join the Discord"), 125.0f},
 };
 
 constexpr unsigned qr_count = sizeof(qr_codes) / sizeof(qr_codes[0]);
@@ -74,6 +75,10 @@ float title_width(const char *text) {
   float units = 0.0f;
 
   for (; *text; ++text) {
+    // Count each UTF-8 character once, so translated titles centre too.
+    if ((*text & 0xC0) == 0x80)
+      continue;
+
     if (strchr("iltfrjI ", *text))
       units += 0.6f;
     else if (strchr("mwMW", *text))
@@ -129,8 +134,8 @@ bool create_qr_row(MonoObject *element, const std::string &id) {
     MonoObject *font = create_ui_font((int)kTitleSize, 0, 0);
 #ifdef __ORBIS__
     MonoRoot title(create_label(title_id.c_str(), center - kTitleWidth / 2,
-                                kTitleY, qr_codes[i].title, font, 1, 0, 1.0f,
-                                1.0f, 1.0f, 1.0f));
+                                kTitleY, tr(qr_codes[i].title), font, 1, 0,
+                                1.0f, 1.0f, 1.0f, 1.0f));
 
     if (title.get()) {
       MonoClass *klass = mono_object_get_class(title.get());
@@ -140,10 +145,10 @@ bool create_qr_row(MonoObject *element, const std::string &id) {
     }
 #endif
 #ifdef __PROSPERO__
-    float x = center - title_width(qr_codes[i].title) / 2;
-    MonoRoot title(create_label_ui3(title_id.c_str(), x, kTitleY,
-                                    qr_codes[i].title, font, 1.0f, 1.0f, 1.0f,
-                                    1.0f));
+    const char *text = tr(qr_codes[i].title);
+    float x = center - title_width(text) / 2;
+    MonoRoot title(create_label_ui3(title_id.c_str(), x, kTitleY, text, font,
+                                    1.0f, 1.0f, 1.0f, 1.0f));
 #endif
 
     if (!title.get() || !widget_append_child(root, title.get()))

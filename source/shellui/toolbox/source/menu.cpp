@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "globals.h"
 #include "shellui.h"
+#include "system.h"
 #include "system_includes.h"
 #include "xml.h"
 
@@ -33,6 +34,12 @@ along with this program; see the file COPYING. If not, see
 static void select_row_page(const char *page);
 static void note_row(const char *id, float pitch);
 #endif
+
+bool first_run() { return path_exists(FIRST_RUN_MARKER); }
+
+static const char *first_focus() {
+  return first_run() ? kLanguageWelcomeId : "id_pkg_installer";
+}
 
 namespace {
 #ifdef __PROSPERO__
@@ -88,9 +95,9 @@ std::string fan_reset_text() {
 #endif
 
   if (stock >= FAN_TARGET_MIN && stock <= FAN_TARGET_MAX)
-    return "Back to the stock " + std::to_string(stock) + " °C";
+    return tr_format("Back to the stock {0} °C", {std::to_string(stock)});
 
-  return "The stock target is not known yet";
+  return tr("The stock target is not known yet");
 }
 
 std::string item_detail(const ToolboxItem &item) {
@@ -104,10 +111,10 @@ std::string item_detail(const ToolboxItem &item) {
     return text;
 
   if (is_toolbox_placeholder(item.id))
-    return std::string("Placeholder - ") + item.detail;
+    return tr_format("Placeholder - {0}", {tr(item.detail)});
 #endif
 
-  return item.detail;
+  return tr(item.detail);
 }
 
 void append_page(XMLDocument &doc, XMLElement *list, const char *page);
@@ -133,7 +140,7 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
               file    ? "link"
               : gated ? "button"
                       : item.type,
-              item.id, item.title, item_detail(item), icon_for(item));
+              item.id, tr(item.title), item_detail(item), icon_for(item));
 
   if (file) {
     element->SetAttribute("file", file);
@@ -142,7 +149,7 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
 
 #ifdef __PROSPERO__
   if (gated) {
-    element->SetAttribute("confirm", kDebugNoticeText);
+    element->SetAttribute("confirm", tr(kDebugNoticeText));
     element->SetAttribute("confirm_phrase", "OK");
   }
 #endif
@@ -151,11 +158,11 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
     element->SetAttribute("initial_focus_to", "id_config_services_elfldr");
 
   if (!strcmp(item.id, "id_button_update_toolbox"))
-    set_confirm(element, update_confirm_text);
+    set_confirm(element, tr(update_confirm_text));
 
   if (!strcmp(item.id, "id_dl_all_cheats"))
-    set_confirm(element, "Download every cheat? This can take a while, and "
-                         "it keeps going in the background.");
+    set_confirm(element, tr("Download every cheat? This can take a while, and "
+                            "it keeps going in the background."));
 
   if (!strcmp(item.type, "list_item"))
     element->SetAttribute("value", list_value++);
@@ -214,6 +221,9 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
 
     if (!strcmp(item.id, "id_nexhen_debug_settings") &&
         number_setting(SHELLUI_NUMBER_DEBUG_MENU) == SHELLUI_DEBUG_MENU_OFF)
+      continue;
+
+    if (!strcmp(item.id, kLanguageWelcomeId) && !first_run())
       continue;
 
 #ifdef __PROSPERO__
@@ -322,7 +332,7 @@ std::string build_toolbox_xml() {
       begin_settings_doc(doc, "id_nexhen_toolbox", TOOLBOX_TITLE);
 
   list->SetAttribute("icon", LOGO_URI);
-  list->SetAttribute("initial_focus_to", "id_pkg_installer");
+  list->SetAttribute("initial_focus_to", first_focus());
 
   append_page(doc, list, "");
 
@@ -443,7 +453,7 @@ static void build_page(std::string &xml_string, const char *page,
   XMLElement *list = begin_settings_doc(doc, root_id, title);
 
   if (!*page)
-    list->SetAttribute("initial_focus_to", "id_pkg_installer");
+    list->SetAttribute("initial_focus_to", first_focus());
 
   append_page(doc, list, page);
 
@@ -456,28 +466,28 @@ void generate_toolbox_xml(std::string &xml_string) {
 
 void generate_pkg_installer_xml(std::string &xml_string) {
   build_page(xml_string, "id_pkg_installer", "id_package_installer",
-             item_for("id_pkg_installer").title);
+             tr(item_for("id_pkg_installer").title));
 }
 
 void generate_pkg_queue_xml(std::string &xml_string) {
   build_page(xml_string, "id_pkg_queue", "id_pkg_queue",
-             item_for("id_pkg_queue").title);
+             tr(item_for("id_pkg_queue").title));
 }
 
 void generate_payloads_menu_xml(std::string &xml_string) {
   build_page(xml_string, "id_payloads", "id_payloads",
-             item_for("id_payloads").title);
+             tr(item_for("id_payloads").title));
 }
 
 void generate_payloads_xml(std::string &xml_string, bool auto_load) {
   const char *page = auto_load ? "id_auto_payloads" : "id_payload_list";
 
-  build_page(xml_string, page, page, item_for(page).title);
+  build_page(xml_string, page, page, tr(item_for(page).title));
 }
 
 void generate_plugins_xml(std::string &xml_string) {
   build_page(xml_string, "id_plugins", "id_plugins",
-             item_for("id_plugins").title);
+             tr(item_for("id_plugins").title));
 }
 
 void generate_cheats_xml(std::string &xml_string, bool shortcut) {
@@ -488,7 +498,8 @@ void generate_cheats_xml(std::string &xml_string, bool shortcut) {
 
 void generate_config_xml(std::string &xml_string) {
   reset_rows();
-  build_page(xml_string, "id_config", "id_config", item_for("id_config").title);
+  build_page(xml_string, "id_config", "id_config",
+             tr(item_for("id_config").title));
 }
 
 static void set_root_list_id(std::string &xml, const char *root_id) {

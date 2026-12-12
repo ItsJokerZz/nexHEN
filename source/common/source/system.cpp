@@ -21,6 +21,7 @@ along with this program; see the file COPYING. If not, see
 #endif
 
 #include "globals.h"
+#include "i18n.h"
 #include "log.h"
 #include "process.h"
 #include "sdk_defs.h"
@@ -462,8 +463,19 @@ int notify(const char *format, ...) {
   char message[1024];
   va_list args;
 
+  // Notifications are written in English and shown in the toolbox language.
+  // A translation that would read its arguments differently is not used.
+  const char *translated = tr(format);
+
+  if (translated != format && !same_printf_arguments(format, translated)) {
+    hen_log(WARN, "[Language] The translation of \"%s\" does not match its "
+                  "arguments, using English",
+            format);
+    translated = format;
+  }
+
   va_start(args, format);
-  vsnprintf(message, sizeof(message), format, args);
+  vsnprintf(message, sizeof(message), translated, args);
   va_end(args);
 
   char *action_text = strchr(message, NOTIFY_ACTION[0]);
@@ -521,7 +533,7 @@ int notify(const char *format, ...) {
                   {"parameters", {{"url", ICONS_DIR "logo.png"}}}};
   view["message"]["body"] = message;
   view["subMessage"]["body"] =
-      std::string(NAME_SYM " ") + version_name + " by ItsJokerZz";
+      tr_format("{0} {1} by {2}", {NAME_SYM, version_name, "ItsJokerZz"});
 
   if (action_uri) {
     json &action = view["actions"].emplace_back();
@@ -534,7 +546,7 @@ int notify(const char *format, ...) {
 
   summary["icon"] = {{"type", "Predefined"},
                      {"parameters", {{"icon", "download"}}}};
-  summary["message"]["body"] = std::string(NAME) + " Notification";
+  summary["message"]["body"] = tr_format("{0} Notification", {NAME});
 
   toast["createdDateTime"] = created;
   toast["updatedDateTime"] = created;

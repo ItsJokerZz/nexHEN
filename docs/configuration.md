@@ -145,6 +145,7 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 
 | Key | Meaning | Default |
 | --- | --- | --- |
+| `language` | Language: `0` Auto (the console's language, English if it isn't supported), `1` English, `2` Arabic | `0` |
 | `fan.target` | Fan Target in °C; `0` keeps the console's own | `0` |
 | `fan.stock` | The console's own target, saved by nexHEN for Reset Fan Target | `0` |
 | `mounts.external` | Mount USB and External Drives | `false` |

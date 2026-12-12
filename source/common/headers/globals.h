@@ -94,6 +94,7 @@ static inline void hen_tmp_prepare() {
 #define DISC_PASS_MARKER SYS_TMP "nexhen-disc-pass"
 #define CLOCK_MARKER SYS_TMP "nexhen-clock"
 #define WELCOME_MARKER SYS_TMP "nexhen-welcome"
+#define FIRST_RUN_MARKER SYS_TMP "nexhen-first-run"
 #define DAEMON_READY_MARKER SYS_TMP "daemon_ready"
 #define SHELLUI_READY_MARKER SYS_TMP "shellui_ready"
 #define UPDATE_PENDING_MARKER SYS_TMP "update.pending"

@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "globals.h"
+#include "i18n.h"
 #include "log.h"
 #include "payload.h"
 #include "sdk_defs.h"
@@ -499,7 +500,7 @@ static void *update_thread(void *) {
     notify("The update download failed");
   } else if (!apply_update(UPDATE_FILE ".tmp", message)) {
     hen_log(INFO, "[Update] %s", message.c_str());
-    notify("%s", message.c_str());
+    notify("%s", tr(message).c_str());
     remove(UPDATE_FILE ".tmp");
   }
 

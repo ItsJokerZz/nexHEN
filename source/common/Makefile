@@ -89,6 +89,10 @@ TEMPLATES    := $(wildcard assets/*.ini)
 TEMPLATE_OBJ := $(TEMPLATES:assets/%=$(OBJ)/assets/%.o)
 OBJECTS      += $(TEMPLATE_OBJ)
 
+LANGUAGES    := $(wildcard assets/lang/*.po)
+LANGUAGE_OBJ := $(LANGUAGES:assets/lang/%=$(OBJ)/assets/lang/%.o)
+OBJECTS      += $(LANGUAGE_OBJ)
+
 $(AES_OBJ): CFLAGS += $(AES_FLAGS)
 
 ifeq ($(PLATFORM),PS4)
@@ -145,6 +149,10 @@ $(OBJ)/source/%.cpp.o: $(PLATFORM_SRC)/%.cpp $(PCH)
 endif
 
 $(OBJ)/assets/%.ini.o: assets/%.ini
+	@mkdir -p $(dir $@)
+	cd $(dir $<) && $(BLOB_OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 $(BLOB_FLAGS) $(notdir $<) $(abspath $@)
+
+$(OBJ)/assets/lang/%.po.o: assets/lang/%.po
 	@mkdir -p $(dir $@)
 	cd $(dir $<) && $(BLOB_OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 $(BLOB_FLAGS) $(notdir $<) $(abspath $@)
 

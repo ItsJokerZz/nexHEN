@@ -17,7 +17,9 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "config.h"
+#include "i18n.h"
 #include "ipc.h"
+#include "log.h"
 #include "shellui.h"
 #include "system_includes.h"
 #include "xml.h"
@@ -28,8 +30,12 @@ along with this program; see the file COPYING. If not, see
 #include "overlay.h"
 #include "shellui_hooks.h"
 #include "toolbox_internal.h"
+#include "utilities.h"
 
 int number_setting_index(const std::string &id) {
+  if (id == kLanguageWelcomeId)
+    return (int)SHELLUI_NUMBER_LANGUAGE;
+
   for (unsigned i = 0; i < SHELLUI_NUMBER_COUNT; i++)
     if (shellui_numbers[i].id[0] && id == shellui_numbers[i].id)
       return (int)i;
@@ -54,9 +60,46 @@ unsigned number_setting(unsigned index) {
 #endif
 }
 
+static unsigned language_setting() {
+  return number_setting(SHELLUI_NUMBER_LANGUAGE);
+}
+
+void use_language_setting() { set_language_source(&language_setting); }
+
+static void language_changed() {
+  refresh_language();
+
+  const Language language = current_language();
+
+  hen_log(INFO, "[Language] Now %s", language_info(language).english_name);
+  ui_notify(tr_format("Language set to {0}. Pages already open change when "
+                      "you open them again.",
+                      {language_info(language).native_name})
+                .c_str());
+}
+
 void save_number_setting(unsigned index, unsigned value) {
   if (index >= SHELLUI_NUMBER_COUNT || value > shellui_numbers[index].maximum)
     return;
+
+  if (index == SHELLUI_NUMBER_LANGUAGE) {
+    if (number_setting(index) == value)
+      return;
+
+#ifdef __ORBIS__
+    queue_number(index, value);
+#endif
+#ifdef __PROSPERO__
+    if (!ipc_send(SET_SETTING,
+                  {std::string(shellui_numbers[index].key), (int32_t)value})) {
+      hen_log(ERROR, "[Language] The choice could not be saved");
+      return;
+    }
+#endif
+
+    language_changed();
+    return;
+  }
 
 #ifdef __ORBIS__
   queue_number(index, value);
@@ -88,7 +131,7 @@ int overlay_row_number(const std::string &id) {
 std::string overlay_order_xml() {
   XMLDocument doc;
   XMLElement *list =
-      begin_settings_doc(doc, kOverlayOrderPage, "Display Order");
+      begin_settings_doc(doc, kOverlayOrderPage, tr("Display Order"));
   const OverlaySettings settings = overlay_settings();
   unsigned rows[overlay_row_count];
 
@@ -103,10 +146,10 @@ std::string overlay_order_xml() {
 #endif
 
     add_row(doc, list, "button", kOverlayRowPrefix + std::to_string(number),
-            overlay_row_title(rows[slot]),
+            tr(overlay_row_title(rows[slot])),
             overlay_row_shown(rows[slot], settings.options)
-                ? "Shown in the overlay"
-                : "Turned off",
+                ? tr("Shown in the overlay")
+                : tr("Turned off"),
             "overlay");
   }
 

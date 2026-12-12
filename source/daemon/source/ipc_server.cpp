@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "daemon.h"
 #include "globals.h"
+#include "i18n.h"
 #include "ipc.h"
 #include "log.h"
 #include "process.h"
@@ -522,7 +523,7 @@ Reply clock_sync() {
   bool queued = sync_clock(message);
 
   if (!queued)
-    notify("%s", message.c_str());
+    notify("%s", tr(message).c_str());
 
   return done(queued, message);
 }

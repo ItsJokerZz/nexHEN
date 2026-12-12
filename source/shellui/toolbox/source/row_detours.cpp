@@ -530,7 +530,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
 
               if (enable && !plugin_allows(binding, running)) {
                 notify("%s is only for %s", entry.file.c_str(),
-                       plugin_titles(binding).c_str());
+                       tr(plugin_titles(binding)).c_str());
                 return OnPress_orig(Instance, element, e);
               }
 

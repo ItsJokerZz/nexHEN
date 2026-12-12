@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "config.h"
+#include "i18n.h"
 #include "ipc.h"
 #include "log.h"
 #include "sdk_defs.h"
@@ -128,6 +129,7 @@ static std::string short_version(const char *full) {
 
 int main() {
   hen_tmp_prepare();
+  use_language_setting();
   kill_threads();
   register_thread(pthread_self());
   restore_hooks();
@@ -238,9 +240,18 @@ int main() {
                   "overlay readings will not update");
 
   if (!path_exists(WELCOME_MARKER)) {
-    const int sent = notify("Welcome to " NAME_SYM NOTIFY_ACTION
-                            "Open The Toolbox" NOTIFY_ACTION "%s",
-                            debug_settings_boot_uri());
+    // On the first run the welcome names the language nexHEN picked from the
+    // console's settings, and its button opens the toolbox on the language
+    // choice, which sits at the top of the first page until the next restart.
+    const bool first = path_exists(FIRST_RUN_MARKER);
+    const std::string welcome =
+        (first ? tr_format("Welcome to {0} · Language: {1}",
+                           {NAME_SYM,
+                            language_info(current_language()).native_name})
+               : tr_format("Welcome to {0}", {NAME_SYM})) +
+        NOTIFY_ACTION + tr(first ? N_("Choose Language") : N_("Open The Toolbox")) +
+        NOTIFY_ACTION + debug_settings_boot_uri();
+    const int sent = notify("%s", welcome.c_str());
 
     if (sent)
       hen_log(ERROR, "[Welcome] The notification was refused (0x%x)",

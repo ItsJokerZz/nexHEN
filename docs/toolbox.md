@@ -22,6 +22,7 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
 
 - [Pages](#pages)
 - [Configuration](#configuration)
+  - [Language](#language)
   - [Services](#services)
   - [Game Overlay](#game-overlay)
   - [System](#system)
@@ -47,7 +48,7 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
   - **Cheat Source**: etaHEN, GoldHEN or OnionHEN (the HEN Cheats Collection). The PS4 skips PS5 titles; the PS5 gets cheats for both consoles
   - **Download Cheats**: the latest cheats for the running game. On PS4, cheats already in `/data/GoldHEN/cheats` are read too
   - **Download All Cheats**: every cheat there is, no game needed
-- **Configuration**: [Services](#services), [Game Overlay](#game-overlay), [System](#system), [Date and Time](#date-and-time), [Controller Shortcuts](#controller-shortcuts), [Debug](#debug)
+- **Configuration**: [Language](#language), [Services](#services), [Game Overlay](#game-overlay), [System](#system), [Date and Time](#date-and-time), [Controller Shortcuts](#controller-shortcuts), [Debug](#debug)
 - **Debug Settings**: the console's own debug settings, behind a one-time warning
 - **Update nexHEN**: downloads `nexHEN-PS4.elf` or `nexHEN-PS5.elf` from the latest GitHub release and loads it only when its version and build are newer than the running one (needs the ELF Loader on)
   - Once per boot nexHEN checks the latest release in the background and shows a notification when it is newer than the running one
@@ -57,6 +58,14 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
   - **Support**: QR codes to donate, report issues and join the Discord
 
 ## Configuration
+
+### Language
+
+**Auto (System Language)**, **English** or **العربية** (Arabic). Auto follows the console's system language and falls back to English when nexHEN has no translation for it. The toolbox, its hints and nexHEN's notifications switch at once; pages already open change the next time you open them.
+
+The first time nexHEN starts (when it creates `config.ini`), the same choice is shown at the top of the toolbox and the welcome notification names the language in use. After that boot it is only under Configuration.
+
+Translations live in `source/common/assets/lang/<code>.po` and are built into nexHEN. Run `python tools/check_translations.py` to find strings a catalogue is missing, or `--pot` to write a fresh template for a new language.
 
 ### Services
 

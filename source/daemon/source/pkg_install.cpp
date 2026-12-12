@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "daemon.h"
 #include "globals.h"
+#include "i18n.h"
 #include "log.h"
 #include "pkg.h"
 #include "sdk_defs.h"
@@ -371,8 +372,8 @@ bool run_install(int id, const std::string &target, const std::string &label) {
   if (irc) {
     set_state(id, QState::Error,
               is_conflict_error((uint32_t)irc)
-                  ? "Conflicts with installed title"
-                  : "Install failed to start");
+                  ? N_("Conflicts with installed title")
+                  : N_("Install failed to start"));
     notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)irc);
     return false;
   }
@@ -415,7 +416,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       set_state(id, QState::Paused,
                 sceAppInstUtilPauseInstall_f
                     ? ""
-                    : "Paused (console keeps downloading)");
+                    : N_("Paused (console keeps downloading)"));
 
       if (!wait_while_paused(id))
         continue;
@@ -453,7 +454,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 label.c_str(),
                 last_status.empty() ? "no status" : last_status.c_str(),
                 last_pct, ret);
-        set_state(id, QState::Error, "Lost track of install");
+        set_state(id, QState::Error, N_("Lost track of install"));
         notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)ret);
         break;
       }
@@ -497,7 +498,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 "not reported through GetInstallStatus",
                 label.c_str());
         set_state(id, QState::Done,
-                  "Handed to console - watch Downloads for progress");
+                  N_("Handed to console - watch Downloads for progress"));
         break;
       }
 
@@ -509,7 +510,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
               label.c_str(), status.c_str(), first_pct, want.c_str());
 
       set_state(id, QState::Error,
-                want.empty() ? "Install never started"
+                want.empty() ? N_("Install never started")
                              : want + " is not installed");
       notify("Needs %s installed to apply %s", want.c_str(), label.c_str());
       break;
@@ -858,7 +859,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
         backend.pause(task);
 
       set_state(id, QState::Paused,
-                backend.pause ? "" : "Paused (console keeps downloading)");
+                backend.pause ? "" : N_("Paused (console keeps downloading)"));
 
       if (!wait_while_paused(id))
         continue;

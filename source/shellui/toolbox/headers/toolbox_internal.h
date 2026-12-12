@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #pragma once
 
 #include "globals.h"
+#include "i18n.h"
 #include "shellui.h"
 #include "system_includes.h"
 #include "xml.h"
@@ -49,7 +50,20 @@ inline constexpr const char *kDebugSettingsFile = "stock_debug_settings.xml";
 
 inline constexpr size_t kMaxRows = 64;
 
+// Titles and details are English source strings: the toolbox passes them
+// through tr() when it builds a page. The language rows list each language in
+// its own name, which tr() leaves as it is.
 inline constexpr ToolboxItem toolbox_items[] = {
+    {"", "id_language_welcome", "Language", "list",
+     "Shown on first start · it stays in Configuration afterwards",
+     "language"},
+    {"id_language_welcome", "id_language_welcome_auto",
+     "Auto (System Language)", "list_item", "", nullptr},
+    {"id_language_welcome", "id_language_welcome_en", "English", "list_item",
+     "", nullptr},
+    {"id_language_welcome", "id_language_welcome_ar",
+     "\xd8\xa7\xd9\x84\xd8\xb9\xd8\xb1\xd8\xa8\xd9\x8a\xd8\xa9", "list_item", "",
+     nullptr},
     {"", "id_pkg_installer", "Package Installer", "setting_list",
      "From /data/" NAME "/pkgs, /data/pkgs or pkgs on a drive", "package"},
     {"id_pkg_installer", "id_pkg_queue", "Installation Queue", "setting_list",
@@ -79,7 +93,16 @@ inline constexpr ToolboxItem toolbox_items[] = {
     {"id_cheats", "id_dl_all_cheats", "Download All Cheats", "button",
      "Gets every cheat there is; no game needs to be running", "download_all"},
     {"", "id_config", "Configuration", "setting_list",
-     "Services, game overlay and system", "settings"},
+     "Language, services, game overlay and system", "settings"},
+    {"id_config", "id_config_language", "Language", "list",
+     "Language of the toolbox and its notifications", "language"},
+    {"id_config_language", "id_config_language_auto", "Auto (System Language)",
+     "list_item", "", nullptr},
+    {"id_config_language", "id_config_language_en", "English", "list_item", "",
+     nullptr},
+    {"id_config_language", "id_config_language_ar",
+     "\xd8\xa7\xd9\x84\xd8\xb9\xd8\xb1\xd8\xa8\xd9\x8a\xd8\xa9", "list_item", "",
+     nullptr},
     {"id_config", "id_services", "Services", "setting_list",
      "Servers that start with " NAME_SYM, "services"},
 #ifdef __ORBIS__
@@ -346,11 +369,16 @@ constexpr const char *icon_for(const ToolboxItem &item) {
   return icon_for(item_for(item.parent));
 }
 
+inline constexpr const char *kLanguageWelcomeId = "id_language_welcome";
+
+// Button labels for the console's confirm dialog. They are left in English:
+// the console reads them itself, so they are not plain text that can be
+// swapped for a translation.
 inline constexpr const char *kConfirmPhrase = "OK,Cancel";
 inline constexpr const char *kDebugNoticeText =
-    "These are the console's own developer settings. Only change something "
-    "here if you know what it does, because a wrong setting can cause "
-    "problems.";
+    N_("These are the console's own developer settings. Only change something "
+       "here if you know what it does, because a wrong setting can cause "
+       "problems.");
 
 struct InstalledTitle {
   std::string id;
@@ -385,6 +413,11 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic);
 void append_plugins(XMLDocument &doc, XMLElement *list);
 
 std::vector<InstalledTitle> read_title_list();
+
+// True while nexHEN is running for the first time on this console, until the
+// console restarts. The toolbox then offers the language choice on its first
+// page as well as in Configuration.
+bool first_run();
 
 #ifdef __ORBIS__
 void append_footer(XMLDocument &doc, XMLElement *list);

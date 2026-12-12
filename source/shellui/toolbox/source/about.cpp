@@ -37,7 +37,8 @@ constexpr const char *credit_lines[] = {
     "illusionyy   Bucanero   ... and everyone else <3"};
 
 constexpr const char *tester_lines[] = {
-    "Thank you to everyone who tested " NAME_SYM " on their consoles.",
+    N_("Thank you to everyone who tested " NAME_SYM " on their consoles."),
+    // The second line is names only.
     "ArabPixel   kalaposfos   zReal   Grum   GOTAY   RaringM   Nobody64   "
     "Optus"};
 
@@ -61,7 +62,7 @@ void append_lines(XMLDocument &doc, XMLElement *list, const char *prefix,
 #endif
 
     add_label(doc, list, (std::string(prefix) + std::to_string(i + 1)).c_str(),
-              lines[i].c_str(), centered);
+              tr(lines[i]), centered);
   }
 }
 }
@@ -70,9 +71,9 @@ void append_about_page(XMLDocument &doc, XMLElement *list, const char *page) {
   std::vector<std::string> lines;
 
   if (!strcmp(page, "id_credits")) {
-    lines.push_back(std::string("Thanks for choosing " NAME_SYM " ") +
-                    version_name + " (build " + build_number +
-                    "), open-source by ItsJokerZz.");
+    lines.push_back(tr_format(
+        "Thanks for choosing {0} {1} (build {2}), open-source by {3}.",
+        {NAME_SYM, version_name, build_number, "ItsJokerZz"}));
   } else if (!strcmp(page, "id_about_credits")) {
     lines.assign(std::begin(credit_lines), std::end(credit_lines));
   } else if (!strcmp(page, "id_about_testers")) {
@@ -98,14 +99,14 @@ void append_qr_text(XMLDocument &doc, XMLElement *list, const char *page) {
 #endif
 
   static const char *const lines[] = {
-      "Consider a small donation @ https://www.github.com/sponsors/ItsJokerZz "
-      "<3",
-      "Found a bug? Please report it @ "
-      "https://github.com/ItsJokerZz/nexHEN/issues",
-      "Feel free to hang out in the community Discord @ "
-      "https://discord.gg/RjG4Whf",
-      "This is not a support focused server, so please report issues on the "
-      "GitHub Repository."};
+      N_("Consider a small donation @ "
+         "https://www.github.com/sponsors/ItsJokerZz <3"),
+      N_("Found a bug? Please report it @ "
+         "https://github.com/ItsJokerZz/nexHEN/issues"),
+      N_("Feel free to hang out in the community Discord @ "
+         "https://discord.gg/RjG4Whf"),
+      N_("This is not a support focused server, so please report issues on "
+         "the GitHub Repository.")};
 
   list->SetAttribute("style", "center");
 
@@ -123,6 +124,6 @@ void append_qr_text(XMLDocument &doc, XMLElement *list, const char *page) {
 #endif
 
     add_label(doc, list, ("id_qr_text" + std::to_string(i + 1)).c_str(),
-              lines[i], true);
+              tr(lines[i]), true);
   }
 }

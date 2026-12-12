@@ -58,9 +58,23 @@ static bool write_config_ini(const config_map &values) {
   return write_asset(CONFIG_INI, (const uint8_t *)text.data(), text.size());
 }
 
+// Marks this boot as nexHEN's first run on the console, so the toolbox can
+// offer the language choice up front. The marker lives in SYS_TMP, so it is
+// gone after the console restarts.
+static void mark_first_run() {
+  mkdir(SYSTEM_TMP, 0777);
+  mkdir(SYS_TMP, 0777);
+
+  int fd = open(FIRST_RUN_MARKER, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+
+  if (fd >= 0)
+    close(fd);
+}
+
 static config_map load_config(bool *unreadable = nullptr) {
-  if (!fsize(CONFIG_INI) && (!mkdir(HEN_DIRECTORY, 0777) || errno == EEXIST))
-    write_config_ini(default_map());
+  if (!fsize(CONFIG_INI) && (!mkdir(HEN_DIRECTORY, 0777) || errno == EEXIST) &&
+      write_config_ini(default_map()))
+    mark_first_run();
 
   config_map values = default_map();
   FILE *file = fopen(CONFIG_INI, "r");

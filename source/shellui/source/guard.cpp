@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #ifdef __ORBIS__
 
 #include "config.h"
+#include "i18n.h"
 #include "ipc.h"
 #include "log.h"
 #include "sdk_defs.h"
@@ -111,6 +112,8 @@ void *shellui_worker(void *argument) {
 
   bool welcome_pending = first_load_since_boot();
 
+  use_language_setting();
+
   install_mono_hooks();
   c->ready = 3;
 
@@ -123,8 +126,20 @@ void *shellui_worker(void *argument) {
 
     if (welcome_pending && home_finished()) {
       welcome_pending = false;
-      notify_loaded(
-          (std::string("Welcome to " NAME_SYM " ") + version_name).c_str());
+
+      const std::string name = std::string(NAME_SYM " ") + version_name;
+      const int first = api->open_fn(FIRST_RUN_MARKER, O_RDONLY);
+
+      if (first >= 0) {
+        api->close_fn(first);
+        notify_loaded(
+            tr_format("Welcome to {0} · Language: {1} · You can change it "
+                      "at the top of the toolbox",
+                      {name, language_info(current_language()).native_name})
+                .c_str());
+      } else {
+        notify_loaded(tr_format("Welcome to {0}", {name}).c_str());
+      }
     }
 
     save_settings();

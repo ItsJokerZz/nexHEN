@@ -106,7 +106,7 @@ int keyboard_settle = 0;
 int keyboard_retries = 0;
 std::chrono::steady_clock::time_point keyboard_opened;
 std::string keyboard_text;
-std::string keyboard_title = "Rename Folder";
+std::string keyboard_title = N_("Rename Folder");
 bool keyboard_search = false;
 std::mutex search_lock;
 std::string search_initial;
@@ -251,7 +251,7 @@ void remove_title(std::vector<Folder> &folders, const std::string &title) {
 
 std::string next_name(const std::vector<Folder> &folders) {
   for (int n = 1;; n++) {
-    std::string name = "Folder " + std::to_string(n);
+    std::string name = tr_format("Folder {0}", {std::to_string(n)});
     bool used = false;
 
     for (const Folder &folder : folders)
@@ -558,7 +558,7 @@ bool open_keyboard(const std::string &name) {
   set_field(settings, "MaxStringLength", &length);
   set_field(settings, "DialogPositionInfo", &position);
   set_field(settings, "Title",
-            mono_string_new(Root_Domain, keyboard_title.c_str()));
+            mono_string_new(Root_Domain, tr(keyboard_title.c_str())));
   set_field(settings, "InitString", mono_string_new(Root_Domain, name.c_str()));
   set_field(settings, "Handler", handler.get());
 
@@ -944,7 +944,7 @@ std::vector<FolderOption> folder_options(const std::string &title) {
     hen_log(INFO, "[Folders] Options for %s: it is in %s, offering Remove",
             title.c_str(), folders[current].name.c_str());
     options.push_back({"MENU_ID_FOLDER_REMOVE",
-                       "★ Remove from " + folders[current].name,
+                       tr_format("★ Remove from {0}", {folders[current].name}),
                        prefix + "Remove" + suffix});
     return options;
   }
@@ -952,7 +952,7 @@ std::vector<FolderOption> folder_options(const std::string &title) {
   hen_log(INFO, "[Folders] Options for %s: in no folder, offering Add (%s)",
           title.c_str(), describe_folders(folders).c_str());
   options.push_back(
-      {"MENU_ID_FOLDER_PICK", "★ Add to Folder", prefix + "Pick" + suffix});
+      {"MENU_ID_FOLDER_PICK", tr("★ Add to Folder"), prefix + "Pick" + suffix});
 
   return options;
 }
@@ -1018,7 +1018,7 @@ FolderUri handle_folder_uri(const std::string &uri) {
     keyboard_request = true;
     keyboard_retries = 0;
     keyboard_delay = 0;
-    keyboard_title = "Rename Folder";
+    keyboard_title = N_("Rename Folder");
     keyboard_search = false;
 
     return FolderUri::OpenRename;
@@ -1315,7 +1315,7 @@ void pick_new_folder() {
   keyboard_request = true;
   keyboard_retries = 0;
   keyboard_delay = kNewFolderKeyboardFrames;
-  keyboard_title = "Folder Name";
+  keyboard_title = N_("Folder Name");
   keyboard_search = false;
 
   close_pages = 1;
@@ -1331,7 +1331,7 @@ void request_search_keyboard(const std::string &current) {
     search_state = -1;
   }
 
-  keyboard_title = "Search";
+  keyboard_title = N_("Search");
   keyboard_search = true;
   keyboard_retries = 0;
   keyboard_delay = 0;

@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "log.h"
 #include "sdk_defs.h"
+#include "i18n.h"
 #include "shellui.h"
 #include "system.h"
 #include "system_includes.h"
@@ -322,35 +323,35 @@ static_assert(kOrderableCount == SHELLUI_OVERLAY_ROWS, "overlay order rows");
 
 constexpr OverlayItem overlay_items[kReadingCount] = {
     {SHELLUI_OPTION_FPS, "FPS", "id_overlay_fps_caption",
-     "id_overlay_fps_value", "FPS", kPerformance},
+     "id_overlay_fps_value", N_("FPS"), kPerformance},
     {SHELLUI_OPTION_CPU_AVERAGE, "Usage", "id_overlay_average_caption",
-     "id_overlay_average_value", "CPU Usage", kPerformance},
+     "id_overlay_average_value", N_("CPU Usage"), kPerformance},
     {SHELLUI_OPTION_CPU_FREQ, "Freq", "id_overlay_freq_caption",
-     "id_overlay_freq_value", "CPU Frequency", kPerformance},
+     "id_overlay_freq_value", N_("CPU Frequency"), kPerformance},
     {SHELLUI_OPTION_THREADS, "Threads", "id_overlay_threads_caption",
-     "id_overlay_threads_value", "Thread Count", kPerformance},
+     "id_overlay_threads_value", N_("Thread Count"), kPerformance},
     {SHELLUI_OPTION_CPU, "CPU", "id_overlay_cpu_caption",
-     "id_overlay_cpu_value", "CPU Temperature", kThermals},
+     "id_overlay_cpu_value", N_("CPU Temperature"), kThermals},
     {SHELLUI_OPTION_SOC, "SOC", "id_overlay_soc_caption",
-     "id_overlay_soc_value", "SoC Temperature", kThermals},
+     "id_overlay_soc_value", N_("SoC Temperature"), kThermals},
     {SHELLUI_OPTION_FAN, "Fan", "id_overlay_fan_caption",
-     "id_overlay_fan_value", "Fan Speed", kThermals},
+     "id_overlay_fan_value", N_("Fan Speed"), kThermals},
     {SHELLUI_OPTION_RAM, "RAM", "id_overlay_ram_caption",
-     "id_overlay_ram_value", "RAM Usage", kMemory},
+     "id_overlay_ram_value", N_("RAM Usage"), kMemory},
     {SHELLUI_OPTION_VRAM, "VRAM", "id_overlay_vram_caption",
-     "id_overlay_vram_value", "VRAM Usage", kMemory},
+     "id_overlay_vram_value", N_("VRAM Usage"), kMemory},
     {SHELLUI_OPTION_RUNTIME, "Time", "id_overlay_runtime_caption",
-     "id_overlay_runtime_value", "Play Time", kSession},
+     "id_overlay_runtime_value", N_("Play Time"), kSession},
     {SHELLUI_OPTION_IP, "IP", "id_overlay_ip_caption", "id_overlay_ip_value",
-     "IP Address", kSession},
+     N_("IP Address"), kSession},
     {SHELLUI_OPTION_FRAME_TIME, "Frame", "id_overlay_frame_caption",
-     "id_overlay_frame_value", "Frame Time", kPerformance},
+     "id_overlay_frame_value", N_("Frame Time"), kPerformance},
     {SHELLUI_OPTION_FPS_MIN, "Low", "id_overlay_fps_min_caption",
-     "id_overlay_fps_min_value", "Lowest FPS", kPerformance},
+     "id_overlay_fps_min_value", N_("Lowest FPS"), kPerformance},
     {SHELLUI_OPTION_FPS_AVERAGE, "Avg", "id_overlay_fps_avg_caption",
-     "id_overlay_fps_avg_value", "Average FPS", kPerformance},
+     "id_overlay_fps_avg_value", N_("Average FPS"), kPerformance},
     {SHELLUI_OPTION_UPTIME, "Uptime", "id_overlay_uptime_caption",
-     "id_overlay_uptime_value", "Console Uptime", kSession},
+     "id_overlay_uptime_value", N_("Console Uptime"), kSession},
 };
 
 constexpr const char *kPanelId = "id_overlay_panel";

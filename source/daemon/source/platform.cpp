@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "daemon.h"
 #include "globals.h"
+#include "i18n.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -201,7 +202,7 @@ bool mount_drives(bool wanted, std::string &message) {
 bool apply_update(const char *path, std::string &message) {
 #ifdef __ORBIS__
   if (!config_enabled("services.elfldr")) {
-    message = "Enable ELF Loader before updating";
+    message = N_("Enable ELF Loader before updating");
     return false;
   }
 #endif
@@ -209,7 +210,7 @@ bool apply_update(const char *path, std::string &message) {
   MappedFile image(path, 0);
 
   if (!image.data || !elf_valid(image.data, image.size)) {
-    message = "The update is not a usable payload";
+    message = N_("The update is not a usable payload");
     return false;
   }
 
@@ -217,12 +218,12 @@ bool apply_update(const char *path, std::string &message) {
   const release_tag running = running_release();
 
   if (update.build < 0) {
-    message = "That update is not a " NAME " build for " PLATFORM_NAME;
+    message = N_("That update is not a " NAME " build for " PLATFORM_NAME);
     return false;
   }
 
   if (compare_release(update, running) <= 0) {
-    message = "Already up to date (" + release_text(running) + ")";
+    message = tr_format("Already up to date ({0})", {release_text(running)});
     return false;
   }
 
@@ -243,22 +244,22 @@ bool apply_update(const char *path, std::string &message) {
             (int)ELFLDR_PORT);
 
     if (spawn_payload(NAME ".elf", image.data, image.size) < 0) {
-      message = "The update could not be started";
+      message = N_("The update could not be started");
       return false;
     }
 
-    message = "Update started without the loader";
+    message = N_("Update started without the loader");
 
     return true;
   }
 #endif
 
   if (!relay_elf(image.data, image.size)) {
-    message = "The update could not be started";
+    message = N_("The update could not be started");
     return false;
   }
 
-  message = "Update handed to the loader";
+  message = N_("Update handed to the loader");
 
   return true;
 }
@@ -338,7 +339,7 @@ bool sync_clock(std::string &message) {
   int64_t seconds = 0;
 
   if (!network_time(seconds)) {
-    message = "The time server did not answer";
+    message = N_("The time server did not answer");
     return false;
   }
 

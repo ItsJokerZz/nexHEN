@@ -20,6 +20,14 @@ along with this program; see the file COPYING. If not, see
 
 Every release of nexHEN, newest first. Changes apply to both consoles unless marked **PS4** or **PS5**.
 
+## Unreleased
+
+### Language
+
+- nexHEN is now translatable, and comes in Arabic (العربية) as well as English.
+- **Configuration → Language**: Auto (System Language), English or Arabic. Auto follows the console's language and uses English when it isn't supported.
+- On first start the language choice is shown at the top of the toolbox, and the welcome notification says which language is in use.
+
 ## v1.05
 
 Itemzflow now works on PS5, folders on PS5 are far more reliable, and packages no longer need a `pkgs` folder on your drive.

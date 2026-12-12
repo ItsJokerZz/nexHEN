@@ -19,6 +19,8 @@ along with this program; see the file COPYING. If not, see
 
 #pragma once
 
+#include "i18n.h"
+
 #define ARRAY_COUNT(arry) sizeof(arry) / sizeof(arry[0])
 
 void ui_notify(const char *text);

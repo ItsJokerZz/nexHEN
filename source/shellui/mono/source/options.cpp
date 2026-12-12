@@ -261,7 +261,8 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
 
   MonoRoot close_label(close_running_game
                            ? reinterpret_cast<MonoObject *>(
-                                 mono_string_new(Root_Domain, "Close Game"))
+                                 mono_string_new(Root_Domain,
+                                                 tr("Close Game")))
                            : nullptr);
 
   if (close_running_game) {
@@ -333,7 +334,7 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
     MonoRoot array_root(array), sub_root(subMenu);
     MonoRoot action_root(reinterpret_cast<MonoObject *>(actionId));
 
-    add_option_entry(inst, array, "MENU_ID_GAME_HUB", "Go to Game Hub",
+    add_option_entry(inst, array, "MENU_ID_GAME_HUB", tr("Go to Game Hub"),
                      "psgamehub:main?titleId=" + title, actionId, subMenu,
                      enable);
   }

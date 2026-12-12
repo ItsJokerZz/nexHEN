@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 // Mono/PUI features ported from OSM-Made/Orbis-Toolbox.
 
 #include "config.h"
+#include "i18n.h"
 #include "ipc.h"
 #include "log.h"
 #include "payload.h"
@@ -176,7 +177,7 @@ void start_settings_detour(MonoObject *instance) {
 unsigned ps_plus_text_hook;
 static uint32_t ps_plus_panel;
 static constexpr const char *ps_plus_caption =
-    "Payloads, plugins, cheats, packages and settings";
+    N_("Payloads, plugins, cheats, packages and settings");
 
 static void
 collect_labels(MonoObject *widget,
@@ -220,8 +221,10 @@ void refresh_ps_plus_caption() {
 
   collect_labels(widget, labels, 0);
 
+  const char *caption = tr(ps_plus_caption);
+
   for (auto &label : labels) {
-    if (label.second == ps_plus_caption ||
+    if (label.second == ps_plus_caption || label.second == caption ||
         label.second.find(" Toolbox") != std::string::npos)
       continue;
 
@@ -234,7 +237,7 @@ void refresh_ps_plus_caption() {
     }
 
     set_property_value(label.first, "Text",
-                       mono_string_new(Root_Domain, ps_plus_caption));
+                       mono_string_new(Root_Domain, caption));
   }
 }
 
