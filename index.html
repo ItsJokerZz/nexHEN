@@ -66,8 +66,8 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
  activateButton.addEventListener('click',()=>{toast.innerHTML='<strong>بانتظار معلومات الجهاز</strong>اختر نوع الجهاز وأدخل إصدار النظام بشكل صحيح.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
  const ua=navigator.userAgent||'';
   const platform=navigator.platform||'';
-  const ps5=/PlayStation\\s*5|PlayStation 5|PS5/i.test(ua);
-  const ps4=/PlayStation\\s*4|PlayStation 4|PS4/i.test(ua);
+  const ps5=/PlayStation\s*5|PlayStation 5|PS5/i.test(ua);
+  const ps4=/PlayStation\s*4|PlayStation 4|PS4/i.test(ua);
   const genericPlayStation=/PlayStation/i.test(ua+' '+platform);
   let detected=ps5&&!ps4?'PS5':ps4&&!ps5?'PS4':'';
   if(detected){
