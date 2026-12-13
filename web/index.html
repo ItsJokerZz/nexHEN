@@ -4,27 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080d1c">
+<meta name="description" content="الجبوري لكسر حماية وتعديل أجهزة PS4 وPS5. فحص نوع الجهاز وإصدار النظام واختيار ملف nexHEN الرسمي.">
 <title>الجبوري لكسر حماية | تعديل PS4 - PS5</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
-:root{color-scheme:dark;--bg:#080d1c;--panel:#111a30;--line:#263653;--cyan:#54e5f2;--blue:#478cff;--purple:#a77bff;--muted:#9eacc4;--white:#f4f7ff}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Cairo,system-ui,sans-serif;color:var(--white);background:radial-gradient(ellipse at 12% 18%,#173a6680,transparent 34%),radial-gradient(ellipse at 88% 76%,#46226b66,transparent 34%),linear-gradient(145deg,#070b17,#0c1428 55%,#090e1d);overflow-x:hidden}
+:root{color-scheme:dark;--cyan:#54e5f2;--blue:#478cff;--muted:#9eacc4;--white:#f4f7ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:Cairo,system-ui,sans-serif;color:var(--white);background:radial-gradient(ellipse at 12% 18%,#173a6680,transparent 34%),radial-gradient(ellipse at 88% 76%,#46226b66,transparent 34%),linear-gradient(145deg,#070b17,#0c1428 55%,#090e1d);overflow-x:hidden}
 body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.17;background-image:linear-gradient(#5e82ad22 1px,transparent 1px),linear-gradient(90deg,#5e82ad22 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(to bottom,black,transparent 88%)}
-.symbols{position:fixed;inset:0;pointer-events:none;overflow:hidden;color:#8cbcff}.symbol{position:absolute;font-size:clamp(35px,7vw,85px);font-weight:900;opacity:.12;text-shadow:0 0 24px currentColor}.s1{top:12%;left:7%;color:#ff6c9d}.s2{top:27%;right:6%;color:#63e6ee}.s3{bottom:15%;left:12%;color:#a78bfa}.s4{bottom:22%;right:8%;color:#ffad62}
-main{position:relative;width:min(1040px,92%);margin:auto;padding:38px 0 54px}.top{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:26px}.brand{font-size:14px;color:#c8d8f2;letter-spacing:.4px}.live{display:flex;align-items:center;gap:8px;color:#b7c7df;font-size:12px;border:1px solid #30425f;border-radius:99px;padding:7px 12px;background:#0d172a}.dot{width:7px;height:7px;border-radius:50%;background:#4be2a5;box-shadow:0 0 12px #4be2a5}
+.symbols{position:fixed;inset:0;pointer-events:none;overflow:hidden}.symbol{position:absolute;font-size:clamp(35px,7vw,85px);font-weight:900;opacity:.12;text-shadow:0 0 24px currentColor}.s1{top:12%;left:7%;color:#ff6c9d}.s2{top:27%;right:6%;color:#63e6ee}.s3{bottom:15%;left:12%;color:#a78bfa}.s4{bottom:22%;right:8%;color:#ffad62}
+main{position:relative;width:min(1040px,92%);margin:auto;padding:30px 0 50px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:24px}.brand{font-size:13px;color:#c8d8f2;letter-spacing:.4px}.live{display:flex;align-items:center;gap:8px;color:#b7c7df;font-size:12px;border:1px solid #30425f;border-radius:99px;padding:7px 12px;background:#0d172a}.dot{width:7px;height:7px;border-radius:50%;background:#4be2a5;box-shadow:0 0 12px #4be2a5}
 .hero{text-align:center;padding:30px 20px 28px;border:1px solid #314363;border-radius:28px;background:linear-gradient(135deg,#14213bdf,#10172be8);box-shadow:0 24px 80px #0008,inset 0 1px #ffffff12;backdrop-filter:blur(18px);position:relative;overflow:hidden}.hero:before{content:"";position:absolute;inset:-1px;background:linear-gradient(110deg,transparent 20%,#5eeaf31a 48%,transparent 72%);pointer-events:none}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;color:var(--cyan);font-size:12px;font-weight:800;letter-spacing:1px;border:1px solid #54e5f244;border-radius:99px;padding:6px 13px;background:#54e5f20c}
 h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight:900}h1 span{display:block;background:linear-gradient(90deg,#67e8f9,#76a7ff 52%,#c4a0ff);background-clip:text;color:transparent}
 .desc{max-width:690px;margin:10px auto 0;color:#b9c7dd;font-size:15px;line-height:2}
 .actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:24px}.btn{font:inherit;text-decoration:none;border:0;border-radius:13px;padding:12px 22px;font-weight:800;cursor:pointer;transition:.2s;display:inline-flex;align-items:center;justify-content:center;gap:9px}.btn:hover{transform:translateY(-2px);filter:brightness(1.08)}.primary{color:#061321;background:linear-gradient(100deg,#61e7ee,#74a9ff);box-shadow:0 8px 24px #54e5f233}.secondary{color:#e3ebff;background:#ffffff09;border:1px solid #526582}
 .pills{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:24px}.pill{font-size:12px;color:#c4d2e8;border:1px solid #334663;background:#ffffff08;border-radius:99px;padding:7px 12px}
-.panel{margin-top:22px;border:1px solid #2b3b58;border-radius:22px;background:#0e172be8;padding:24px;box-shadow:0 15px 45px #0004}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.panel h2{font-size:20px;margin:0}.small{font-size:12px;color:var(--muted)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field label{display:block;font-size:13px;color:#c8d5e9;margin:0 0 8px}.field select,.field input{width:100%;font:inherit;color:#f3f7ff;background:#101e35;border:1px solid #3b506f;border-radius:12px;padding:12px 13px;outline:none}.field select:focus,.field input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #54e5f21c}.field input::placeholder{color:#71829d}
+.panel{margin-top:22px;border:1px solid #2b3b58;border-radius:22px;background:#0e172beF;padding:24px;box-shadow:0 15px 45px #0004}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.panel h2{font-size:20px;margin:0}.small{font-size:12px;color:var(--muted)}
 .detect{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:13px;background:#17243a;border:1px solid #314562;margin-bottom:16px}.detect strong{display:block;font-size:14px}.detect span{color:var(--muted);font-size:11px}
-.result{margin-top:16px;border-radius:15px;border:1px solid #344968;background:#121f36;padding:16px}.result.good{border-color:#2e806e;background:#102b2b}.result.warn{border-color:#8b6b38;background:#2b2416}.result h3{font-size:15px;margin:0 0 6px}.result p{font-size:12px;color:#bdc9dc;line-height:1.9;margin:0}
-.download{width:100%;margin-top:14px}.download:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field label{display:block;font-size:13px;color:#c8d5e9;margin:0 0 8px}.field select,.field input{width:100%;font:inherit;color:#f3f7ff;background:#101e35;border:1px solid #3b506f;border-radius:12px;padding:12px 13px;outline:none}.field select:focus,.field input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #54e5f21c}.field input::placeholder{color:#71829d}
+.confirm{display:flex;gap:10px;align-items:flex-start;margin-top:15px;padding:12px 14px;background:#111f35;border:1px solid #334866;border-radius:13px;color:#c7d5e9;font-size:12px;line-height:1.9}.confirm input{accent-color:#54e5f2;width:18px;height:18px;flex:0 0 auto;margin-top:3px}
+.result{margin-top:16px;border-radius:15px;border:1px solid #344968;background:#121f36;padding:16px}.result.good{border-color:#2e806e;background:#102b2b}.result.warn{border-color:#8b6b38;background:#2b2416}.result.bad{border-color:#8b4242;background:#2b191d}.result h3{font-size:15px;margin:0 0 6px}.result p{font-size:12px;color:#bdc9dc;line-height:1.9;margin:0}.result .meta{margin-top:8px;color:#8fa5c3;font-size:11px;overflow-wrap:anywhere}
+.download{width:100%;margin-top:14px}.download:disabled{opacity:.42;cursor:not-allowed;transform:none}
 .note{font-size:11px;line-height:1.9;color:#91a2bd;margin-top:14px}.footer{text-align:center;color:#74849f;font-size:11px;margin-top:22px}
-@media(max-width:650px){main{padding-top:22px}.top{align-items:flex-start}.hero{padding:26px 15px}.panel{padding:18px}.grid{grid-template-columns:1fr}.panel-head{align-items:flex-start;flex-direction:column}.desc{font-size:13px}}
+@media(max-width:650px){main{padding-top:20px}.top{align-items:flex-start}.hero{padding:26px 15px}.panel{padding:18px}.grid{grid-template-columns:1fr}.panel-head{align-items:flex-start;flex-direction:column}.desc{font-size:13px}}
 </style>
 </head>
 <body>
@@ -39,59 +43,72 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
 <div class="pills"><span class="pill">صيانة فورية</span><span class="pill">ترقية SSD</span><span class="pill">أحدث الألعاب</span><span class="pill">كسر حماية مضمون</span></div>
 </section>
 <section class="panel" id="checker">
-<div class="panel-head"><h2>فحص الجهاز واختيار الملف المناسب</h2><span class="small">اختيار تلقائي للجهاز • تحقق من الإصدار</span></div>
-<div class="detect"><div><strong id="detectTitle">جارٍ فحص نوع الجهاز…</strong><span id="detectHint">يتم استخدام معلومات المتصفح فقط</span></div><span>◉ DEVICE SCAN</span></div>
+<div class="panel-head"><h2>فحص الجهاز واختيار الملف المناسب</h2><span class="small">تعرف تلقائي على الجهاز • تحقق من الإصدار</span></div>
+<div class="detect"><div><strong id="detectTitle">جارٍ فحص نوع الجهاز…</strong><span id="detectHint">يتم فحص بيانات المتصفح فقط</span></div><span>◉ DEVICE SCAN</span></div>
 <div class="grid">
 <div class="field"><label for="console">نوع الجهاز</label><select id="console"><option value="">اختر الجهاز</option><option value="PS4">PlayStation 4</option><option value="PS5">PlayStation 5</option></select></div>
 <div class="field"><label for="firmware">إصدار النظام (مثال: 11.00)</label><input id="firmware" inputmode="decimal" placeholder="أدخل إصدار النظام" autocomplete="off"></div>
 </div>
-<div id="result" class="result warn" aria-live="polite"><h3>بانتظار معلومات الجهاز</h3><p>سيتم فحص نطاق التوافق ثم جلب أحدث ملف nexHEN الرسمي المطابق لنوع جهازك.</p></div>
+<label class="confirm"><input type="checkbox" id="exploitReady"><span>أؤكد أن طريقة الاستغلال المتوافقة مع إصدار جهازي متوفرة وتم تشغيلها بنجاح. أفهم أن nexHEN أداة HEN وليست أداة الاستغلال نفسها.</span></label>
+<div id="result" class="result warn" aria-live="polite"><h3>بانتظار معلومات الجهاز</h3><p>اختر نوع الجهاز وأدخل إصدار النظام، ثم أكد توفر الاستغلال حتى يتم اختيار ملف HEN المناسب.</p></div>
 <button id="download" class="btn primary download" disabled>تنزيل الملف المناسب</button>
-<p class="note">تنبيه: المتصفح لا يستطيع قراءة إصدار النظام من PlayStation تلقائياً؛ أدخل الإصدار الظاهر في إعدادات الجهاز. هذا الملف هو nexHEN (أداة HEN) وليس ملف استغلال الثغرة. يلزم توفر استغلال متوافق مع إصدار جهازك وتشغيله بشكل منفصل. لا يتم تشغيل أي ملف تلقائياً.</p>
+<p class="note">ملاحظة تقنية: المتصفح لا يملك صلاحية قراءة إصدار نظام PlayStation تلقائياً؛ قد يتعرف على نوع الجهاز من بيانات المتصفح، لكن يلزم إدخال إصدار النظام يدوياً. nexHEN لا ينفذ كسر الحماية بنفسه: يجب تشغيل استغلال متوافق أولاً. PS4 يدعم ملف BIN كحمولة، وPS5 يستخدم ملف ELF عبر محمّل ELF. لن يتم تثبيت أو تشغيل أي ملف تلقائياً.</p>
 </section>
 <div class="footer">© الجبوري لكسر حماية • PS4 & PS5</div>
 </main>
 <script>
 (() => {
  const $ = id => document.getElementById(id);
- const consoleSelect=$('console'), firmwareInput=$('firmware'), result=$('result'), download=$('download');
- let latestAssets=null, latestTag='';
+ const consoleSelect=$('console'), firmwareInput=$('firmware'), exploitReady=$('exploitReady'), result=$('result'), download=$('download');
  const ua=navigator.userAgent||'';
  let detected='';
- if(/PlayStation 5|PS5/i.test(ua)) detected='PS5';
- else if(/PlayStation 4|PS4/i.test(ua)) detected='PS4';
- if(detected){consoleSelect.value=detected;$('detectTitle').textContent='تم التعرف على '+detected;$('detectHint').textContent='التعرف تقريبي من بيانات المتصفح؛ يمكنك تغييره يدوياً.'}
- else {$('detectTitle').textContent='لم يتم التعرف تلقائياً على الجهاز';$('detectHint').textContent='افتح الصفحة من متصفح الجهاز أو اختر PS4 / PS5 يدوياً.'}
- function parseVersion(v){if(!/^\d+(\.\d+){0,2}$/.test(v.trim()))return null;return v.trim().split('.').map(Number)}
+ if(/PlayStation\s*5|PS5/i.test(ua)) detected='PS5';
+ else if(/PlayStation\s*4|PS4/i.test(ua)) detected='PS4';
+ if(detected){consoleSelect.value=detected;$('detectTitle').textContent='تم التعرف على '+detected;$('detectHint').textContent='تعرف تقريبي من المتصفح؛ يمكنك تغيير الاختيار.'}
+ else {$('detectTitle').textContent='لم يتم التعرف تلقائياً على الجهاز';$('detectHint').textContent='اختر PS4 أو PS5 يدوياً إذا كنت تستخدم هاتفاً أو حاسوباً.'}
+ const versionPattern=/^\d+(\.\d+){0,2}$/;
+ function parseVersion(v){const s=v.trim();return versionPattern.test(s)?s.split('.').map(Number):null}
  function compare(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x-y}return 0}
- async function getAssets(){
-  const response=await fetch('https://api.github.com/repos/ItsJokerZz/nexHEN/releases/latest',{headers:{Accept:'application/vnd.github+json'}});
-  if(!response.ok)throw new Error('تعذر الوصول إلى الإصدارات الرسمية.');
-  const release=await response.json();latestTag=release.tag_name;
-  latestAssets=Object.fromEntries((release.assets||[]).map(a=>[a.name,a.browser_download_url]));
+ let releasePromise=null;
+ async function latestRelease(){
+  if(!releasePromise) releasePromise=fetch('https://api.github.com/repos/ItsJokerZz/nexHEN/releases/latest',{headers:{Accept:'application/vnd.github+json'}}).then(async response=>{if(!response.ok)throw new Error('تعذر جلب الإصدار الرسمي من GitHub. حاول لاحقاً.');return response.json()});
+  return releasePromise;
  }
- function check(){
-  download.disabled=true;
-  const device=consoleSelect.value, version=parseVersion(firmwareInput.value);
-  if(!device||!version){result.className='result warn';result.innerHTML='<h3>أكمل معلومات الجهاز</h3><p>اختر PS4 أو PS5 واكتب رقم إصدار النظام بدقة.</p>';return}
+ function show(type,title,body,meta=''){
+  result.className='result '+type;
+  result.replaceChildren();
+  const h=document.createElement('h3');h.textContent=title;
+  const p=document.createElement('p');p.textContent=body;
+  result.append(h,p);
+  if(meta){const m=document.createElement('div');m.className='meta';m.textContent=meta;result.append(m)}
+ }
+ async function check(){
+  download.disabled=true;delete download.dataset.url;delete download.dataset.name;
+  const device=consoleSelect.value,version=parseVersion(firmwareInput.value);
+  if(!device||!version){show('warn','بانتظار معلومات الجهاز','اختر PS4 أو PS5 وأدخل رقم إصدار النظام بشكل صحيح.');return}
+  if(!exploitReady.checked){show('warn','يلزم تأكيد توفر الاستغلال','لا يمكن اعتبار تنزيل HEN كسر حماية. أكد توفر وتشغيل استغلال متوافق أولاً حتى لا يتم تنزيل ملف على أنه حل كامل.');return}
   if(device==='PS4'&&(compare(version,[4,74])<0||compare(version,[14,4])>0)){
-   result.className='result warn';result.innerHTML='<h3>الإصدار خارج نطاق nexHEN المعلن لـ PS4</h3><p>README الرسمي يحدد دعم PS4 من 4.74 إلى 14.04. لن يتم اقتراح تنزيل على أنه متوافق.</p>';return;
+   show('bad','إصدار النظام خارج نطاق HEN المعلن لـPS4','مشروع nexHEN يعلن دعم PS4 من 4.74 إلى 14.04. لن نعرض الملف كمتوافق مع هذا الإصدار.');return;
   }
-  if(device==='PS5'){
-   result.className='result warn';result.innerHTML='<h3>يلزم التحقق من توفر استغلال للنظام</h3><p>nexHEN يذكر دعم PS5 على الإصدارات التي يتوفر لها kernel exploit. رقم الإصدار وحده لا يكفي لإثبات توفر الاستغلال؛ سيتم توفير ملف PS5 الرسمي فقط دون ادعاء أن الجهاز قابل للكسر.</p>';
-  }else{
-   result.className='result good';result.innerHTML='<h3>الإصدار ضمن نطاق PS4 المعلن</h3><p>الإصدار المدخل ضمن النطاق المذكور في المشروع. هذا لا يعني أن الثغرة أو طريقة التشغيل مدمجة في هذا الملف.</p>';
-  }
-  getAssets().then(()=>{
-   const name=device==='PS4'?'nexHEN-PS4.elf':'nexHEN-PS5.elf';
-   if(!latestAssets[name])throw new Error('لم نعثر على ملف '+name+' في آخر إصدار رسمي.');
-   download.dataset.url=latestAssets[name];download.dataset.name=name;download.disabled=false;
-   const extra=document.createElement('p');extra.className='note';extra.textContent='الملف المتاح: '+name+' • الإصدار '+latestTag+' • المصدر: مستودع المطور الرسمي.';
-   result.appendChild(extra);
-  }).catch(e=>{download.disabled=true;const p=document.createElement('p');p.className='note';p.textContent=e.message;result.appendChild(p)});
+  if(device==='PS4') show('good','نطاق HEN متوافق حسب وثائق المشروع','الإصدار ضمن نطاق دعم nexHEN على PS4. تأكيد الاستغلال أدخلته أنت؛ لم يتمكن المتصفح من اختباره على الجهاز.');
+  else show('good','يمكن اختيار ملف PS5 بعد تأكيد الاستغلال','وثائق nexHEN تدعم PS5 على أي إصدار يتوفر له kernel exploit. التحقق من الاستغلال يعتمد على تأكيدك، وليس على رقم الإصدار وحده.');
+  try{
+   const release=await latestRelease();
+   const wanted=device==='PS4'?'nexHEN-PS4.bin':'nexHEN-PS5.elf';
+   const asset=(release.assets||[]).find(a=>a.name===wanted);
+   if(!asset||!asset.browser_download_url)throw new Error('لم يتم العثور على الملف المطلوب في آخر إصدار رسمي.');
+   download.dataset.url=asset.browser_download_url;download.dataset.name=asset.name;download.disabled=false;
+   const digest=asset.digest?(' • '+asset.digest):'';
+   const meta='الملف: '+asset.name+' • الإصدار: '+(release.tag_name||'آخر إصدار')+' • الحجم: '+(asset.size?Math.round(asset.size/1024)+' KB':'غير معروف')+digest;
+   const m=document.createElement('div');m.className='meta';m.textContent=meta;result.append(m);
+  }catch(error){show('bad','تعذر تجهيز التنزيل',error.message)}
  }
- consoleSelect.addEventListener('change',check);firmwareInput.addEventListener('input',check);
- download.addEventListener('click',()=>{const url=download.dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()});
+ let timer;
+ function scheduleCheck(){clearTimeout(timer);timer=setTimeout(check,250)}
+ consoleSelect.addEventListener('change',scheduleCheck);
+ firmwareInput.addEventListener('input',scheduleCheck);
+ exploitReady.addEventListener('change',scheduleCheck);
+ download.addEventListener('click',()=>{const url=download.dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove()});
 })();
 </script>
 </body>
