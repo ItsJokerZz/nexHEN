@@ -73,6 +73,7 @@ bool revive_services();
 #endif
 
 void start_services();
+void log_console_dns_settings();
 int service_for_setting(const std::string &key);
 bool set_service_enabled(int id, bool enabled, std::string &message);
 void apply_elfldr_setting();

@@ -788,6 +788,9 @@ int main() {
 
 #endif
 
+  // Read active DNS on both consoles after their platform-specific NetCtl init.
+  log_console_dns_settings();
+
   start_pkg_server();
 
 #ifdef __PROSPERO__
