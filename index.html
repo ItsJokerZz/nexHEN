@@ -30,7 +30,7 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
 .note{font-size:11px;line-height:1.9;color:#91a2bd;margin-top:14px}.footer{text-align:center;color:#74849f;font-size:11px;margin-top:22px}
 @media(max-width:650px){main{padding-top:20px}.top{align-items:flex-start}.hero{padding:26px 15px}.panel{padding:18px}.grid{grid-template-columns:1fr}.panel-head{align-items:flex-start;flex-direction:column}.desc{font-size:13px}}
 
-.dns-entry{width:100%;margin-top:12px;color:#dceaff;background:#17243a;border:1px solid #405777}.dns-panel{display:none;margin-top:14px;padding:16px;border:1px solid #38516f;border-radius:15px;background:#101d32}.dns-panel.open{display:block}.dns-panel h3{font-size:16px;margin:0 0 8px}.dns-panel p{font-size:12px;color:#b9c8de;line-height:1.9;margin:0 0 12px}.dns-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dns-option{font:inherit;text-align:right;color:#eaf4ff;background:#172842;border:1px solid #405777;border-radius:12px;padding:12px;cursor:pointer}.dns-option strong{display:block;font-size:13px;margin-bottom:5px}.dns-option span{font-size:11px;color:#aebed5;line-height:1.7}.dns-detail{display:none;margin-top:12px;padding:13px;border-radius:12px;background:#0b1729;border:1px solid #334b68}.dns-detail.open{display:block}.dns-address-row{display:flex;gap:8px;align-items:center}.dns-address{min-width:0;flex:1;font:700 16px ui-monospace,monospace;direction:ltr;text-align:center;color:#72e6f1;background:#101e35;border:1px solid #3b506f;border-radius:10px;padding:11px}.dns-copy{font:inherit;font-size:12px;font-weight:800;color:#061321;background:linear-gradient(100deg,#61e7ee,#74a9ff);border:0;border-radius:10px;padding:10px 13px;cursor:pointer}.dns-warning{margin-top:10px!important;color:#e9c98d!important}@media(max-width:650px){.dns-options{grid-template-columns:1fr}.dns-address-row{align-items:stretch;flex-direction:column}}
+.dns-entry{width:100%;margin-top:12px;color:#dceaff;background:#17243a;border:1px solid #405777}.dns-panel{display:none;margin-top:14px;padding:16px;border:1px solid #38516f;border-radius:15px;background:#101d32}.dns-panel.open{display:block}.dns-panel h3{font-size:16px;margin:0 0 8px}.dns-panel p{font-size:12px;color:#b9c8de;line-height:1.9;margin:0 0 12px}.dns-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dns-option{font:inherit;text-align:right;color:#eaf4ff;background:#172842;border:1px solid #405777;border-radius:12px;padding:12px;cursor:pointer}.dns-option strong{display:block;font-size:13px;margin-bottom:5px}.dns-option span{font-size:11px;color:#aebed5;line-height:1.7}.dns-detail{display:none;margin-top:12px;padding:13px;border-radius:12px;background:#0b1729;border:1px solid #334b68}.dns-detail.open{display:block}.dns-address-row{display:flex;gap:8px;align-items:center}.dns-address{min-width:0;flex:1;font:700 16px ui-monospace,monospace;direction:ltr;text-align:center;color:#72e6f1;background:#101e35;border:1px solid #3b506f;border-radius:10px;padding:11px}.dns-copy{font:inherit;font-size:12px;font-weight:800;color:#061321;background:linear-gradient(100deg,#61e7ee,#74a9ff);border:0;border-radius:10px;padding:10px 13px;cursor:pointer}.dns-warning{margin-top:10px!important;color:#e9c98d!important}.dns-steps{margin-top:14px;padding:13px;border:1px solid #344968;border-radius:12px;background:#122139;color:#dce8fa;font-size:12px;line-height:2}.dns-steps ol{margin:8px 0;padding-right:20px}.dns-steps li{padding-right:2px}.dns-steps strong{color:#75e6f0}@media(max-width:650px){.dns-options{grid-template-columns:1fr}.dns-address-row{align-items:stretch;flex-direction:column}}
 </style>
 </head>
 <body>
@@ -63,9 +63,20 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
   <button class="dns-option" id="dnsAll" type="button"><strong>حجب الشركة عام</strong><span>حجب خدمات Sony وPlayStation على نطاق أوسع.</span></button>
  </div>
  <div id="dnsUpdateDetail" class="dns-detail">
-  <p>عنوان DNS المتداول:</p>
+  <p><strong>Nomadic DNS — عنوان DNS الأساسي</strong></p>
   <div class="dns-address-row"><input class="dns-address" id="nomadicAddress" value="62.210.38.117" readonly aria-label="عنوان Nomadic DNS"><button class="dns-copy" id="copyNomadic" type="button">نسخ العنوان</button></div>
-  <p class="dns-warning">هذا يعرض العنوان فقط؛ لم يتم تغيير DNS على الجهاز ولم يتم التحقق من استجابته الآن. يلزم ضبط DNS من إعدادات الشبكة أو عبر مكوّن نظام موثوق.</p>
+  <div class="dns-steps">
+   <strong>تطبيق الإعداد على PS4 أو PS5</strong>
+   <ol>
+    <li>افتح الإعدادات ثم الشبكة ثم إعداد اتصال الإنترنت.</li>
+    <li>اختر Wi-Fi أو LAN ثم مخصص (Custom).</li>
+    <li>عنوان IP: تلقائي. اسم مضيف DHCP: عدم التحديد.</li>
+    <li>إعداد DNS: يدوي. ضع العنوان أعلاه في DNS الأساسي.</li>
+    <li>اترك DNS الثانوي فارغاً إذا سمحت واجهة الجهاز بذلك، ثم MTU تلقائي وProxy عدم الاستخدام.</li>
+    <li>احفظ الإعداد وشغّل اختبار اتصال الإنترنت من الجهاز.</li>
+   </ol>
+   <p class="dns-warning">الموقع لا يملك صلاحية تغيير إعدادات شبكة PlayStation عن بُعد. لا تعتبر DNS مطبقاً إلا بعد حفظ الإعداد على الجهاز. نجاح اختبار الاتصال لا يثبت وحده أن نطاقات التحديث محجوبة.</p>
+  </div>
  </div>
  <div id="dnsAllDetail" class="dns-detail">
   <p>لا يوجد لدينا حالياً عنوان DNS عام موثوق ومتحقق منه يضمن حجب جميع خدمات Sony.</p>
