@@ -61,15 +61,22 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
 (() => {
  const $ = id => document.getElementById(id);
  const consoleSelect=$('console'), firmwareInput=$('firmware'), result=$('result'), download=$('download'), toast=$('toast');
+ let toastTimer;
  const activateButton=document.querySelector('.actions .primary');
  activateButton.addEventListener('click',()=>{toast.innerHTML='<strong>بانتظار معلومات الجهاز</strong>اختر نوع الجهاز وأدخل إصدار النظام بشكل صحيح.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
  const ua=navigator.userAgent||'';
  let detected='';
- if(/PlayStation\s*5|PS5/i.test(ua)) detected='PS5';
- else if(/PlayStation\s*4|PS4/i.test(ua)) detected='PS4';
+ if(/PlayStation\\s*5|PS5/i.test(ua)) detected='PS5';
+ else if(/PlayStation\\s*4|PS4/i.test(ua)) detected='PS4';
  if(detected){consoleSelect.value=detected;$('detectTitle').textContent='تم التعرف على '+detected;$('detectHint').textContent='تعرف تقريبي من المتصفح؛ يمكنك تغيير الاختيار.'}
- else {$('detectTitle').textContent='لم يتم التعرف تلقائياً على الجهاز';$('detectHint').textContent='اختر PS4 أو PS5 يدوياً إذا كنت تستخدم هاتفاً أو حاسوباً.'}
- const versionPattern=/^\d+(\.\d+){0,2}$/;
+ else {
+  $('detectTitle').textContent='لم يتم التعرف تلقائياً على الجهاز';
+  $('detectHint').textContent='اختر PS4 أو PS5 يدوياً إذا كنت تستخدم هاتفاً أو حاسوباً.';
+  toast.innerHTML='<strong>تنبيه</strong>افتح رابط هذه الصفحة من متصفح PlayStation 4 أو PlayStation 5 لاستخدامها على الجهاز.';
+  toast.classList.add('show');
+  toastTimer=setTimeout(()=>toast.classList.remove('show'),12000);
+ }
+  const versionPattern=/^\d+(\.\d+){0,2}$/;
  function parseVersion(v){const s=v.trim();return versionPattern.test(s)?s.split('.').map(Number):null}
  function compare(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x-y}return 0}
  let releasePromise=null;
@@ -109,7 +116,6 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
  function scheduleCheck(){clearTimeout(timer);timer=setTimeout(check,250)}
  consoleSelect.addEventListener('change',scheduleCheck);
  firmwareInput.addEventListener('input',scheduleCheck);
- let toastTimer;
  download.addEventListener('click',()=>{const url=download.dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();toast.innerHTML='<strong>بدأ تنزيل ملف HEN</strong>لم يتم تفعيل كسر الحماية بعد. شغّل الاستغلال المتوافق على جهازك ثم حمّل ملف HEN عبر محمّل الحمولة.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
 })();
 </script>
