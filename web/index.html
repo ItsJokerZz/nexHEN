@@ -75,6 +75,7 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
     <li>اترك DNS الثانوي فارغاً إذا سمحت واجهة الجهاز بذلك، ثم MTU تلقائي وProxy عدم الاستخدام.</li>
     <li>احفظ الإعداد وشغّل اختبار اتصال الإنترنت من الجهاز.</li>
    </ol>
+   <p class="dns-warning">اكتب 62.210.38.117 في خانة DNS الأساسي والثانوي معاً؛ لا تترك الحقل الثاني فارغاً.</p>
    <p class="dns-warning">الموقع لا يملك صلاحية تغيير إعدادات شبكة PlayStation عن بُعد. لا تعتبر DNS مطبقاً إلا بعد حفظ الإعداد على الجهاز. نجاح اختبار الاتصال لا يثبت وحده أن نطاقات التحديث محجوبة.</p>
   </div>
  </div>
@@ -115,6 +116,7 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
  function parseVersion(v){const s=v.trim();return versionPattern.test(s)?s.split('.').map(Number):null}
  function compare(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x-y}return 0}
  let releasePromise=null;
+ let checkGeneration=0;
  async function latestRelease(){
   if(!releasePromise) releasePromise=fetch('https://api.github.com/repos/ItsJokerZz/nexHEN/releases/latest',{headers:{Accept:'application/vnd.github+json'}}).then(async response=>{if(!response.ok)throw new Error('تعذر جلب الإصدار الرسمي من GitHub. حاول لاحقاً.');return response.json()});
   return releasePromise;
@@ -128,8 +130,9 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
   if(meta){const m=document.createElement('div');m.className='meta';m.textContent=meta;result.append(m)}
  }
  async function check(){
-  download.disabled=true;delete download.dataset.url;delete download.dataset.name;
-  const device=consoleSelect.value,version=parseVersion(firmwareInput.value);
+  const generation=++checkGeneration;
+  download.disabled=true;delete download.dataset.url;delete download.dataset.name;delete download.dataset.selection;
+  const device=consoleSelect.value,firmwareValue=firmwareInput.value.trim(),version=parseVersion(firmwareValue);
   if(!device||!version){show('warn','بانتظار معلومات الجهاز','اختر PS4 أو PS5 وأدخل رقم إصدار النظام بشكل صحيح.');return}
   if(device==='PS4'&&(compare(version,[4,74])<0||compare(version,[14,4])>0)){
    show('bad','إصدار النظام خارج نطاق HEN المعلن لـPS4','مشروع nexHEN يعلن دعم PS4 من 4.74 إلى 14.04. لن نعرض الملف كمتوافق مع هذا الإصدار.');return;
@@ -138,14 +141,15 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
   else show('warn','ملف PS5 متاح، لكن التوافق يعتمد على الاستغلال','لا يكفي رقم إصدار النظام وحده؛ يلزم وجود استغلال kernel متوافق مع إصدار جهازك قبل تحميل HEN.');
   try{
    const release=await latestRelease();
+   if(generation!==checkGeneration||device!==consoleSelect.value||firmwareInput.value.trim()!==firmwareValue)return;
    const wanted=device==='PS4'?'nexHEN-PS4.bin':'nexHEN-PS5.elf';
    const asset=(release.assets||[]).find(a=>a.name===wanted);
    if(!asset||!asset.browser_download_url)throw new Error('لم يتم العثور على الملف المطلوب في آخر إصدار رسمي.');
-   download.dataset.url=asset.browser_download_url;download.dataset.name=asset.name;download.disabled=false;
+   download.dataset.url=asset.browser_download_url;download.dataset.name=asset.name;download.dataset.selection=device+':'+firmwareValue;download.disabled=false;
    const digest=asset.digest?(' • '+asset.digest):'';
    const meta='الملف: '+asset.name+' • الإصدار: '+(release.tag_name||'آخر إصدار')+' • الحجم: '+(asset.size?Math.round(asset.size/1024)+' KB':'غير معروف')+digest;
    const m=document.createElement('div');m.className='meta';m.textContent=meta;result.append(m);
-  }catch(error){show('bad','تعذر تجهيز التنزيل',error.message)}
+  }catch(error){if(generation===checkGeneration)show('bad','تعذر تجهيز التنزيل',error.message)}
  }
  let timer;
  function scheduleCheck(){clearTimeout(timer);timer=setTimeout(check,250)}
@@ -191,7 +195,7 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
    }
    toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),7000);
   });
-  download.addEventListener('click',()=>{const url=download.dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();toast.innerHTML='<strong>بدأ تنزيل ملف HEN</strong>لم يتم تفعيل كسر الحماية بعد. شغّل الاستغلال المتوافق على جهازك ثم حمّل ملف HEN عبر محمّل الحمولة.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
+  download.addEventListener('click',()=>{const url=download.dataset.url;if(!url||download.dataset.selection!==consoleSelect.value+':'+firmwareInput.value.trim()){download.disabled=true;toast.innerHTML='<strong>أعد فحص الجهاز</strong>تغيرت بيانات الجهاز؛ انتظر اكتمال فحص التوافق قبل التنزيل.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),7000);return;}const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();toast.innerHTML='<strong>بدأ تنزيل ملف HEN</strong>لم يتم تفعيل كسر الحماية بعد. شغّل الاستغلال المتوافق على جهازك ثم حمّل ملف HEN عبر محمّل الحمولة.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
 })();
 </script>
 </body>
