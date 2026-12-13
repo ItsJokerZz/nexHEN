@@ -51,7 +51,7 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
 </div>
 <p class="note">مهم: هذه الصفحة تجهّز ملف HEN الرسمي فقط. يجب تشغيل استغلال متوافق على الجهاز أولاً، ثم تحميل الملف عبر محمّل الحمولة. لن ندّعي نجاح التفعيل قبل أن يؤكده الجهاز نفسه.</p>
 <div id="result" class="result warn" aria-live="polite"><h3>بانتظار معلومات الجهاز</h3><p>اختر نوع الجهاز وأدخل إصدار النظام، وسيتم فحص نطاق التوافق وتجهيز ملف HEN الرسمي المناسب عند توفره.</p></div>
-<button id="download" class="btn primary download" disabled>تفعيل GoldHEN (تحميل الملف)</button>
+<button id="download" class="btn primary download" disabled>تنزيل ملف التعديل المناسب</button>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <p class="note">المتصفح لا يستطيع قراءة إصدار نظام PlayStation الحقيقي بصورة موثوقة؛ لذلك أدخل الإصدار الظاهر في إعدادات الجهاز. ملف PS4 بصيغة BIN وملف PS5 بصيغة ELF. تنزيل الملف لا يعني تفعيل كسر الحماية.</p>
 </section>
@@ -61,6 +61,8 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
 (() => {
  const $ = id => document.getElementById(id);
  const consoleSelect=$('console'), firmwareInput=$('firmware'), result=$('result'), download=$('download'), toast=$('toast');
+ const activateButton=document.querySelector('.actions .primary');
+ activateButton.addEventListener('click',()=>{toast.innerHTML='<strong>بانتظار معلومات الجهاز</strong>اختر نوع الجهاز وأدخل إصدار النظام بشكل صحيح.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
  const ua=navigator.userAgent||'';
  let detected='';
  if(/PlayStation\s*5|PS5/i.test(ua)) detected='PS5';
@@ -108,7 +110,7 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
  consoleSelect.addEventListener('change',scheduleCheck);
  firmwareInput.addEventListener('input',scheduleCheck);
  let toastTimer;
- download.addEventListener('click',()=>{const url=download.dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();toast.replaceChildren();const heading=document.createElement('strong');heading.textContent='تم طلب تنزيل ملف HEN';const message=document.createElement('span');message.textContent='هذه رسالة داخل متصفح PS4 وليست إشعار نظام PlayStation. لم يتم تأكيد تفعيل GoldHEN بعد؛ شغّل الاستغلال المتوافق ثم حمّل الملف عبر محمّل الحمولة.';toast.append(heading,message);toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),10000)});
+ download.addEventListener('click',()=>{const url=download.dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();toast.innerHTML='<strong>بدأ تنزيل ملف HEN</strong>لم يتم تفعيل كسر الحماية بعد. شغّل الاستغلال المتوافق على جهازك ثم حمّل ملف HEN عبر محمّل الحمولة.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
 })();
 </script>
 </body>
