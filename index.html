@@ -65,17 +65,21 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
  const activateButton=document.querySelector('.actions .primary');
  activateButton.addEventListener('click',()=>{toast.innerHTML='<strong>بانتظار معلومات الجهاز</strong>اختر نوع الجهاز وأدخل إصدار النظام بشكل صحيح.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
  const ua=navigator.userAgent||'';
- let detected='';
- if(/PlayStation\\s*5|PS5/i.test(ua)) detected='PS5';
- else if(/PlayStation\\s*4|PS4/i.test(ua)) detected='PS4';
- if(detected){consoleSelect.value=detected;$('detectTitle').textContent='تم التعرف على '+detected;$('detectHint').textContent='تعرف تقريبي من المتصفح؛ يمكنك تغيير الاختيار.'}
- else {
-  $('detectTitle').textContent='لم يتم التعرف تلقائياً على الجهاز';
-  $('detectHint').textContent='اختر PS4 أو PS5 يدوياً إذا كنت تستخدم هاتفاً أو حاسوباً.';
-  toast.innerHTML='<strong>تنبيه</strong>افتح رابط هذه الصفحة من متصفح PlayStation 4 أو PlayStation 5 لاستخدام الأداة.';
-  toast.classList.add('show');
-  toastTimer=setTimeout(()=>toast.classList.remove('show'),12000);
- }
+  const platform=navigator.platform||'';
+  const ps5=/PlayStation\\s*5|PlayStation 5|PS5/i.test(ua);
+  const ps4=/PlayStation\\s*4|PlayStation 4|PS4/i.test(ua);
+  const genericPlayStation=/PlayStation/i.test(ua+' '+platform);
+  let detected=ps5&&!ps4?'PS5':ps4&&!ps5?'PS4':'';
+  if(detected){
+   consoleSelect.value=detected;
+   $('detectTitle').textContent='تم التعرف على '+detected;
+   $('detectHint').textContent='مطابقة من معرّف المتصفح؛ قد لا تكون دقيقة إذا كان المعرّف مخفياً أو معدّلاً.';
+  }else{
+   $('detectTitle').textContent=genericPlayStation?'تم اكتشاف متصفح PlayStation دون تحديد الطراز':'لم يتم التعرف تلقائياً على الجهاز';
+   $('detectHint').textContent='لا توجد علامة موثوقة كافية للتمييز بين PS4 وPS5؛ اختر الطراز يدوياً.';
+   toast.innerHTML='<strong>تنبيه</strong>افتح رابط هذه الصفحة من متصفح PlayStation 4 أو PlayStation 5 لاستخدام الأداة.';
+   toast.classList.add('show');toastTimer=setTimeout(()=>toast.classList.remove('show'),12000);
+  }
   const versionPattern=/^\d+(\.\d+){0,2}$/;
  function parseVersion(v){const s=v.trim();return versionPattern.test(s)?s.split('.').map(Number):null}
  function compare(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x-y}return 0}
@@ -116,7 +120,21 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.35;margin:17px 0 6px;font-weight
  function scheduleCheck(){clearTimeout(timer);timer=setTimeout(check,250)}
  consoleSelect.addEventListener('change',scheduleCheck);
  firmwareInput.addEventListener('input',scheduleCheck);
- download.addEventListener('click',()=>{const url=download.dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();toast.innerHTML='<strong>بدأ تنزيل ملف HEN</strong>لم يتم تفعيل كسر الحماية بعد. شغّل الاستغلال المتوافق على جهازك ثم حمّل ملف HEN عبر محمّل الحمولة.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
+   if('serviceWorker' in navigator){
+   window.addEventListener('load',async()=>{
+    try{
+     await navigator.serviceWorker.register('./sw.js');
+     await navigator.serviceWorker.ready;
+     if(!sessionStorage.getItem('nexhen-offline-cache-notice')){
+      toast.innerHTML='<strong>تم تجهيز كاش الصفحة</strong>واجهة الموقع المحلية متاحة دون إنترنت بعد اكتمال التخزين. تنزيل HEN والاستغلال قد يتطلبان اتصالاً أو تجهيزاً منفصلاً.';
+      toast.classList.add('show');clearTimeout(toastTimer);
+      toastTimer=setTimeout(()=>toast.classList.remove('show'),9000);
+      sessionStorage.setItem('nexhen-offline-cache-notice','1');
+     }
+    }catch(error){console.warn('تعذر تجهيز كاش أوفلاين:',error)}
+   });
+  }
+  download.addEventListener('click',()=>{const url=download.dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=download.dataset.name||'';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();toast.innerHTML='<strong>بدأ تنزيل ملف HEN</strong>لم يتم تفعيل كسر الحماية بعد. شغّل الاستغلال المتوافق على جهازك ثم حمّل ملف HEN عبر محمّل الحمولة.';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),8000)});
 })();
 </script>
 </body>
