@@ -268,27 +268,20 @@ static void *dns_check_thread(void *launched_flag) {
   return nullptr;
 }
 
-// The spawn stays on the caller's thread so it never races the other payloads.
-void start_dns_service() {
-  pid_t running = find_proc_by_name(DNS_PROCESS);
+// Serialize startup so repeated service initialization cannot create
+// multiple network-wait or health-check threads.
+static pthread_mutex_t dns_start_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool dns_waiting_for_network = false;
 
-  if (!config_enabled("services.nanodns")) {
-    if (running > 0 && !kill(running, SIGTERM))
-      hen_log(INFO, "[DNS] nanoDNS disabled; stop requested");
-
-    return;
-  }
-
-  // Offline: leave DNS alone. NetCtl may already be initialized.
-  sceNetCtlInit();
-
+static bool console_online() {
   const std::string ip = console_dns(NET_CTL_INFO_IP_ADDRESS);
 
-  if (ip == "unknown" || ip.empty() || ip == "0.0.0.0") {
-    hen_log(INFO, "[DNS] Console is offline; nanoDNS not started");
-    return;
-  }
+  return !ip.empty() && ip != "unknown" && ip != "0.0.0.0";
+}
 
+// The spawn stays on the caller's thread so it never races the other payloads.
+static void launch_dns() {
+  pid_t running = find_proc_by_name(DNS_PROCESS);
   bool launched = false;
 
   if (running <= 0) {
@@ -317,4 +310,61 @@ void start_dns_service() {
   }
 
   pthread_detach(thread);
+}
+
+static void *dns_wait_thread(void *) {
+  while (!console_online())
+    sleep(10);
+
+  pthread_mutex_lock(&dns_start_lock);
+  dns_waiting_for_network = false;
+
+  // Recheck the setting: the user may have disabled nanoDNS while offline.
+  if (config_enabled("services.nanodns"))
+    launch_dns();
+
+  pthread_mutex_unlock(&dns_start_lock);
+  return nullptr;
+}
+
+void start_dns_service() {
+  if (!config_enabled("services.nanodns")) {
+    pthread_mutex_lock(&dns_start_lock);
+    pid_t running = find_proc_by_name(DNS_PROCESS);
+
+    if (running > 0 && !kill(running, SIGTERM))
+      hen_log(INFO, "[DNS] nanoDNS disabled; stop requested");
+
+    pthread_mutex_unlock(&dns_start_lock);
+    return;
+  }
+
+  sceNetCtlInit();
+
+  pthread_mutex_lock(&dns_start_lock);
+
+  if (console_online()) {
+    launch_dns();
+    pthread_mutex_unlock(&dns_start_lock);
+    return;
+  }
+
+  if (dns_waiting_for_network) {
+    pthread_mutex_unlock(&dns_start_lock);
+    return;
+  }
+
+  dns_waiting_for_network = true;
+  pthread_t thread;
+
+  if (pthread_create(&thread, nullptr, dns_wait_thread, nullptr)) {
+    dns_waiting_for_network = false;
+    hen_log(WARN, "[DNS] Could not create the network-wait thread");
+    pthread_mutex_unlock(&dns_start_lock);
+    return;
+  }
+
+  pthread_detach(thread);
+  hen_log(INFO, "[DNS] Console is offline; waiting for network connectivity");
+  pthread_mutex_unlock(&dns_start_lock);
 }
