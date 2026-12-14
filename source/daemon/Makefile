@@ -76,7 +76,7 @@ INCFLAGS     += -I$(KSTUFF_DIR)/headers
 BASEFLAGS    := -fPIC -Oz $(if $(DEBUG),-g) -Wall -Werror -mstackrealign -ffunction-sections -fdata-sections $(INCFLAGS) -MMD -MP
 CFLAGS       := $(BASEFLAGS) -std=gnu11
 CXXFLAGS     := $(BASEFLAGS) -std=c++2b -fno-exceptions -fno-rtti
-LIBS         := -Wl,--start-group $(COMMONLIB) $(KSTUFFLIB) $(PTRACELIB) -Wl,--end-group -lkernel_sys -lpthread -lSceSystemService -lSceUserService -lSceSysmodule -lSceNetCtl
+LIBS         := -Wl,--start-group $(COMMONLIB) $(KSTUFFLIB) $(PTRACELIB) -Wl,--end-group -lkernel_sys -lpthread -lSceSystemService -lSceUserService -lSceSysmodule -lSceNetCtl -lSceNet
 LINK_DEPS    := $(COMMONLIB) $(PTRACELIB) $(KSTUFFLIB)
 
 else
