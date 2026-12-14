@@ -55,7 +55,6 @@ WEB_OBJ      := $(OBJ)/index.html.o
 CA_SRC       := $(SHAREDDAEMON)/assets/ca-roots.pem
 CA_OBJ       := $(OBJ)/ca-roots.pem.o
 NANODNS_SRC  := $(SHAREDDAEMON)/nanodns
-NANODNS_ELF  := $(ASSETS)/nanodns.elf
 NANODNS_OBJ  := $(OBJ)/nanodns.elf.o
 
 INCFLAGS     := $(addprefix -I,$(shell find $(SHAREDDAEMON) -type d -name headers)) -I$(SHAREDINC) $(addprefix -I,$(DEPS_INC))
