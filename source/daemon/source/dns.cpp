@@ -313,14 +313,14 @@ static void launch_dns() {
 }
 
 static void *dns_wait_thread(void *) {
-  while (!console_online())
+  while (config_enabled("services.nanodns") && !console_online())
     sleep(10);
 
   pthread_mutex_lock(&dns_start_lock);
   dns_waiting_for_network = false;
 
-  // Recheck the setting: the user may have disabled nanoDNS while offline.
-  if (config_enabled("services.nanodns"))
+  // Recheck both conditions after acquiring the lock.
+  if (config_enabled("services.nanodns") && console_online())
     launch_dns();
 
   pthread_mutex_unlock(&dns_start_lock);
