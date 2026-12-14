@@ -314,7 +314,7 @@ static void launch_dns() {
 
 static void *dns_wait_thread(void *) {
   while (config_enabled("services.nanodns") && !console_online())
-    sleep(10);
+    usleep(10 * 1000 * 1000);
 
   pthread_mutex_lock(&dns_start_lock);
   dns_waiting_for_network = false;
