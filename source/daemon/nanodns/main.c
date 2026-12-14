@@ -34,7 +34,13 @@
 #define APP_NAME "NanoDNS"
 #define APP_VERSION "0.4"
 #define APP_COPYRIGHT "(c) Drakmor"
+#if defined(PLATFORM_PS4)
 #define DATA_DIR "/data/nanodns"
+#elif defined(PLATFORM_PS5)
+#define DATA_DIR "/user/data/nanodns"
+#else
+#error "Unsupported platform data directory"
+#endif
 #define CONFIG_PATH DATA_DIR "/nanodns.ini"
 #define DEFAULT_LOG_PATH DATA_DIR "/nanodns.log"
 #define DNS_PORT 53
