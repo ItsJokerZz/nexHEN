@@ -54,6 +54,9 @@ WEB_SRC      := $(SHAREDDAEMON)/assets/index.html
 WEB_OBJ      := $(OBJ)/index.html.o
 CA_SRC       := $(SHAREDDAEMON)/assets/ca-roots.pem
 CA_OBJ       := $(OBJ)/ca-roots.pem.o
+NANODNS_SRC  := $(SHAREDDAEMON)/nanodns
+NANODNS_ELF  := $(ASSETS)/nanodns.elf
+NANODNS_OBJ  := $(OBJ)/nanodns.elf.o
 
 INCFLAGS     := $(addprefix -I,$(shell find $(SHAREDDAEMON) -type d -name headers)) -I$(SHAREDINC) $(addprefix -I,$(DEPS_INC))
 
@@ -89,7 +92,7 @@ LINK_DEPS    := $(COMMONLIB) $(PTRACELIB)
 
 endif
 
-OBJS         += $(WEB_OBJ) $(CA_OBJ)
+OBJS         += $(WEB_OBJ) $(CA_OBJ) $(NANODNS_OBJ)
 
 .PHONY: all clean master
 
@@ -130,7 +133,8 @@ $(ASSET_OBJ): $(ASSETS)/$(NAME).elf
 	cd $(ASSETS) && $(BLOB_OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 $(NAME).elf objects/$(NAME).elf.o
 
 clean:
-	rm -rf $(OBJ) $(OUT_ELF) $(ASSET_OBJ) $(ASSETS)/$(NAME).elf
+	rm -rf $(OBJ) $(OUT_ELF) $(ASSET_OBJ) $(ASSETS)/$(NAME).elf $(NANODNS_ELF)
+	$(MAKE) -C $(NANODNS_SRC) -f Makefile.$(shell echo $(PLATFORM) | tr A-Z a-z) clean 2>/dev/null || true
 
 master:
 	@$(MAKE) clean
