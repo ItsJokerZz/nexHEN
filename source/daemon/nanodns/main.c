@@ -1924,9 +1924,7 @@ main(void) {
   init_server_listener(&listeners[SERVER_LISTENER_IPV6], AF_INET6, "IPv6",
                        false);
 
-#if defined(PLATFORM_PS5)
   (void)syscall(SYS_thr_set_name, -1, PAYLOAD_EXEC_NAME);
-#endif
 
   signal(SIGINT, on_signal);
   signal(SIGTERM, on_signal);
