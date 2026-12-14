@@ -295,6 +295,8 @@ void start_services() {
       hen_log(PASS, "[Services] %s", message.c_str());
   }
 #endif
+
+  start_dns_service();
 }
 
 #ifdef __ORBIS__
