@@ -350,8 +350,32 @@ void start_dns_service() {
     pthread_mutex_lock(&dns_start_lock);
     pid_t running = find_proc_by_name(DNS_PROCESS);
 
-    if (running > 0 && !kill(running, SIGTERM))
-      hen_log(INFO, "[DNS] nanoDNS disabled; stop requested");
+    if (running > 0) {
+      if (kill(running, SIGTERM) && errno != ESRCH) {
+        hen_log(WARN, "[DNS] Could not request nanoDNS shutdown: errno=%d",
+                errno);
+      } else {
+        for (int i = 0; i < 50 && find_proc_by_name(DNS_PROCESS) == running;
+             ++i)
+          usleep(100000);
+      }
+
+      if (find_proc_by_name(DNS_PROCESS) == running) {
+        hen_log(WARN, "[DNS] nanoDNS did not stop after SIGTERM; forcing exit");
+        if (kill(running, SIGKILL) && errno != ESRCH)
+          hen_log(ERROR, "[DNS] Could not force nanoDNS shutdown: errno=%d",
+                  errno);
+
+        for (int i = 0; i < 20 && find_proc_by_name(DNS_PROCESS) == running;
+             ++i)
+          usleep(100000);
+      }
+
+      if (find_proc_by_name(DNS_PROCESS) == running)
+        hen_log(ERROR, "[DNS] nanoDNS is still running after shutdown");
+      else
+        hen_log(INFO, "[DNS] nanoDNS stopped");
+    }
 
     pthread_mutex_unlock(&dns_start_lock);
     return;
