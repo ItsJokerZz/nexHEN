@@ -352,6 +352,13 @@ Reply setting(Request &request) {
     wanted = request.number(1);
   }
 
+  if (key == "services.nanodns") {
+    const bool enabled = wanted < 0 ? !config_enabled(key) : wanted != 0;
+    std::string message;
+
+    return done(set_dns_service_enabled(enabled, message), message);
+  }
+
   int id = service_for_setting(key);
 
   if (id >= 0) {
