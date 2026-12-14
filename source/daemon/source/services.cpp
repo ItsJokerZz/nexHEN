@@ -25,6 +25,8 @@ along with this program; see the file COPYING. If not, see
 #include "system.h"
 #include "system_includes.h"
 
+void start_dns_service();
+
 #ifdef __PROSPERO__
 
 static bool running(const service_definition &service) {
