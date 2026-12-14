@@ -386,3 +386,34 @@ void start_dns_service() {
   hen_log(INFO, "[DNS] Console is offline; waiting for network connectivity");
   pthread_mutex_unlock(&dns_start_lock);
 }
+
+bool set_dns_service_enabled(bool wanted, std::string &message) {
+  bool saved = false;
+
+  if (!set_config_bool("services.nanodns", wanted ? 1 : 0, saved)) {
+    message = "Could not save nanoDNS setting";
+    return false;
+  }
+
+  start_dns_service();
+
+  if (!wanted) {
+    message = "nanoDNS disabled";
+    return true;
+  }
+
+  if (!console_online()) {
+    message = "nanoDNS enabled; waiting for network connectivity";
+    return true;
+  }
+
+  if (find_proc_by_name(DNS_PROCESS) > 0) {
+    message = "nanoDNS enabled; service startup confirmed";
+    return true;
+  }
+
+  bool rolled_back = false;
+  set_config_bool("services.nanodns", 0, rolled_back);
+  message = "nanoDNS could not start; check UDP port 53 and the daemon log";
+  return false;
+}
