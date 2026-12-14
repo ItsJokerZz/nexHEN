@@ -105,6 +105,24 @@ $(CA_OBJ): $(CA_SRC)
 	@mkdir -p $(dir $@)
 	cd $(dir $<) && $(BLOB_OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 $(BLOB_FLAGS) $(notdir $<) $(abspath $@)
 
+ifeq ($(PLATFORM),PS4)
+NANODNS_ELF := $(ASSETS)/nanodns-ps4.elf
+$(NANODNS_ELF): $(NANODNS_SRC)/main.c $(NANODNS_SRC)/Makefile.ps4
+	@mkdir -p $(ASSETS)
+	$(MAKE) -C $(NANODNS_SRC) -f Makefile.ps4 PS4_PAYLOAD_SDK=$(PS4_PAYLOAD_SDK)
+	cp $(NANODNS_SRC)/nanodns-ps4.elf $@
+else
+NANODNS_ELF := $(ASSETS)/nanodns.elf
+$(NANODNS_ELF): $(NANODNS_SRC)/main.c $(NANODNS_SRC)/Makefile.ps5
+	@mkdir -p $(ASSETS)
+	$(MAKE) -C $(NANODNS_SRC) -f Makefile.ps5 PS5_PAYLOAD_SDK=$(PS5_PAYLOAD_SDK)
+	cp $(NANODNS_SRC)/nanodns.elf $@
+endif
+
+$(NANODNS_OBJ): $(NANODNS_ELF)
+	@mkdir -p $(dir $@)
+	cd $(dir $<) && $(BLOB_OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 $(BLOB_FLAGS) $(notdir $<) $(abspath $@)
+
 $(PCH): $(SHAREDINC)/system_includes.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MT $@ -c -x c++-header $< -o $@
