@@ -40,7 +40,7 @@ extern "C" const uint8_t _binary_nanodns_elf_end[];
 #define NEXHEN_DNS_PORT 53
 #endif
 
-#define DNS_DIR "/data/nanodns"
+#define DNS_DIR DATA_DIR "nanodns"
 #define DNS_CONFIG DNS_DIR "/nanodns.ini"
 
 static const char *const kDefaultConfig =
@@ -142,12 +142,13 @@ static bool dns_query(const char *name, const char *expected, int timeout_ms) {
 static bool port_taken() {
   int fd = socket(AF_INET, SOCK_DGRAM, 0);
 
+  // If the socket cannot be inspected, fail closed instead of launching a
+  // second server that is likely to collide with an existing listener.
   if (fd < 0)
-    return false;
+    return true;
 
   sockaddr_in address = local_dns();
-  bool taken =
-      bind(fd, (sockaddr *)&address, sizeof(address)) && errno == EADDRINUSE;
+  const bool taken = bind(fd, (sockaddr *)&address, sizeof(address)) != 0;
 
   close(fd);
 
@@ -225,7 +226,13 @@ static bool console_routed() {
   return routed;
 }
 
+static std::atomic_bool dns_check_running{false};
+
 static void *dns_check_thread(void *launched_flag) {
+  struct CheckGuard {
+    ~CheckGuard() { dns_check_running.store(false); }
+  } guard;
+
   const bool launched = launched_flag != nullptr;
   bool healthy = false;
 
@@ -301,10 +308,21 @@ static void launch_dns() {
     launched = true;
   }
 
+  if (dns_check_running.exchange(true))
+    return;
+
   pthread_t thread;
 
   if (pthread_create(&thread, nullptr, dns_check_thread,
                      launched ? (void *)1 : nullptr)) {
+    dns_check_running.store(false);
+
+    if (launched) {
+      pid_t pid = find_proc_by_name(DNS_PROCESS);
+      if (pid > 0)
+        kill(pid, SIGTERM);
+    }
+
     hen_log(WARN, "[DNS] Could not create the check thread");
     return;
   }
