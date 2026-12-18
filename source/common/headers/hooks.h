@@ -77,9 +77,25 @@ extern bool has_hv_bypass;
 
 #define PROT_RWX (PROT_READ | PROT_WRITE | PROT_EXEC)
 
+#define NOTIFY_STUB_STATE 0x100
+#define NOTIFY_STUB_RING 16
+
+struct notify_stub_state {
+  int32_t hide;
+  int32_t fd;
+  uint32_t head;
+  uint32_t tail;
+  uint64_t read_fn;
+  char magic[8];
+  uint8_t reserved[0x20];
+  char ring[NOTIFY_STUB_RING][0x100];
+};
+
 #ifdef __cplusplus
 void *detour_function(uint64_t address, void *destination);
 void restore_hooks();
+bool make_rwx(uint64_t addr, size_t length);
+intptr_t install_notify_stub(pid_t pid, bool hide);
 #endif
 
 #endif

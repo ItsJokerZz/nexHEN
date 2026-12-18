@@ -80,6 +80,9 @@ int toolbox_command(const std::string &id) {
   if (id == "id_dl_all_cheats")
     return ACTION | ACTION_CHEAT_DOWNLOAD_ALL << kToolboxShift;
 
+  if (id == "id_dl_patches")
+    return ACTION | ACTION_PATCH_DOWNLOAD << kToolboxShift;
+
   if (id == "id_clear_pkg_queue")
     return ACTION | ACTION_PKG_QUEUE_REMOVE << kToolboxShift;
 

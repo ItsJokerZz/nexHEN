@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "pkg.h"
@@ -120,8 +121,13 @@ static std::string content_title_id(const std::string &cid) {
 static bool resolve_appinst(int handle, const char *name, void **out) {
   *out = (void *)find_symbol({"libSceAppInstUtil.sprx"}, name);
 
-  if (!*out)
-    sceKernelDlsym(handle, name, out);
+  if (!*out) {
+    int rc = sceKernelDlsym(handle, name, out);
+
+    if (rc)
+      hen_log(DEBUG, "[PKG] sceKernelDlsym %s failed: %s", name,
+              sce_error(rc).c_str());
+  }
 
   return *out != nullptr;
 }
@@ -142,7 +148,8 @@ static bool appinst_init() {
       "/system/common/lib/libSceAppInstUtil.sprx", 0, 0, 0, 0, 0);
 
   if (handle < 0) {
-    hen_log(ERROR, "[PKG] libSceAppInstUtil load failed: 0x%X", handle);
+    hen_log(ERROR, "[PKG] libSceAppInstUtil load failed: %s",
+            sce_error(handle).c_str());
     return false;
   }
 
@@ -169,7 +176,8 @@ static bool appinst_init() {
   int ret = sceAppInstUtilInitialize_f();
 
   if (ret) {
-    hen_log(ERROR, "[PKG] sceAppInstUtilInitialize failed: 0x%08X", ret);
+    hen_log(ERROR, "[PKG] sceAppInstUtilInitialize failed: %s",
+            sce_error(ret).c_str());
     return false;
   }
 
@@ -220,8 +228,8 @@ static int appinst_install(const std::string &uri, const std::string &name,
   free(playgo);
 
   if (ret) {
-    hen_log(ERROR, "[PKG] InstallByPackage failed for %s: 0x%08X", uri.c_str(),
-            ret);
+    hen_log(ERROR, "[PKG] InstallByPackage failed for %s: %s", uri.c_str(),
+            sce_error(ret).c_str());
     return ret;
   }
 
@@ -236,7 +244,8 @@ static int appinst_install(const std::string &uri, const std::string &name,
 
 static int appinst_status(const std::string &content_id,
                           std::string &status_out, double *pct,
-                          std::string *err, uint32_t *err_code) {
+                          std::string *err, uint32_t *err_code,
+                          uint64_t *done, uint64_t *total) {
   SceAppInstallStatusInstalled st{};
 
   int ret;
@@ -252,6 +261,8 @@ static int appinst_status(const std::string &content_id,
 
   st.status[sizeof(st.status) - 1] = '\0';
   status_out = st.status;
+  *done = st.downloaded_size;
+  *total = st.total_size;
 
   if (st.total_size)
     *pct = (double)st.downloaded_size / (double)st.total_size * 100.0;
@@ -276,9 +287,10 @@ static int appinst_status(const std::string &content_id,
     *err = b;
 
     hen_log(ERROR,
-            "[PKG] install error in phase '%s': code=0x%08X type=%s "
+            "[PKG] install error in phase '%s': code=%s type=%s "
             "desc=%s (%llu/%llu bytes, promote %u%%)",
-            st.status, st.error_info.error_code, st.error_info.type,
+            st.status, sce_error(st.error_info.error_code).c_str(),
+            st.error_info.type,
             st.error_info.description, (unsigned long long)st.downloaded_size,
             (unsigned long long)st.total_size, st.promote_progress);
 
@@ -405,8 +417,8 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       remove_item(id);
 
       if (rc)
-        hen_log(WARN, "[PKG] Could not cancel %s on the console: 0x%08X",
-                label.c_str(), (uint32_t)rc);
+        hen_log(WARN, "[PKG] Could not cancel %s on the console: %s",
+                label.c_str(), sce_error(rc).c_str());
       else
         hen_log(INFO, "[PKG] Cancelled %s", label.c_str());
 
@@ -417,7 +429,11 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       if (sceAppInstUtilPauseInstall_f) {
         AuthGuard auth;
 
-        sceAppInstUtilPauseInstall_f(content_id.c_str());
+        int rc = sceAppInstUtilPauseInstall_f(content_id.c_str());
+
+        if (rc)
+          hen_log(WARN, "[PKG] Could not pause %s on the console: %s",
+                  label.c_str(), sce_error(rc).c_str());
       }
 
       set_state(id, QState::Paused,
@@ -431,7 +447,11 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       if (sceAppInstUtilResumeInstall_f) {
         AuthGuard auth;
 
-        sceAppInstUtilResumeInstall_f(content_id.c_str());
+        int rc = sceAppInstUtilResumeInstall_f(content_id.c_str());
+
+        if (rc)
+          hen_log(WARN, "[PKG] Could not resume %s on the console: %s",
+                  label.c_str(), sce_error(rc).c_str());
       }
 
       set_state(id, QState::Installing);
@@ -440,18 +460,20 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
     double pct = last_pct;
     std::string status, err;
+    uint64_t done = 0, total = 0;
 
     conflict_code = 0;
 
-    int ret = appinst_status(content_id, status, &pct, &err, &conflict_code);
+    int ret = appinst_status(content_id, status, &pct, &err, &conflict_code,
+                             &done, &total);
 
 
     if (ret) {
       if (++misses >= 15) {
-        hen_log(ERROR, "[PKG] Lost status for %s after %s (%.1f%%): 0x%08X",
+        hen_log(ERROR, "[PKG] Lost status for %s after %s (%.1f%%): %s",
                 label.c_str(),
                 last_status.empty() ? "no status" : last_status.c_str(),
-                last_pct, ret);
+                last_pct, sce_error(ret).c_str());
         set_state(id, QState::Error, "Lost track of install");
         notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)ret);
         break;
@@ -465,8 +487,9 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
     if (!err.empty()) {
       if (is_conflict_error(conflict_code))
-        hen_log(WARN, "[PKG] Conflict 0x%08X for %s (title %s)", conflict_code,
-                label.c_str(), content_title_id(content_id).c_str());
+        hen_log(WARN, "[PKG] Conflict %s for %s (title %s)",
+                sce_error(conflict_code).c_str(), label.c_str(),
+                content_title_id(content_id).c_str());
 
       set_state(id, QState::Error, err);
       notify("Install failed: %s: %s", label.c_str(), err.c_str());
@@ -517,6 +540,9 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     last_status = status;
     set_pct(id, pct);
 
+    if (remote_target(target))
+      set_download(id, done, total);
+
     if (status == "playable" &&
         (!preexisting || (engaged && (left_playable || pct >= 99.99)))) {
       set_state(id, QState::Done);
@@ -559,7 +585,7 @@ static struct Backend {
 static std::string error_text(const char *operation, int code) {
   char out[160];
 
-  snprintf(out, sizeof(out), "%s: 0x%08x", operation, (unsigned)code);
+  snprintf(out, sizeof(out), "%s: %s", operation, sce_error(code).c_str());
 
   std::string result(out);
 
@@ -703,7 +729,7 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content, 
   char canonical[PATH_MAX];
 
   if (!realpath(path.c_str(), canonical)) {
-    error = "Package path: " + std::string(strerror(errno));
+    error = "Package path: " + sce_error(errno);
     return false;
   }
 
@@ -717,7 +743,7 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content, 
   int fd = open(path.c_str(), O_RDONLY);
 
   if (fd < 0) {
-    error = "Open package: " + std::string(strerror(errno));
+    error = "Open package: " + sce_error(errno);
     return false;
   }
 
@@ -771,8 +797,13 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
   auto fail = [&](const std::string &message) {
     if (owned >= 0) {
-      if (backend.stop)
-        backend.stop(owned);
+      if (backend.stop) {
+        int rc = backend.stop(owned);
+
+        if (rc)
+          hen_log(DEBUG, "[PKG] Stop task %d: %s", owned,
+                  sce_error(rc).c_str());
+      }
 
       if (backend.unregister && backend.unregister(owned) == 0)
         hen_log(INFO, "[PKG] Removed task %d from system Downloads", owned);
@@ -803,7 +834,12 @@ bool run_install(int id, const std::string &target, const std::string &label) {
   if (rc < 0) {
     user_service_params params{0x100};
 
-    sceUserServiceInitialize(&params);
+    int init_rc = sceUserServiceInitialize(&params);
+
+    if (init_rc < 0 && (uint32_t)init_rc != 0x80960003)
+      hen_log(DEBUG, "[PKG] sceUserServiceInitialize failed: %s",
+              sce_error(init_rc).c_str());
+
     rc = sceUserServiceGetForegroundUser(&user);
   }
 
@@ -841,8 +877,8 @@ bool run_install(int id, const std::string &target, const std::string &label) {
         int cleanup = backend.unregister(current);
         if (cleanup)
           return fail(error_text("Release failed duplicate task", cleanup));
-        hen_log(INFO, "[PKG] Released failed task %d for %s (error 0x%08x)",
-                current, content.c_str(), (unsigned)latest.error);
+        hen_log(INFO, "[PKG] Released failed task %d for %s (error %s)",
+                current, content.c_str(), sce_error(latest.error).c_str());
         task = -1;
         rc = backend.local(&params, &task);
       }
@@ -881,9 +917,9 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
       if (stopped || removed)
         hen_log(WARN,
-                "[PKG] Cancelling %s: stop 0x%08x, remove from Downloads "
-                "0x%08x",
-                label.c_str(), (unsigned)stopped, (unsigned)removed);
+                "[PKG] Cancelling %s: stop %s, remove from Downloads %s",
+                label.c_str(), sce_error(stopped).c_str(),
+                sce_error(removed).c_str());
       else
         hen_log(INFO, "[PKG] Cancelled %s", label.c_str());
 
@@ -891,8 +927,13 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     }
 
     if (want_pause) {
-      if (backend.pause)
-        backend.pause(task);
+      if (backend.pause) {
+        int paused = backend.pause(task);
+
+        if (paused)
+          hen_log(WARN, "[PKG] Could not pause task %d: %s", task,
+                  sce_error(paused).c_str());
+      }
 
       set_state(id, QState::Paused,
                 backend.pause ? "" : "Paused (console keeps downloading)");
@@ -900,8 +941,13 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       if (!wait_while_paused(id))
         continue;
 
-      if (backend.resume)
-        backend.resume(task);
+      if (backend.resume) {
+        int resumed = backend.resume(task);
+
+        if (resumed)
+          hen_log(WARN, "[PKG] Could not resume task %d: %s", task,
+                  sce_error(resumed).c_str());
+      }
 
       set_state(id, QState::Installing);
       continue;
@@ -920,6 +966,8 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
       if (++misses >= 15) {
         owned = -1;
+        hen_log(ERROR, "[PKG] Lost status for task %d: %s", task,
+                sce_error(rc).c_str());
         return fail("Lost track of install");
       }
 
@@ -929,9 +977,9 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
     if (p.error) {
       hen_log(ERROR,
-              "[PKG] Task %d failed: code=0x%08x bits=0x%x "
+              "[PKG] Task %d failed: code=%s bits=0x%x "
               "bytes=%llu/%llu total=%llu/%llu item=%u/%u prepare=%d copy=%d",
-              task, (unsigned)p.error, p.bits,
+              task, sce_error(p.error).c_str(), p.bits,
               (unsigned long long)p.transferred, (unsigned long long)p.length,
               (unsigned long long)p.transferred_total,
               (unsigned long long)p.length_total, p.index, p.count,
@@ -945,6 +993,9 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     uint64_t sent = p.length_total ? p.transferred_total : p.transferred;
 
     set_pct(id, total ? std::min(100.0, 100.0 * (double)sent / total) : 0);
+
+    if (remote_target(target))
+      set_download(id, sent, total);
 
     if (total && sent >= total && p.copying == 100 &&
         (!p.count || p.index + uint64_t(1) >= p.count)) {
@@ -966,7 +1017,7 @@ void stop_pkg_backend() {
     if (!rc)
       munmap(backend.memory.heap, backend.memory.size);
     else
-      hen_log(INFO, "[PKG] BGFT termination: 0x%08x", rc);
+      hen_log(INFO, "[PKG] BGFT termination: %s", sce_error(rc).c_str());
 
     backend.ready = false;
   }

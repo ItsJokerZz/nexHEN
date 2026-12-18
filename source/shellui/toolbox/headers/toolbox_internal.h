@@ -56,18 +56,18 @@ inline constexpr ToolboxItem toolbox_items[] = {
      "Waiting, installing and completed packages", "queue"},
     {"", "id_payloads", "Payloads", "setting_list",
      "Start payloads and choose what loads with " NAME_SYM, "payloads"},
-    {"id_payloads", "id_payload_list", "Installed Payloads", "setting_list",
-     "From /data/" NAME
-     "/payloads or plugins, /data/payloads or payloads on a drive",
-     "folder"},
     {"id_payloads", "id_manager_payloads", "Payload Manager", "setting_list",
      "From /data/pldmgr/payloads", "folder"},
     {"id_payloads", "id_auto_payloads", "Load at Startup", "setting_list",
      "Choose automatic payloads", "autoload"},
     {"", "id_plugins", "Plugins", "setting_list",
      "Load plugins into the running game", "plugins"},
-    {"", "id_cheats", "Cheats", "setting_list",
-     "Cheats for the running game and cheat downloads", "cheats"},
+    {"", "id_cheats", "Cheats & Patches", "setting_list",
+     "Cheats and patches for your games, and their downloads", "cheats"},
+    {"id_cheats", "id_patches", "Patches", "setting_list",
+     "Game patches that apply when the game starts", "cheats"},
+    {"id_patches", "id_dl_patches", "Download Patches", "button",
+     "Gets the latest game patches", "download"},
     {"id_cheats", "id_config_cheats_source", "Cheat Source", "list",
      "Where cheat downloads come from", nullptr},
     {"id_config_cheats_source", "id_config_cheats_source_etahen", "etaHEN",
@@ -238,6 +238,14 @@ inline constexpr ToolboxItem toolbox_items[] = {
      "disc"},
     {"id_system", "id_config_disc_eject", "Eject Disc on Load", "toggle_switch",
      "Ejects the disc " NAME " was loaded from", "eject"},
+#ifdef __PROSPERO__
+    {"id_system", "id_config_video_120hz", "120Hz for PS4 Games",
+     "toggle_switch", "Asks the display for 120Hz when a PS4 game starts",
+     "overlay"},
+    {"id_system", "id_config_memory_ps4_games", "Extra Memory for PS4 Games",
+     "toggle_switch", "Gives PS4 games up to 5.5 GB more memory when they start",
+     "system"},
+#endif
     {"id_system", "id_remote_play", "Remote Play", "button",
      "Pair a phone, PC or handheld with this console", "remote_play"},
     {"id_system", "id_config_debug_menu", "Debug Menu", "list",
@@ -280,8 +288,8 @@ inline constexpr ToolboxItem toolbox_items[] = {
     {"id_config_shortcuts_toolbox", "id_config_shortcuts_toolbox_ps",
      "Double-press PS", "list_item", "", nullptr},
 #endif
-    {"id_shortcuts", "id_config_shortcuts_cheats", "Open Cheats", "list",
-     "Opens cheats for the running game", nullptr},
+    {"id_shortcuts", "id_config_shortcuts_cheats", "Open Cheats & Patches",
+     "list", "Opens cheats and patches for the running game", nullptr},
     {"id_config_shortcuts_cheats", "id_config_shortcuts_cheats_off", "Off",
      "list_item", "", nullptr},
     {"id_config_shortcuts_cheats", "id_config_shortcuts_cheats_hold",
@@ -294,7 +302,7 @@ inline constexpr ToolboxItem toolbox_items[] = {
     {"id_config_shortcuts_cheats", "id_config_shortcuts_cheats_ps",
      "Double-press PS", "list_item", "", nullptr},
 #endif
-    {"id_config", "id_debug", "Debug", "setting_list",
+    {"id_nexhen_debug_settings", "id_debug", NAME, "setting_list",
      "Application and " NAME " controls", "wrench"},
     {"id_debug", "id_close_app", "Close Running App", "button",
      "Closes the foreground application through ShellCore", "close"},
@@ -312,12 +320,16 @@ inline constexpr ToolboxItem toolbox_items[] = {
      "toggle_switch",
      "Off leaves ShellUI stock from the next load, without this toolbox",
      nullptr},
+    {"id_debug", "id_config_debug_debug_logs", "Debug Logs", "toggle_switch",
+     "Writes detailed debug lines to the logs", nullptr},
 #ifdef __PROSPERO__
-    {"id_debug", "id_config_debug_dump_rnps", "Dump System UI Bundles",
-     "toggle_switch",
-     "Saves each system UI bundle to " RNPS_DUMP_DIR " as it loads", nullptr},
+    {"id_debug", "id_dump_rnps", "Dump System UI Bundles", "button",
+     "Decrypts every system UI bundle to " RNPS_DUMP_DIR, "download"},
     {"id_debug", "id_config_debug_log_regmgr", "Log Registry Reads",
      "toggle_switch", "Logs every registry key ShellUI reads", nullptr},
+    {"id_debug", "id_config_debug_debug_notis",
+     "Debug Notifications", "toggle_switch",
+     "Shows the debug notifications payloads send", nullptr},
 #endif
     {"", "id_nexhen_debug_settings", "Debug Settings", "link",
      "The console's own debug settings", "wrench"},
@@ -392,19 +404,35 @@ bool game_running();
 void append_about_page(XMLDocument &doc, XMLElement *list, const char *page);
 void append_qr_text(XMLDocument &doc, XMLElement *list, const char *page);
 void append_cheats(XMLDocument &doc, XMLElement *list);
+void append_patches(XMLDocument &doc, XMLElement *list);
 void append_packages(XMLDocument &doc, XMLElement *list);
 void append_queue(XMLDocument &doc, XMLElement *list);
 void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
-                     bool manager);
+                     bool manager, const std::string &folder = {});
 bool payload_manager_path(const std::string &path);
+void append_payload_folders(XMLDocument &doc, XMLElement *list);
+void append_plugin_folder(XMLDocument &doc, XMLElement *list,
+                          const std::string &folder);
+std::string storage_folder_title(std::string folder, const std::string &kind,
+                                 const char *label);
+void sort_storage_folders(std::vector<std::string> &folders,
+                          const std::string &kind);
+void add_storage_folder_row(XMLDocument &doc, XMLElement *list,
+                            const char *kind, const std::string &folder,
+                            const std::string &title, size_t count,
+                            const char *noun);
 bool has_manager_payloads();
 void append_plugins(XMLDocument &doc, XMLElement *list);
 
 std::vector<InstalledTitle> read_title_list();
 
+std::string hex_id(const char *prefix, const std::string &text);
+std::string decode_hex_id(const std::string &id, const char *prefix);
+
+void add_hen_debug_section(XMLDocument &doc, XMLElement *list);
+
 #ifdef __ORBIS__
 void append_footer(XMLDocument &doc, XMLElement *list);
-std::string decode_hex_id(const std::string &id, const char *prefix);
 std::vector<std::string> split_titles(const char *list);
 bool cheat_toggle_value(const std::string &id, bool &enabled);
 #endif

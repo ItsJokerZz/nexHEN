@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "daemon.h"
+#include "errors.h"
 #include "hooks.h"
 #include "log.h"
 #include "payload.h"
@@ -108,8 +109,8 @@ static void continue_services() {
       continue;
 
     if (kill(pid, SIGCONT))
-      hen_log(ERROR, "[Rest] Could not continue %s (pid %d): errno=%d",
-              kPausedServices[i], (int)pid, errno);
+      hen_log(ERROR, "[Rest] Could not continue %s (pid %d): %s",
+              kPausedServices[i], (int)pid, sce_error(errno).c_str());
   }
 }
 
@@ -147,7 +148,12 @@ static bool user_signed_in() {
     user_service_params init{0x100};
 
     initialized = true;
-    sceUserServiceInitialize(&init);
+    int rc = sceUserServiceInitialize(&init);
+
+    if (rc < 0 && (uint32_t)rc != 0x80960003)
+      hen_log(DEBUG, "[Rest] sceUserServiceInitialize failed: %s",
+              sce_error(rc).c_str());
+
     result = sceUserServiceGetForegroundUser(&user);
   }
 #endif
@@ -191,12 +197,17 @@ static void resume_after_rest(const char *why) {
 
   spawn_thread(revive_after_rest);
 
+  if (goldhen_loaded()) {
+    hen_log(INFO, "[Rest] GoldHEN is loaded; its ShellCore patches stay");
+    return;
+  }
+
   kstuff_set_logger([](const char *line) { hen_log(INFO, "%s", line); });
   kstuff_set_patch_hook(record_patch);
 
   if (kstuff_reapply_shellcore())
-    hen_log(ERROR, "[Rest] ShellCore patches were not re-checked: errno=%d",
-            errno);
+    hen_log(ERROR, "[Rest] ShellCore patches were not re-checked: %s",
+            sce_error(errno).c_str());
 #endif
 }
 

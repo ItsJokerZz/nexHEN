@@ -35,7 +35,7 @@ extern unsigned menu_add_hook, menu_insert_hook;
 extern unsigned power_terminate_hook;
 extern unsigned offline_panel_hook, library_focus_hook, library_area_hook,
     library_add_hook, quick_menu_items_hook, home_where_hook, home_where_old_hook,
-    settings_row_hook;
+    settings_row_hook, home_reorder_hook;
 extern void (*option_add)(MonoObject *, MonoString *, uint64_t, uint64_t,
                           MonoString *, MonoString *);
 
@@ -46,8 +46,9 @@ uint64_t pad_event_detour(uint64_t event, uint64_t b, uint64_t c, uint64_t d,
                           uint64_t e, uint64_t f);
 uint64_t option_quit_detour(MonoObject *factory, MonoString *title);
 uint64_t option_build_detour(MonoObject *factory);
-void option_add_detour(MonoObject *factory, MonoString *label, uint64_t first,
-                       uint64_t second, MonoString *title, MonoString *uri);
+MonoObject *option_add_detour(MonoObject *factory, MonoString *label,
+                              uint64_t first, uint64_t second,
+                              MonoString *title, MonoString *uri);
 uint64_t menu_add_detour(MonoObject *manager, MonoObject *element,
                          MonoString *where);
 uint64_t menu_insert_detour(MonoObject *manager, MonoObject *element,
@@ -58,6 +59,7 @@ void library_focus_detour(MonoObject *panel, bool focus);
 void library_add_detour(MonoObject *panel, int type);
 MonoString *home_where_detour(MonoObject *accessor, MonoObject *binds);
 MonoString *home_where_old_detour(MonoObject *accessor);
+void home_reorder_detour(MonoObject *list, int64_t delay);
 void library_area_detour(MonoObject *panel, void *area, void *focus,
                          void *animate);
 void settings_row_detour(MonoObject *list, MonoObject *element);
@@ -66,8 +68,9 @@ unsigned drop_psn_menu_items(MonoObject *list);
 void ps_plus_launch_detour(MonoObject *);
 MonoString *ps_plus_launch_url_detour(MonoObject *);
 void start_settings_detour(MonoObject *instance);
-extern unsigned ps_plus_text_hook;
+extern unsigned ps_plus_text_hook, ps_plus_signup_hook;
 MonoObject *ps_plus_panel_detour(MonoObject *plugin);
+MonoObject *ps_plus_signup_detour(MonoObject *plugin);
 void refresh_ps_plus_caption();
 MonoString *top_menu_string_detour(MonoString *name, MonoObject *list);
 void top_menu_image_detour(void *a, void *b, MonoString *uri, void *d, void *e,

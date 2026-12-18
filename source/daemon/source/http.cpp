@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
@@ -61,8 +62,8 @@ static size_t on_download_data(char *data, size_t size, size_t count,
   }
 
   if (!write_all(sink->file, data, bytes)) {
-    hen_log(ERROR, "[HTTP] Download write failed after %zu bytes: errno=%d",
-            sink->total, errno);
+    hen_log(ERROR, "[HTTP] Download write failed after %zu bytes: %s",
+            sink->total, sce_error(errno).c_str());
     sink->failed = true;
     return 0;
   }
@@ -150,8 +151,8 @@ static void trust_bundle(const sce_http_api &api) {
                          nullptr);
 
   if (rc < 0)
-    hen_log(WARN, "[HTTP] Loading %zu trusted roots failed (0x%x)", list.size(),
-            (unsigned)rc);
+    hen_log(WARN, "[HTTP] Loading %zu trusted roots failed (%s)", list.size(),
+            sce_error(rc).c_str());
 }
 
 static int accept_certificate() { return 0; }
@@ -183,8 +184,8 @@ static const sce_http_api *sce_http_client() {
     int rc = sceSysmoduleLoadModuleInternal(modules[i].id);
 
     if (rc)
-      hen_log(WARN, "[HTTP] sysmodule 0x%x did not load (0x%x)", modules[i].id,
-              (unsigned)rc);
+      hen_log(WARN, "[HTTP] sysmodule 0x%x did not load (%s)", modules[i].id,
+              sce_error(rc).c_str());
 
     if (!kernel_dynlib_handle(getpid(), modules[i].name, &handle))
       handles[i] = (int)handle;
@@ -227,26 +228,31 @@ static const sce_http_api *sce_http_client() {
   resolve_sdk_function(http, "sceHttpSetRecvTimeOut", api.recv_timeout);
   resolve_sdk_function(http, "sceHttpsLoadCert", api.load_cert);
 
-  api.net_init();
+  int net_rc = api.net_init();
+
+  if (net_rc < 0)
+    hen_log(DEBUG, "[HTTP] sceNetInit failed (%s)", sce_error(net_rc).c_str());
 
   int pool = api.net_pool_create(NAME, SCE_NET_POOL_SIZE, 0);
 
   if (pool < 0) {
-    hen_log(ERROR, "[HTTP] sceNetPoolCreate failed (0x%x)", (unsigned)pool);
+    hen_log(ERROR, "[HTTP] sceNetPoolCreate failed (%s)",
+            sce_error(pool).c_str());
     return nullptr;
   }
 
   int tls = api.ssl_init(SCE_SSL_POOL_SIZE);
 
   if (tls < 0) {
-    hen_log(ERROR, "[HTTP] sceSslInit failed (0x%x)", (unsigned)tls);
+    hen_log(ERROR, "[HTTP] sceSslInit failed (%s)", sce_error(tls).c_str());
     return nullptr;
   }
 
   api.context = api.http_init(pool, tls, SCE_HTTP_POOL_SIZE);
 
   if (api.context < 0) {
-    hen_log(ERROR, "[HTTP] sceHttpInit failed (0x%x)", (unsigned)api.context);
+    hen_log(ERROR, "[HTTP] sceHttpInit failed (%s)",
+            sce_error(api.context).c_str());
     return nullptr;
   }
 
@@ -293,15 +299,30 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
     bool done = false;
 
     if (tmpl >= 0) {
-      if (api->auto_redirect)
-        api->auto_redirect(tmpl, api->all_headers ? 0 : 1);
+      if (api->auto_redirect) {
+        int rc = api->auto_redirect(tmpl, api->all_headers ? 0 : 1);
 
-      if (api->header_max)
-        api->header_max(tmpl, SCE_HTTP_HEADER_MAX);
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetAutoRedirect failed (%s)",
+                  sce_error(rc).c_str());
+      }
 
-      if (api->ssl_callback)
-        api->ssl_callback(tmpl, reinterpret_cast<void *>(&accept_certificate),
-                          nullptr);
+      if (api->header_max) {
+        int rc = api->header_max(tmpl, SCE_HTTP_HEADER_MAX);
+
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetResponseHeaderMaxSize failed (%s)",
+                  sce_error(rc).c_str());
+      }
+
+      if (api->ssl_callback) {
+        int rc = api->ssl_callback(
+            tmpl, reinterpret_cast<void *>(&accept_certificate), nullptr);
+
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpsSetSslCallback failed (%s)",
+                  sce_error(rc).c_str());
+      }
 
       connection = api->create_connection(tmpl, url.c_str(), 0);
       result = connection;
@@ -315,17 +336,37 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
     }
 
     if (request >= 0) {
-      if (api->resolve_timeout)
-        api->resolve_timeout(request, SCE_HTTP_TIMEOUT_RESOLVE);
+      if (api->resolve_timeout) {
+        int rc = api->resolve_timeout(request, SCE_HTTP_TIMEOUT_RESOLVE);
 
-      if (api->connect_timeout)
-        api->connect_timeout(request, SCE_HTTP_TIMEOUT_CONNECT);
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetResolveTimeOut failed (%s)",
+                  sce_error(rc).c_str());
+      }
 
-      if (api->send_timeout)
-        api->send_timeout(request, SCE_HTTP_TIMEOUT_IO);
+      if (api->connect_timeout) {
+        int rc = api->connect_timeout(request, SCE_HTTP_TIMEOUT_CONNECT);
 
-      if (api->recv_timeout)
-        api->recv_timeout(request, SCE_HTTP_TIMEOUT_IO);
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetConnectTimeOut failed (%s)",
+                  sce_error(rc).c_str());
+      }
+
+      if (api->send_timeout) {
+        int rc = api->send_timeout(request, SCE_HTTP_TIMEOUT_IO);
+
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetSendTimeOut failed (%s)",
+                  sce_error(rc).c_str());
+      }
+
+      if (api->recv_timeout) {
+        int rc = api->recv_timeout(request, SCE_HTTP_TIMEOUT_IO);
+
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetRecvTimeOut failed (%s)",
+                  sce_error(rc).c_str());
+      }
 
       result = api->send_request(request, nullptr, 0);
     }
@@ -392,8 +433,8 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
       continue;
     }
 
-    hen_log(ERROR, "[HTTP] %s failed (status %d, code 0x%x)", url.c_str(),
-            status, (unsigned)result);
+    hen_log(ERROR, "[HTTP] %s failed (status %d, code %s)", url.c_str(),
+            status, sce_error(result).c_str());
 
     return false;
   }
@@ -414,7 +455,8 @@ bool Downloader::fetch(const char *url, const char *path, bool quiet) {
   int file = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
 
   if (file < 0) {
-    hen_log(ERROR, "[HTTP] Could not open %s", path);
+    hen_log(ERROR, "[HTTP] Could not open %s: %s", path,
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -515,9 +557,12 @@ bool start_update(const std::string &url, std::string &message) {
 
   pthread_t thread;
 
-  if (pthread_create(&thread, nullptr, update_thread, nullptr) != 0) {
+  int rc = pthread_create(&thread, nullptr, update_thread, nullptr);
+
+  if (rc != 0) {
     update_running = false;
-    hen_log(ERROR, "[Update] Could not start the update thread");
+    hen_log(ERROR, "[Update] Could not start the update thread: %s",
+            sce_error(rc).c_str());
     message = "Could not start the update thread";
 
     return false;

@@ -32,6 +32,8 @@ along with this program; see the file COPYING. If not, see
 std::vector<pkg_file_ident> plugin_rule_rows;
 #endif
 
+bool plugin_rows_pending = false;
+
 namespace {
 constexpr size_t kMaxTitleRows = 300;
 
@@ -199,6 +201,8 @@ void append_title_plugins(XMLDocument &doc, XMLElement *list,
   bool known = plugin_files(files);
   size_t count = 0;
 
+  plugin_rows_pending = !known;
+
 #ifdef __PROSPERO__
   plugin_rule_rows.clear();
 #endif
@@ -238,20 +242,11 @@ void append_title_plugins(XMLDocument &doc, XMLElement *list,
 }
 
 void append_plugins(XMLDocument &doc, XMLElement *list) {
-  const bool open = game_running();
-
-#ifdef __ORBIS__
-  if (open)
-    add_label(doc, list, "id_plugin_target",
-              "Running game: " + running_title_id());
-#endif
-#ifdef __PROSPERO__
-  xml_files.clear();
-#endif
-
   std::vector<PluginFile> files;
-  bool known = plugin_files(files);
-  size_t count = 0;
+  std::vector<std::string> folders;
+  const bool known = plugin_files(files);
+
+  plugin_rows_pending = !known;
 
   if (!files.empty()) {
     XMLElement *row =
@@ -265,8 +260,55 @@ void append_plugins(XMLDocument &doc, XMLElement *list) {
   }
 
   for (const PluginFile &file : files) {
+    const std::string folder = parent_dir(file.path);
+
+    if (std::find(folders.begin(), folders.end(), folder) == folders.end())
+      folders.push_back(folder);
+  }
+
+  sort_storage_folders(folders, "plugins");
+
+  for (const std::string &folder : folders)
+    add_storage_folder_row(doc, list, kPluginFolderKey, folder,
+                           storage_folder_title(folder, "plugins", "Plugins"),
+                           std::count_if(files.begin(), files.end(),
+                                         [&](const PluginFile &file) {
+                                           return parent_dir(file.path) ==
+                                                  folder;
+                                         }),
+                           "plugin");
+
+  if (files.empty())
+    add_label(doc, list, "id_no_plugins_label",
+              known ? "No plugins found in " + display_dir(PLUGIN_DIR) +
+                          ", /data/plugins or plugins on a drive"
+                    : std::string("Plugin list loading; reopen Toolbox"));
+}
+
+void append_plugin_folder(XMLDocument &doc, XMLElement *list,
+                          const std::string &folder) {
+  const bool open = game_running();
+
+#ifdef __ORBIS__
+  if (open)
+    add_label(doc, list, "id_plugin_target",
+              "Running game: " + running_title_id());
+#endif
+#ifdef __PROSPERO__
+  xml_files.clear();
+#endif
+
+  std::vector<PluginFile> files;
+  size_t count = 0;
+
+  plugin_rows_pending = !plugin_files(files) || !open;
+
+  for (const PluginFile &file : files) {
     if (!open || count >= kMaxRows)
       break;
+
+    if (parent_dir(file.path) != folder)
+      continue;
 
     const std::string id = row_id(kPluginPrefix, file.name, count);
     bool enabled = false;
@@ -288,11 +330,12 @@ void append_plugins(XMLDocument &doc, XMLElement *list) {
     count++;
   }
 
-  if (files.empty())
+  if (!open)
     add_label(doc, list, "id_no_plugins_label",
-              known ? "No plugins found in " + display_dir(PLUGIN_DIR) +
-                          ", /data/plugins or plugins on a drive"
-                    : std::string("Plugin list loading; reopen Toolbox"));
+              "Start a game to load these plugins");
+  else if (!count)
+    add_label(doc, list, "id_no_plugins_label",
+              "No plugins found in " + folder);
 }
 
 std::vector<InstalledTitle> read_title_list() {

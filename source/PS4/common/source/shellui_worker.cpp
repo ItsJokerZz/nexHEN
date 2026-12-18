@@ -37,6 +37,7 @@ along with this program; see the file COPYING. If not, see
 #include <ps4/kernel.h>
 #include <ps4/klog.h>
 
+#include "errors.h"
 #include "globals.h"
 #include "hooks.h"
 #include "log.h"
@@ -84,9 +85,14 @@ static void *release_late_stop(void *argument) {
 
 static void late_stop(pid_t pid) {
   pthread_t thread;
+  int result = pthread_create(&thread, nullptr, release_late_stop,
+                              (void *)(intptr_t)pid);
 
-  if (pthread_create(&thread, nullptr, release_late_stop,
-                     (void *)(intptr_t)pid)) {
+  if (result) {
+    hen_log(WARN,
+            "[Inject] Could not start the late-stop thread: %s; waiting here "
+            "instead",
+            sce_error(result).c_str());
     release_late_stop((void *)(intptr_t)pid);
     return;
   }
@@ -522,7 +528,8 @@ static int install_features(pid_t pid, uintptr_t address,
                                 : prepare_patch(pid, &f->code.patch);
 
     if (prepared) {
-      LOG_PRINTF("[Mono] Feature %u preparation failed: errno=%d\n", i, errno);
+      LOG_PRINTF("[Mono] Feature %u preparation failed: %s\n", i,
+                 sce_error(errno).c_str());
 
       if (f->kind == 1 && f->code.hook.trampoline)
         write_feature(pid, address, i, f);
@@ -552,7 +559,8 @@ static int install_features(pid_t pid, uintptr_t address,
 
     if (f->kind == 1 ? commit_detour(pid, &f->code.hook)
                      : commit_patch(pid, &f->code.patch)) {
-      LOG_PRINTF("[Mono] Feature %u patch failed: errno=%d\n", i, errno);
+      LOG_PRINTF("[Mono] Feature %u patch failed: %s\n", i,
+                 sce_error(errno).c_str());
       return -1;
     }
   }
@@ -665,8 +673,8 @@ static int install_ui_hook(pid_t pid, uintptr_t address,
 
   for (int attempt = 0; attempt < 30; ++attempt) {
     if (attach_shell(pid)) {
-      LOG_PRINTF("[Mono] Could not stop SceShellUI for the UI hook: errno=%d\n",
-                 errno);
+      LOG_PRINTF("[Mono] Could not stop SceShellUI for the UI hook: %s\n",
+                 sce_error(errno).c_str());
       return -1;
     }
 
@@ -729,9 +737,9 @@ static int install_ui_hook(pid_t pid, uintptr_t address,
 
     if (detach_shell(pid)) {
       hen_log(ERROR,
-              "[Mono] Could not resume SceShellUI (pid %d) after the UI hook: "
-              "errno=%d",
-              (int)pid, errno);
+              "[Mono] Could not resume SceShellUI (pid %d) after the UI "
+              "hook: %s",
+              (int)pid, sce_error(errno).c_str());
       return -1;
     }
 
@@ -902,8 +910,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
   if (attach_shell(pid)) {
     hen_log(ERROR,
             "[Inject] Could not stop SceShellUI (pid %d) for the libkernel "
-            "scan: errno=%d",
-            (int)pid, errno);
+            "scan: %s",
+            (int)pid, sce_error(errno).c_str());
     return -1;
   }
 
@@ -941,8 +949,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
   if (detach_shell(pid)) {
     hen_log(ERROR,
             "[Inject] Could not resume SceShellUI (pid %d) after the libkernel "
-            "scan: errno=%d",
-            (int)pid, errno);
+            "scan: %s",
+            (int)pid, sce_error(errno).c_str());
     return -1;
   }
 
@@ -953,9 +961,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
 
   if (attach_shell(pid)) {
     hen_log(ERROR,
-            "[Inject] Could not stop SceShellUI (pid %d) to map the worker: "
-            "errno=%d",
-            (int)pid, errno);
+            "[Inject] Could not stop SceShellUI (pid %d) to map the worker: %s",
+            (int)pid, sce_error(errno).c_str());
     return -1;
   }
 
@@ -983,8 +990,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
   if (memory == -1) {
     hen_log(ERROR,
             "[Inject] Could not allocate the bootstrap context (%zu bytes) in "
-            "pid %d: errno=%d",
-            PAGE_SIZE + stack_size, (int)pid, errno);
+            "pid %d: %s",
+            PAGE_SIZE + stack_size, (int)pid, sce_error(errno).c_str());
     goto done;
   }
 
@@ -995,8 +1002,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
   if (pt_copyin(pid, &context, memory, sizeof(context))) {
     hen_log(ERROR,
             "[Inject] Could not write the bootstrap context at %#llx in pid "
-            "%d: errno=%d",
-            (unsigned long long)memory, (int)pid, errno);
+            "%d: %s",
+            (unsigned long long)memory, (int)pid, sce_error(errno).c_str());
     goto done;
   }
 
@@ -1018,8 +1025,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
 
   if (create_result) {
     submitted = 0;
-    LOG_PRINTF("[Inject] Bootstrap pthread creation failed: %#lx\n",
-               (unsigned long)create_result);
+    LOG_PRINTF("[Inject] Bootstrap pthread creation failed: %s\n",
+               sce_error((int)create_result).c_str());
     goto done;
   }
 
@@ -1061,8 +1068,8 @@ done:
           return -1;
 
         LOG_PRINTF(
-            "[Inject] ShellUI worker acknowledged startup; notification=%#x\n",
-            context.notification_result);
+            "[Inject] ShellUI worker acknowledged startup; notification=%s\n",
+            sce_error(context.notification_result).c_str());
 
         return 0;
       }
@@ -1071,8 +1078,8 @@ done:
     }
 
     LOG_PRINTF(
-        "[Inject] Worker not ready: stage=%u create_result=%#x; no retry\n",
-        context.ready, context.create_result);
+        "[Inject] Worker not ready: stage=%u create_result=%s; no retry\n",
+        context.ready, sce_error(context.create_result).c_str());
     errno = ETIMEDOUT;
 
     return -1;
@@ -1112,9 +1119,8 @@ int worker_stop(pid_t pid, uintptr_t address) {
 
     if (attach_shell(pid)) {
       hen_log(ERROR,
-              "[Unload] Could not stop SceShellUI (pid %d) on pass %d: "
-              "errno=%d",
-              (int)pid, i, errno);
+              "[Unload] Could not stop SceShellUI (pid %d) on pass %d: %s",
+              (int)pid, i, sce_error(errno).c_str());
       return -1;
     }
 
@@ -1136,8 +1142,8 @@ int worker_stop(pid_t pid, uintptr_t address) {
 
       if (restore_features(pid, address, &context)) {
         hen_log(ERROR,
-                "[Unload] Could not restore the %u hooks and patches: errno=%d",
-                context.feature_count, errno);
+                "[Unload] Could not restore the %u hooks and patches: %s",
+                context.feature_count, sce_error(errno).c_str());
         detach_shell(pid);
         return -1;
       }
@@ -1206,10 +1212,11 @@ int worker_stop(pid_t pid, uintptr_t address) {
       return -1;
   }
 
-  LOG_PRINTF("[Unload] Timed out: ready=%u worker tid=%ld result=%ld errno=%d "
-             "bootstrap tid=%ld result=%ld errno=%d\n",
-             context.ready, context.worker_tid, worker, worker_error,
-             bootstrap_tid, bootstrap, bootstrap_error);
+  LOG_PRINTF("[Unload] Timed out: ready=%u worker tid=%ld result=%ld %s "
+             "bootstrap tid=%ld result=%ld %s\n",
+             context.ready, context.worker_tid, worker,
+             sce_error(worker_error).c_str(), bootstrap_tid, bootstrap,
+             sce_error(bootstrap_error).c_str());
   errno = ETIMEDOUT;
 
   return -1;

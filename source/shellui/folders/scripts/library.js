@@ -86,6 +86,11 @@ along with this program; see the file COPYING. If not, see
       NX.log("folders library", text);
   }
 
+  function debug(text) {
+    if (NX)
+      NX.trace("folders library", text);
+  }
+
   if (!NX)
     return;
 
@@ -122,9 +127,7 @@ along with this program; see the file COPYING. If not, see
   var guessed = null;
   var refreshTimer = null;
   var reported = {};
-  var textsSeen = 0;
   var tilesSeen = 0;
-  var TEXT_LIMIT = 150;
   var TILE_LIMIT = 4;
 
   log("starting on " + access.kind + ", instance " + instance + ", version " +
@@ -151,7 +154,7 @@ along with this program; see the file COPYING. If not, see
       return;
 
     reported[what] = true;
-    log(text || what);
+    debug(text || what);
   }
 
   function describeRow(row) {
@@ -278,7 +281,7 @@ along with this program; see the file COPYING. If not, see
 
     if (!titles) {
       if (active)
-        log("folder cleared");
+        debug("folder cleared");
 
       active = null;
       return;
@@ -303,12 +306,12 @@ along with this program; see the file COPYING. If not, see
       }
 
     if (count !== list.length)
-      log("ignored " + (list.length - count) + " of " + list.length +
+      debug("ignored " + (list.length - count) + " of " + list.length +
           " id(s) in " + NX.show(titles, 300));
 
     active = {key: key, name: name, wanted: wanted};
     sortApplied = "";
-    log("showing " + name + " (" + count + " title(s)) in " + space +
+    debug("showing " + name + " (" + count + " title(s)) in " + space +
         ", from " + from);
     trace("wanted", name + " wants " + Object.keys(wanted).join(","));
   }
@@ -369,14 +372,14 @@ along with this program; see the file COPYING. If not, see
       return true;
 
     if (!isAccessor(A, "ConceptBrowseItemAccessor", trusted)) {
-      log("not the concept list: " + describeAccessor(A));
+      debug("not the concept list: " + describeAccessor(A));
       return false;
     }
 
     var getItems = A.getItems;
     var getTotalCount = A.getTotalCount;
 
-    log("concept list is " + describeAccessor(A));
+    debug("concept list is " + describeAccessor(A));
 
     A.getTotalCount = function () {
       var raw = getTotalCount.apply(A, arguments);
@@ -407,7 +410,7 @@ along with this program; see the file COPYING. If not, see
       return true;
 
     if (!isAccessor(A, "AppBrowseItemAccessor", trusted)) {
-      log("not the app list: " + describeAccessor(A));
+      debug("not the app list: " + describeAccessor(A));
       return false;
     }
 
@@ -415,7 +418,7 @@ along with this program; see the file COPYING. If not, see
     var getTotalCount = A.getTotalCount;
     var setSearchCondition = A.setSearchCondition;
 
-    log("app list is " + describeAccessor(A));
+    debug("app list is " + describeAccessor(A));
 
     if (!trackListeners(A, ICON_TABLE))
       log("app list has no setEventListener, refreshes will not reach it");
@@ -438,11 +441,6 @@ along with this program; see the file COPYING. If not, see
           for (var i = 0; i < items.length; i++)
             if (items[i] && keep(items[i]))
               out.push(items[i]);
-
-          trace("scan|page|" + shape,
-                "scan page at " + offset + " of " + total + ", asked " +
-                    PAGE + " -> " + describeItems(res) + ", " + out.length +
-                    " kept so far");
 
           var next = offset + items.length;
 
@@ -530,7 +528,8 @@ along with this program; see the file COPYING. If not, see
               TITLE_ID.test(out[i].titleId) &&
               !FOLDER_ID.test(out[i].titleId) &&
               typeof out[i].deeplinkUri === "string" &&
-              out[i].deeplinkUri.indexOf(STORE_HUB) === 0) {
+              (out[i].deeplinkUri.indexOf(STORE_HUB) === 0 ||
+               out[i].deeplinkUri === LAUNCH_URI + out[i].titleId)) {
             out[i] = NX.copy(out[i]);
             out[i].deeplinkUri = LAUNCH_URI + out[i].titleId;
 
@@ -704,7 +703,7 @@ along with this program; see the file COPYING. If not, see
           guessed = null;
 
           if (counted !== list.length) {
-            log("the count of " + counted +
+            debug("the count of " + counted +
                 " was read before the list's fields were known, the list has " +
                 list.length + " row(s), refreshing");
             schedule();
@@ -785,7 +784,7 @@ along with this program; see the file COPYING. If not, see
       return;
 
     typedSearch = next;
-    log(typedSearch ? "searching for \"" + typedSearch + "\"" : "search cleared");
+    debug(typedSearch ? "searching for \"" + typedSearch + "\"" : "search cleared");
     view = null;
     schedule();
   };
@@ -823,7 +822,7 @@ along with this program; see the file COPYING. If not, see
 
       searchParts = {Button: buttons[0].exports.IconButton,
                      View: natives[0].exports.View};
-      log("search button built from modules " + buttons[0].id + " and " +
+      debug("search button built from modules " + buttons[0].id + " and " +
           natives[0].id);
     }
 
@@ -1052,7 +1051,7 @@ along with this program; see the file COPYING. If not, see
   function noteText(type) {
     if (!textType && type && type.displayName === "Text") {
       textType = type;
-      log("title ID text taken from a text element");
+      debug("title ID text taken from a text element");
     }
   }
 
@@ -1067,7 +1066,7 @@ along with this program; see the file COPYING. If not, see
     for (var i = 0; i < found.length && !textType; i++)
       if (found[i].exports.Text) {
         textType = found[i].exports.Text;
-        log("title ID text taken from module " + found[i].id);
+        debug("title ID text taken from module " + found[i].id);
       }
 
     if (!textType)
@@ -1309,7 +1308,7 @@ along with this program; see the file COPYING. If not, see
 
     if (!tabBarSeen) {
       tabBarSeen = true;
-      log("tab bar element hidden, opacity value " +
+      debug("tab bar element hidden, opacity value " +
           (tabBarOpacity ? "replaced" : NX.show(shown, 60)));
     }
 
@@ -1476,7 +1475,7 @@ along with this program; see the file COPYING. If not, see
       if (React.default && React.default.createElement === create)
         React.default.createElement = wrapped;
 
-      log("tab bar hidden: " + (React.createElement === wrapped));
+      debug("tab bar hidden: " + (React.createElement === wrapped));
     } catch (e) {
       log("hiding the tab bar failed: " + e);
     }
@@ -1533,12 +1532,6 @@ along with this program; see the file COPYING. If not, see
 
       var text = translate.apply(this, arguments);
 
-      if (active && textsSeen < TEXT_LIMIT && !reported["text|" + key]) {
-        textsSeen++;
-        once("text|" + key,
-             "text asked in a folder: " + key + " = " + NX.show(text, 60));
-      }
-
       if ((PLAY_LABELS[text] || PLAY_KEYS[key]) &&
           (space === "game" || space === "media")) {
         if (selectionIsRunning(g.__nexhenRunningTitle))
@@ -1569,7 +1562,7 @@ along with this program; see the file COPYING. If not, see
       try {
         var done = work(exports, id);
 
-        log(what + " " + (done ? "patched" : "not patched") + " in module " + id);
+        debug(what + " " + (done ? "patched" : "not patched") + " in module " + id);
       } catch (e) {
         log("patching " + what + " failed in module " + id + ": " + e);
       }
@@ -1855,7 +1848,7 @@ along with this program; see the file COPYING. If not, see
   var chain = 0;
 
   function runningChanged(title) {
-    log("running title now " + (title || "<none>") + ", folder " + !!active);
+    debug("running title now " + (title || "<none>") + ", folder " + !!active);
 
     if (!active || typeof g.setTimeout !== "function") {
       refresh();
@@ -1912,7 +1905,7 @@ along with this program; see the file COPYING. If not, see
           shown = !!value;
 
           if (changed) {
-            log("title IDs on tiles " + (shown ? "on" : "off"));
+            debug("title IDs on tiles " + (shown ? "on" : "off"));
             spaceRows();
             schedule();
           }
@@ -1954,7 +1947,7 @@ along with this program; see the file COPYING. If not, see
       return;
 
     searching = now;
-    log("search " + (now ? "started" : "ended"));
+    debug("search " + (now ? "started" : "ended"));
     schedule();
   }
 
@@ -2072,7 +2065,7 @@ along with this program; see the file COPYING. If not, see
 
     if ((appData || conceptData) && tilesSeen < TILE_LIMIT) {
       tilesSeen++;
-      log("tile data " + tilesSeen + ": app " + NX.show(appData, 240) +
+      debug("tile data " + tilesSeen + ": app " + NX.show(appData, 240) +
           ", concept " + NX.show(conceptData, 240));
     }
 
@@ -2166,7 +2159,7 @@ along with this program; see the file COPYING. If not, see
 
     if (!active) {
       refresh();
-      log("synced version " + next + ", " + folders.length + " folder(s)");
+      debug("synced version " + next + ", " + folders.length + " folder(s)");
 
       return;
     }
@@ -2199,7 +2192,7 @@ along with this program; see the file COPYING. If not, see
       refresh();
     }
 
-    log("synced version " + next + ", " + active.name + " has " +
+    debug("synced version " + next + ", " + active.name + " has " +
         titles.length + " title(s), " + listeners.length + " list(s) refreshed");
   };
 

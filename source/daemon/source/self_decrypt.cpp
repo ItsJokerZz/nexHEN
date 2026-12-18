@@ -24,6 +24,7 @@ along with this program; see the file COPYING. If not, see
 #include "daemon.h"
 #include "self.h"
 
+#include "errors.h"
 #include "log.h"
 #include "system.h"
 #include "system_includes.h"
@@ -220,14 +221,14 @@ Result decrypt_file(const std::string &source, const std::string &target) {
 
     if (mapped == MAP_FAILED) {
       hen_log(WARN, "[Decrypt] Segment %d of %s did not map: %s", i,
-              source.c_str(), strerror(errno));
+              source.c_str(), sce_error(errno).c_str());
       ok = false;
       break;
     }
 
     if (mlock(mapped, phdr.p_filesz)) {
-      hen_log(WARN, "[Decrypt] Segment %d of %s did not decrypt", i,
-              source.c_str());
+      hen_log(WARN, "[Decrypt] Segment %d of %s did not decrypt: %s", i,
+              source.c_str(), sce_error(errno).c_str());
       ok = false;
     } else {
       memcpy(out.data() + phdr.p_offset, mapped, phdr.p_filesz);

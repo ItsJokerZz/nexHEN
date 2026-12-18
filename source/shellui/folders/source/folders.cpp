@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "json.h"
 
+#include "errors.h"
 #include "globals.h"
 #include "ipc.h"
 #include "log.h"
@@ -28,9 +29,11 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "folders.h"
 #include "funcs.h"
+#include "helpers.h"
 #include "nav_patch.h"
 #include "process.h"
 #include "shellui_hooks.h"
+#include "ui.h"
 #include "utilities.h"
 
 #include <atomic>
@@ -211,7 +214,7 @@ bool save_folders(const std::vector<Folder> &folders) {
 
   if (!file) {
     hen_log(ERROR, "[Folders] Could not create %s: %s", temp.c_str(),
-            strerror(errno));
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -222,12 +225,12 @@ bool save_folders(const std::vector<Folder> &folders) {
   if (!written || rename(temp.c_str(), HOME_FOLDERS_FILE) != 0) {
     hen_log(ERROR, "[Folders] Could not %s %s: %s",
             written ? "move the new list to" : "write", HOME_FOLDERS_FILE,
-            strerror(errno));
+            sce_error(errno).c_str());
     remove(temp.c_str());
     return false;
   }
 
-  hen_log(INFO, "[Folders] Saved %s", describe_folders(folders).c_str());
+  hen_log(DEBUG, "[Folders] Saved %s", describe_folders(folders).c_str());
 
   return true;
 }
@@ -274,7 +277,7 @@ void folders_changed() {
     return;
   }
 
-  hen_log(INFO, "[Folders] Now at version %u, waiting for the apps to sync",
+  hen_log(DEBUG, "[Folders] Now at version %u, waiting for the apps to sync",
           folders_version);
 
   sync_pending = true;
@@ -551,8 +554,13 @@ bool open_keyboard(const std::string &name) {
   uint16_t length = kMaxNameBytes;
   ImePosition position = {960.0f, 540.0f, kImeCenter, kImeCenter};
 
-  if (!sceUserServiceGetForegroundUser(&user))
+  int status = sceUserServiceGetForegroundUser(&user);
+
+  if (!status)
     set_field(settings, "UserId", &user);
+  else
+    hen_log(WARN, "[Folders] sceUserServiceGetForegroundUser failed: %s",
+            sce_error(status).c_str());
 
   set_field(settings, "ImeType", &window);
   set_field(settings, "MaxStringLength", &length);
@@ -568,13 +576,13 @@ bool open_keyboard(const std::string &name) {
   int code = ok ? MonoResult<int>(result) : -1;
 
   if (!ok || code < 0) {
-    hen_log(ERROR, "[Folders] The keyboard did not open (%s, 0x%x)",
-            ok ? "refused" : "call failed", (unsigned)code);
+    hen_log(ERROR, "[Folders] The keyboard did not open (%s, %s)",
+            ok ? "refused" : "call failed", sce_error(code).c_str());
     invoke_managed(find_method(client_class, "Close", 0), client.get());
     return false;
   }
 
-  hen_log(INFO, "[Folders] Keyboard open for %s", name.c_str());
+  hen_log(DEBUG, "[Folders] Keyboard open for %s", name.c_str());
   keyboard_client = mono_gchandle_new(client.get(), 0);
   keyboard_queue = mono_gchandle_new(queue.get(), 0);
   keyboard_text = name;
@@ -880,9 +888,13 @@ void run_go_home() {
     hen_log(INFO, "[Folders] The open folder emptied, going home");
 
     pthread_t thread;
+    int result = pthread_create(&thread, nullptr, leave_folder_thread, nullptr);
 
-    if (!pthread_create(&thread, nullptr, leave_folder_thread, nullptr))
+    if (!result)
       pthread_detach(thread);
+    else
+      hen_log(WARN, "[Folders] Could not start the go-home thread: %s",
+              sce_error(result).c_str());
   }
 
   if (!go_home || !boot_available())
@@ -914,7 +926,7 @@ std::vector<FolderOption> folder_options(const std::string &title) {
   std::string suffix = "&titleid=" + title;
 
   if (current >= 0) {
-    hen_log(INFO, "[Folders] Options for %s: it is in %s, offering Remove",
+    hen_log(DEBUG, "[Folders] Options for %s: it is in %s, offering Remove",
             title.c_str(), folders[current].name.c_str());
     options.push_back({"MENU_ID_FOLDER_REMOVE",
                        "★ Remove from " + folders[current].name,
@@ -922,7 +934,7 @@ std::vector<FolderOption> folder_options(const std::string &title) {
     return options;
   }
 
-  hen_log(INFO, "[Folders] Options for %s: in no folder, offering Add (%s)",
+  hen_log(DEBUG, "[Folders] Options for %s: in no folder, offering Add (%s)",
           title.c_str(), describe_folders(folders).c_str());
   options.push_back(
       {"MENU_ID_FOLDER_PICK", "★ Add to Folder", prefix + "Pick" + suffix});
@@ -949,7 +961,7 @@ FolderUri handle_folder_uri(const std::string &uri) {
   std::string result;
   bool emptied = false;
 
-  hen_log(INFO, "[Folders] Action %s with %s", uri.c_str() + at,
+  hen_log(DEBUG, "[Folders] Action %s with %s", uri.c_str() + at,
           describe_folders(folders).c_str());
 
   if (action.starts_with("Pick")) {
@@ -1102,7 +1114,7 @@ static void *title_versions_thread(void *) {
       if (text != versions_text) {
         versions_text = text;
         versions_generation++;
-        hen_log(INFO, "[Folders] Got the app version of %lu title(s)",
+        hen_log(DEBUG, "[Folders] Got the app version of %lu title(s)",
                 (unsigned long)versions.size());
       }
     }
@@ -1120,11 +1132,15 @@ static void refresh_title_versions() {
     return;
 
   pthread_t thread;
+  int result = pthread_create(&thread, nullptr, title_versions_thread, nullptr);
 
-  if (pthread_create(&thread, nullptr, title_versions_thread, nullptr))
+  if (result) {
+    hen_log(WARN, "[Folders] Could not start the app version thread: %s",
+            sce_error(result).c_str());
     versions_busy = false;
-  else
+  } else {
     pthread_detach(thread);
+  }
 }
 
 static std::string title_versions_data() {
@@ -1141,7 +1157,7 @@ std::string home_folders_data(unsigned *version) {
   if (version)
     *version = folders_version;
 
-  hen_log(INFO, "[Folders] Giving a new app version %u: %s", folders_version,
+  hen_log(DEBUG, "[Folders] Giving a new app version %u: %s", folders_version,
           describe_folders(folders).c_str());
   refresh_title_versions();
 
@@ -1174,7 +1190,7 @@ std::string home_folders_update(unsigned instance, unsigned seen,
     refresh_title_versions();
   }
 
-  hen_log(INFO,
+  hen_log(DEBUG,
           "[Folders] Updating instance %u: it has version %u, the list is at "
           "%u, running app %s%s",
           instance, seen, folders_version, state.c_str(),
@@ -1196,7 +1212,7 @@ void home_folders_synced(unsigned version) {
 
   if (version == folders_version) {
     if (sync_pending)
-      hen_log(INFO, "[Folders] The home screen took version %u", version);
+      hen_log(DEBUG, "[Folders] The home screen took version %u", version);
 
     sync_pending = false;
   }
@@ -1209,7 +1225,7 @@ void remember_folder_options(const std::string &title) {
     return;
   }
 
-  hen_log(INFO, "[Folders] Options pressed on %s", title.c_str());
+  hen_log(DEBUG, "[Folders] Options pressed on %s", title.c_str());
 
   std::lock_guard<std::mutex> guard(folders_lock);
 
@@ -1242,7 +1258,7 @@ FolderMenuStep folder_menu_step(const std::string &title,
   if (!title.empty() && title != options_title)
     return FolderMenuStep::None;
 
-  hen_log(INFO, "[Folders] Building the folder menu for %s",
+  hen_log(DEBUG, "[Folders] Building the folder menu for %s",
           options_title.c_str());
 
   if (folder_title)
@@ -1279,6 +1295,22 @@ void pick_new_folder() {
   }
 
   std::lock_guard<std::mutex> guard(folders_lock);
+
+  if (load_folders().size() >= kMaxFolders) {
+    hen_log(WARN, "[Folders] No room for a new folder for %s; %zu is the limit",
+            title.c_str(), kMaxFolders);
+
+    const std::string limit = "You already have the most folders " NAME
+                              " supports (" +
+                              std::to_string(kMaxFolders) + ").";
+    const std::string notice =
+        limit + " Delete a folder or move games into an existing one.";
+
+    if (!show_message_dialog(current_setting_page(), "Folders", notice.c_str(),
+                             "OK"))
+      ui_notify(limit.c_str());
+    return;
+  }
 
   hen_log(INFO, "[Folders] New folder for %s waits for its name",
           title.c_str());

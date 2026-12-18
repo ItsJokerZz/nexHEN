@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
@@ -31,8 +32,11 @@ along with this program; see the file COPYING. If not, see
 bool spawn_thread(void *(*entry)(void *)) {
   pthread_t thread;
 
-  if (pthread_create(&thread, nullptr, entry, nullptr)) {
-    hen_log(ERROR, "[Daemon] A worker thread could not be started");
+  int rc = pthread_create(&thread, nullptr, entry, nullptr);
+
+  if (rc) {
+    hen_log(ERROR, "[Daemon] A worker thread could not be started: %s",
+            sce_error(rc).c_str());
     return false;
   }
 
@@ -81,6 +85,8 @@ void daemon_idle() {
     hen_log(INFO, "[Mounts] %s", result.c_str());
 
   mount_error = failed ? result : "";
+
+  reap_sandboxes();
 
   autoload_plugins();
 #endif
@@ -154,7 +160,8 @@ void arm_disc_pass() {
   int fd = open(DISC_PASS_MARKER, O_WRONLY | O_CREAT | O_TRUNC, 0666);
 
   if (fd < 0) {
-    hen_log(ERROR, "[Disc] Could not arm the disc pass: %s", strerror(errno));
+    hen_log(ERROR, "[Disc] Could not arm the disc pass: %s",
+            sce_error(errno).c_str());
     return;
   }
 
@@ -232,8 +239,8 @@ bool apply_update(const char *path, std::string &message) {
 
   if (rename(path, UPDATE_FILE))
     hen_log(WARN,
-            "[Update] Could not keep the update as " UPDATE_FILE ": errno=%d",
-            errno);
+            "[Update] Could not keep the update as " UPDATE_FILE ": %s",
+            sce_error(errno).c_str());
 
   notify("Starting the update...");
 

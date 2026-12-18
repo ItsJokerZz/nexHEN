@@ -83,7 +83,8 @@ OBJECTS    += $(PLATFORM_C:$(PLATFORM_SRC)/%=$(OBJ)/source/%.o) $(PLATFORM_CPP:$
 TINYXML2_OBJ := $(OBJ)/deps/tinyxml2.cpp.o
 HDE64_OBJ    := $(OBJ)/deps/hde64.c.o
 AES_OBJ      := $(OBJ)/deps/aes.c.o
-OBJECTS      += $(TINYXML2_OBJ) $(HDE64_OBJ) $(AES_OBJ)
+ZLIB_OBJ     := $(addprefix $(OBJ)/deps/zlib/,adler32.c.o crc32.c.o inffast.c.o inflate.c.o inftrees.c.o zutil.c.o)
+OBJECTS      += $(TINYXML2_OBJ) $(HDE64_OBJ) $(AES_OBJ) $(ZLIB_OBJ)
 
 TEMPLATES    := $(wildcard assets/*.ini)
 TEMPLATE_OBJ := $(TEMPLATES:assets/%=$(OBJ)/assets/%.o)
@@ -151,6 +152,10 @@ $(OBJ)/assets/%.ini.o: assets/%.ini
 $(AES_OBJ): $(TINYAES_DIR)/aes.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MT $@ -c $< -o $@
+
+$(OBJ)/deps/zlib/%.c.o: $(ZLIB_DIR)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(filter-out -Werror,$(CFLAGS)) -w -MT $@ -c $< -o $@
 
 $(HDE64_OBJ): $(HDE_DIR)/hde64.c
 	@mkdir -p $(dir $@)

@@ -309,6 +309,7 @@ bool detour_mono_methods() {
   }
 
   hook_title_id_setting();
+  watch_debug_notifications();
 
   if (!detour_mono_method(pui_img, "Sce.PlayStation.PUI", "Application",
                           "Update", 0, OnRender_orig,

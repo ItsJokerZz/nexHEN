@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "system.h"
@@ -268,6 +269,8 @@ void rescan_storage(bool limited) {
     for (int index = 0; index < 8; index++)
       walk_storage(family + std::to_string(index), storage_packages, walk);
 
+  walk_storage("/mnt/disc", storage_packages, walk);
+
   for (const std::string &folder : nested_storage_folders("payloads"))
     walk_storage(folder, storage_payloads, walk);
 
@@ -320,8 +323,11 @@ void start_storage_scan() {
 
   pthread_t thread;
 
-  if (pthread_create(&thread, nullptr, storage_scan_thread, nullptr)) {
-    hen_log(ERROR, "[Storage] The scan thread could not be started");
+  int rc = pthread_create(&thread, nullptr, storage_scan_thread, nullptr);
+
+  if (rc) {
+    hen_log(ERROR, "[Storage] The scan thread could not be started: %s",
+            sce_error(rc).c_str());
     storage_scan_queued = false;
     storage_scan_done = true;
     return;

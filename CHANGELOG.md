@@ -21,6 +21,86 @@ along with this program; see the file COPYING. If not, see
 Every release of nexHEN, newest first. Changes apply to both consoles unless marked **PS4** or **PS5**.
 
 <details>
+<summary><strong>v1.50 (PS4 build # & PS5 build #) [NIGHTLY]</strong></summary>
+
+### Cheats & Patches
+
+- Cheats is now **Cheats & Patches** everywhere it appears: the toolbox, the quick menu, the Control Center, the controller shortcut, and a game's options menu, where the entry is now **★ Cheats & Patches**.
+- New **Patches** page inside Cheats & Patches, with a switch for each patch that fits the installed version of the game. A patch you turn on is applied the next time the game starts, before any plugin loads, and a notification says how many were applied.
+- Patches use the XML format of [ps-patch-system](https://github.com/illusionyy/ps-patch-system) and GoldHEN, so existing patch files work as they are. Every line type is supported, including pattern searches and code caves.
+- The older JSON and YML patch files from PS-Game-Patch work too. A patch file can be named by title ID, or by game with the title IDs listed inside it, such as `EldenRing-Orbis.yml`.
+- **Download Patches** gets the latest patches from [PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch) into `/data/nexHEN/patches`. The PS4 keeps the PS4 patches, and the PS5 keeps the patches for both consoles.
+- Patch files are also read from `/data/GoldHEN/patches/xml`, `/data/GoldHEN/patches/json`, `/data/GoldHEN/patches/yml`, `/data/user/patches/xml_orbis` and `/data/user/patches/xml_prospero`.
+- Opened from a game's options menu, the Patches page shows that game's patches even when it isn't running. Opened any other way, it shows the running game's.
+- The patches you turn on are kept until the console is turned off or restarted. They are applied to a game while it runs and stay applied until that game closes; turning one off stops it being applied the next time the game starts, without undoing it in the running game.
+
+### Package installer
+
+- Packages on a disc are listed under **Disc** in the Package Installer and install like packages on a USB drive.
+- A package's row now updates while it installs and shows when it's done, instead of staying on its first status.
+- A drive with more than 64 packages now has **Previous Page** and **Next Page** rows, so every package can be picked. Before, only the first 64 were listed.
+- Package uploads show their upload speed, and packages installed from a URL show their download speed, both on the web page and in the toolbox Package Queue.
+- **PS4:** Plugins and homebrew written for GoldHEN or ps4-hen can use their syscalls: syscall 500 (SDK version, klog, jailbreak, process info, memory read and write, and module load and unload in another process), and syscalls 107, 108 and 198 (process list and process memory). This fixes plugins such as the YouTube ad skip plugin doing nothing.
+
+### Toolbox
+
+- **PS5:** The development kit info panel on the home screen now reads every value the way a real kit's panel does. HDD shows free space first, then the total, as a kit does; it used to show the space in use. System Software shows the short version (for example `4.03`). Release Check Mode, TRC Check Notifications, Operation Mode and DHCP Host Name come from the same system settings a kit reads, Operation Mode uses the same words as the firmware's own panel (`Base`, `Neo` or `Native` on older firmware; `PS4 Base`, `PS4 Neo`, `PS5 Base`, `PS5 Boost`, `Trinity` or `None` on newer firmware such as 12.20), the serial number has its dashes, and a new **M.2** row shows the M.2 drive's free space and total, like HDD, or its status when it can't be used (for example `Not connected` or `Not formatted`). **DHCP Host Name** and **System Name** stay listed even when they are empty, and the **NP Debug** row is gone.
+- The **Debug** page has moved out of Configuration. Its rows are now a **nexHEN** section, with the nexHEN logo, at the top of the console's own Debug Settings.
+- **PS5:** Dump System UI Bundles under Debug Settings > nexHEN is now a button instead of a switch. It runs [rnps-dumper](https://github.com/ps-payload-dev/rnps-dumper), which decrypts every system UI bundle on the console to `/data/rnps_dumps/` in a few seconds, without reloading anything. The `dump_rnps` setting is gone.
+- **PS5:** New **120Hz for PS4 Games** switch under Configuration > System (the `video.120hz` setting). When a PS4 game starts, nexHEN asks the display for 120Hz output, the way [ps-patch-system](https://github.com/illusionyy/ps-patch-system) does, without any firmware-specific patches. A notification says whether the display switched. Off by default.
+- **PS5:** New **Extra Memory for PS4 Games** switch under Configuration > System (the `memory.ps4_games` setting). When a PS4 game starts and the switch is on, nexHEN gives it 5.5 GB more direct memory, for patches that need more than the stock amount. It reads how much room the kernel allows for that game and gives no more than fits, so the game still starts (about 5.7 GB of room on 4.03). It also lets the game use up to 128 MB more flexible memory, taken only from flexible memory the console already set aside for that game but the game didn't claim. It finds what it changes in the kernel by itself, so it needs no firmware-specific offsets, no kernel patches and no hypervisor exploit, and the console puts the memory back when the game closes. A notification says when a game gets the memory. Off by default.
+- **PS5:** Toolbox sliders (Fan Target, overlay colours) now move with left and right on the D-pad or left stick as soon as their row is highlighted, instead of needing three presses of X to focus, select and set them.
+- New **Debug Logs** switch under Debug Settings > nexHEN, for the new `debug_logs` setting. Detailed lines, such as the step-by-step folder traces, are only written to the logs while it is on; turn it off to keep the logs short. On by default.
+- **PS5:** New **Debug Notifications** switch under Debug Settings > nexHEN, for the `debug_notis` setting. Turned off, the "Debug:" notifications that payloads send, such as the ELF loader, kstuff and the FTP and other service messages, are no longer shown and are written to the ShellUI log instead. It takes effect right away, and from the start of every load while it stays off. Other notifications are not affected. On by default.
+
+### Home screen (PS4)
+
+- **Hide PSN Tiles on Home Screen** now also hides Account Management in Settings, and Upload/Download Saved Data and Check for Update in a game's options menu.
+- A game's options menu no longer lists Health and Safety Information or Intellectual Property Notices.
+
+### Payloads and services
+
+- At [John Törnblom](https://github.com/john-tornblom)'s request, the bundled ELF loader and FTP, kernel log, web, shell and debug servers are now their own renamed projects: elfldr-nxg, ftpsrv-nxg, klogsrv-nxg, websrv-nxg, shsrv-nxg and gdbsrv-nxg. Problems with a service belong in that service's own repository unless nexHEN is clearly the cause, and never with [John](https://github.com/john-tornblom) or the [ps4-payload-dev](https://github.com/ps4-payload-dev) and [ps5-payload-dev](https://github.com/ps5-payload-dev) projects. Their files carry the new names too, such as `ftpsrv_nxg.elf`, and every bundled service now lives in `/data/nexHEN/assets/services`. The old copies in `/data/nexHEN/assets` are removed. The names they run under on the console are unchanged.
+- Old copies of those payloads in `/data/nexHEN/payloads` or `/data/payloads` (for example `ftpsrv-ps5.elf` or `elfldr-ps4.bin`) are replaced with the matching `_nxg` file when nexHEN loads, and their autoload setting moves to the new name.
+- Payloads and Plugins now have a page for each folder they come from, instead of one long list. For example, **nexHEN Payloads** holds `/data/nexHEN/payloads`, and another app's folder such as `/data/recompstore/payloads` gets a page of its own. Each folder's row shows how many payloads or plugins it holds. Load at Startup still lists every payload in one list, so the load order stays the same across folders.
+- When loading nexHEN brings a newer version of a service, a copy of that service that was already running is stopped so the new one takes over. Before, the old copy kept running until the next reboot. The ELF loader is not restarted this way, since nexHEN itself is loaded through it.
+
+### Logs
+
+- Error codes in the logs now come with their name and meaning, from an error table for each console that nexHEN installs as `/data/nexHEN/assets/errors.table`, for example `0x80020002 SCE_KERNEL_ERROR_ENOENT (No such file or directory)` instead of a bare number. This covers every system call nexHEN checks, including thread and file errors.
+- Failures that used to be ignored silently, such as a system library call returning an error, are now logged. Calls that repeat every second, such as the overlay readings, log only their first failure.
+
+### Fixes
+
+- **PS5:** Pressing X on a game in a folder now starts it right away. On some firmware, such as 4.03, it opened the game's hub instead.
+- **PS5:** If nexHEN can't add folders to a home screen row, the row is now shown as normal instead of being left empty.
+- Loading a plugin from the toolbox right after a game starts no longer fails with "No such file or directory". The game could not see `/data` yet, so nexHEN now makes `/data` available to the game before loading the plugin.
+- Opening Plugins right after starting a game no longer leaves the page empty until it is reopened. A plugin page opened while the game is still starting now fills in by itself once the game is ready.
+- Turning on the web server no longer fails with "websrv did not open port 8080". On PS5, nexHEN looked for the server under the wrong name, so it never saw it running and turned the switch back off, and turning it off did not stop it. On consoles where it takes more than a few seconds to start, it is left running and opens the port once it is ready.
+- **PS5:** The game overlay is now hidden while a game has a PS VR or PS VR2 headset open. Before, nexHEN could not read the headset state of a PS5 game, so the overlay kept drawing in VR, and PS VR2 games were not checked at all. The overlay is only hidden while the game itself has the headset open, not whenever a headset is connected.
+- **PS5:** nexHEN's own notifications no longer go missing on consoles set to a time zone ahead of UTC. Their 5-minute expiry was counted from UTC, so a console that compares it against local time could treat them as already expired.
+- **PS5:** Deleting the last folder no longer removes the Game Library tile from the home screen.
+- **PS4:** Highlighting the USB Music Player tile no longer crashes ShellUI (CE-36329-3) when music is on a USB drive. nexHEN's options menu hook didn't pass back the menu item the system returns, and the music player's menu uses it.
+- **PS4:** Switching modes in a game that restarts itself, such as Call of Duty: Ghosts going from single player to multiplayer, no longer causes a kernel panic while the FPS counter is on.
+- **PS4:** On a console that isn't signed in, the toolbox icon on the home screen shows the toolbox caption instead of "Sign in to PlayStation Network and join PlayStation Plus".
+- **PS4:** Title ID labels under home tiles keep the version when the tile isn't selected. Some labels were a few pixels too wide and dropped it.
+- With **Mount USB and External Drives** on, closing a game no longer leaves its sandbox folder behind in `/mnt/sandbox`. The drives are now released the moment the game exits, before the system cleans up the sandbox. Before, the cleanup also looked through the mounted drive and could delete empty folders on it.
+- Sandbox folders left behind by a closed game are now removed automatically on both consoles, without touching anything on a drive that is still mounted inside them.
+- **PS4:** With **Hide PSN Tiles on Home Screen** on, returning to a game no longer makes the home screen reload its rows over and over in the background, which slowed the system until the game was closed.
+- **Update nexHEN**, the update check and cheat downloads no longer fail with "sceSslInit is missing". nexHEN only searched the first 199 loaded libraries for the system's secure connection library, and on some consoles (seen on 11.00 and 14.02) it is loaded far past that.
+- **PS5:** The plugin Autoload list now includes games installed on an external drive. Only games on the internal SSD were listed.
+- Turning on a plugin no longer logs a false "Unable to open" error for the copy it is about to make.
+- **PS5:** Trying to make a 17th folder now shows a message that 16 is the most nexHEN supports. Before, the folder was silently not created after you named it.
+- **PS5:** A folder's icon now updates when one of its games gets a new icon. Before, it kept showing the old icon, even after a reboot.
+- **PS5:** Closing a game started from a folder no longer leaves you stuck in the folder's games. Circle and Up now take you back to the home row; before, Circle did nothing and Up left the home screen drawn wrong until you changed pages.
+- Payloads set to load at startup, such as NanoDNS, no longer fail with "The loader did not start the payload" when the ELF Loader is still starting. nexHEN now waits for the loader to accept payloads first.
+- A cheat whose original bytes don't match the running game is no longer applied, and a notification says it doesn't match this version of the game. Writing it anyway could freeze the game.
+
+</details>
+
+<br>
+
+<details>
 <summary><strong>v1.10</strong></summary>
 
 ### Package installer

@@ -31,7 +31,7 @@ constexpr const char *credit_lines[] = {
     "earthonion   OSM (Master Odin)   SiSTRo   Flatz   qwertyoruiopz",
     "fail0verflow   Kiwidog   ChendoChap   Drakmor   Buzzer-re   Znullptr",
     "Al-Azif   BestPig   Sonic-Iso   zecoxao   SocraticBliss   Biorn1950",
-    "idc   Joonie   Vortex   red_prig   Kernel Panic   TheMagịcalBlob",
+    "idc   Joonie   xvortex   red_prig   Kernel Panic   TheMagịcalBlob",
     "Niels Lohmann   Lee Thomason   kokke   Lasse Collin   Igor Pavlov",
     "Tsuda Kageyu   Michael Maltsev   Andrey Unis   Vyacheslav Patkov",
     "illusionyy   Bucanero   ... and everyone else <3"};

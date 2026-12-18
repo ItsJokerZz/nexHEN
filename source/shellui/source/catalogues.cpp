@@ -68,6 +68,18 @@ static struct CheatRequest {
 
 static unsigned cheat_lock;
 
+static char patch_catalogue[32768];
+static char patch_wanted[16];
+static unsigned patch_generation, patch_refresh, patch_poll;
+
+static struct PatchRequest {
+  char text[48];
+  unsigned requested, completed;
+  bool enabled;
+} patch_requests[16];
+
+static unsigned patch_lock;
+
 static bool decode_payload_name(const std::string &encoded, char (&name)[256]) {
   if (encoded.empty() || encoded.size() > 510 || encoded.size() % 2)
     return false;
@@ -216,6 +228,81 @@ bool queue_cheat_action(const std::string &id, const std::string &value) {
   }
 
   __atomic_store_n(&cheat_lock, 0, __ATOMIC_RELEASE);
+
+  return true;
+}
+
+std::string patch_catalogue_copy() { return catalogue_copy(patch_catalogue); }
+
+unsigned patch_catalogue_generation() {
+  return __atomic_load_n(&patch_generation, __ATOMIC_ACQUIRE);
+}
+
+void request_patch_catalogue(const std::string &tid) {
+  if (tid.size() >= sizeof(patch_wanted) ||
+      __atomic_exchange_n(&patch_lock, 1, __ATOMIC_ACQUIRE))
+    return;
+
+  if (strcmp(patch_wanted, tid.c_str())) {
+    memcpy(patch_wanted, tid.c_str(), tid.size() + 1);
+    __atomic_store_n(&patch_refresh, 1, __ATOMIC_RELEASE);
+  }
+
+  __atomic_store_n(&patch_lock, 0, __ATOMIC_RELEASE);
+}
+
+bool pending_patch_value(const std::string &request, bool &enabled) {
+  if (__atomic_exchange_n(&patch_lock, 1, __ATOMIC_ACQUIRE))
+    return false;
+
+  bool found = false;
+
+  for (const auto &slot : patch_requests)
+    if (request == slot.text &&
+        slot.requested != __atomic_load_n(&slot.completed, __ATOMIC_ACQUIRE)) {
+      enabled = slot.enabled;
+      found = true;
+      break;
+    }
+
+  __atomic_store_n(&patch_lock, 0, __ATOMIC_RELEASE);
+
+  return found;
+}
+
+bool queue_patch_action(const std::string &id, const std::string &value) {
+  if (id.compare(0, strlen(kPatchPrefix), kPatchPrefix))
+    return false;
+
+  const std::string request = patch_request(id);
+
+  if ((value != "0" && value != "1") || request.empty() ||
+      request.size() >= sizeof(PatchRequest::text) ||
+      __atomic_exchange_n(&patch_lock, 1, __ATOMIC_ACQUIRE))
+    return true;
+
+  PatchRequest *slot = nullptr;
+
+  for (auto &pending : patch_requests) {
+    bool idle = pending.requested ==
+                __atomic_load_n(&pending.completed, __ATOMIC_ACQUIRE);
+
+    if (!idle && request == pending.text) {
+      slot = &pending;
+      break;
+    }
+
+    if (idle && !slot)
+      slot = &pending;
+  }
+
+  if (slot) {
+    memcpy(slot->text, request.c_str(), request.size() + 1);
+    slot->enabled = value == "1";
+    ++slot->requested;
+  }
+
+  __atomic_store_n(&patch_lock, 0, __ATOMIC_RELEASE);
 
   return true;
 }
@@ -376,6 +463,78 @@ static void fetch_cheats() {
   __atomic_store_n(&catalogue_lock, 0, __ATOMIC_RELEASE);
 }
 
+static void fetch_patches() {
+  char tid[sizeof(patch_wanted)]{};
+
+  while (__atomic_exchange_n(&patch_lock, 1, __ATOMIC_ACQUIRE)) {
+  }
+
+  memcpy(tid, patch_wanted, sizeof(tid));
+  __atomic_store_n(&patch_lock, 0, __ATOMIC_RELEASE);
+
+  std::string response;
+
+  if (!*tid || !number_ipc(LIST, LIST_PATCHES, response, 0, tid) ||
+      response.size() >= sizeof(patch_catalogue) ||
+      __atomic_exchange_n(&catalogue_lock, 1, __ATOMIC_ACQUIRE))
+    return;
+
+  if (strcmp(patch_catalogue, response.c_str())) {
+    memcpy(patch_catalogue, response.c_str(), response.size() + 1);
+    __atomic_add_fetch(&patch_generation, 1, __ATOMIC_RELEASE);
+  }
+
+  __atomic_store_n(&catalogue_lock, 0, __ATOMIC_RELEASE);
+}
+
+static bool update_patches() {
+  char text[sizeof(PatchRequest::text)]{};
+  bool enabled = false;
+  unsigned sequence = 0, slot = 0;
+
+  if (!__atomic_exchange_n(&patch_lock, 1, __ATOMIC_ACQUIRE)) {
+    for (unsigned i = 0; i < 16 && !*text; ++i) {
+      const auto &request = patch_requests[i];
+
+      if (request.requested ==
+          __atomic_load_n(&request.completed, __ATOMIC_ACQUIRE))
+        continue;
+
+      memcpy(text, request.text, sizeof(text));
+      enabled = request.enabled;
+      sequence = request.requested;
+      slot = i;
+    }
+
+    __atomic_store_n(&patch_lock, 0, __ATOMIC_RELEASE);
+  }
+
+  if (*text) {
+    std::string response;
+
+    if (!action_ipc(enabled ? ACTION_PATCH_ENABLE : ACTION_PATCH_DISABLE,
+                    response, -1, text))
+      hen_log(FAIL, "[Patches] %s%s: FAILED %s", text, enabled ? " on" : " off",
+              response.c_str());
+
+    fetch_patches();
+    __atomic_store_n(&patch_requests[slot].completed, sequence,
+                     __ATOMIC_RELEASE);
+
+    return true;
+  }
+
+  bool due = __atomic_exchange_n(&patch_refresh, 0, __ATOMIC_ACQ_REL);
+
+  if (patch_poll && !(--patch_poll % 20))
+    due = true;
+
+  if (due)
+    fetch_patches();
+
+  return false;
+}
+
 static bool update_cheats() {
   int index = -1;
   bool enabled = false;
@@ -482,7 +641,8 @@ void update_payloads() {
 
       if (ok && response.size() < sizeof(package_catalogue) &&
           !__atomic_exchange_n(&catalogue_lock, 1, __ATOMIC_ACQUIRE)) {
-        const bool changed = kind == LIST_PKGS && response != package_catalogue;
+        const bool changed =
+            response != (kind == LIST_PKGS ? package_catalogue : package_queue);
         memcpy(kind == LIST_PKGS ? package_catalogue : package_queue,
                response.c_str(), response.size() + 1);
         __atomic_store_n(&catalogue_lock, 0, __ATOMIC_RELEASE);
@@ -513,6 +673,9 @@ void update_payloads() {
       cheat_poll = 600;
       __atomic_store_n(&cheat_refresh, 1, __ATOMIC_RELEASE);
     }
+
+    if (toolbox_action && action == ACTION_PATCH_DOWNLOAD)
+      patch_poll = 600;
 
     if (toolbox_action && action == ACTION_PKG_QUEUE_REMOVE)
       __atomic_store_n(&package_refresh, 1, __ATOMIC_RELEASE);
@@ -562,6 +725,9 @@ void update_payloads() {
   }
 
   if (update_cheats())
+    return;
+
+  if (update_patches())
     return;
 
   bool pending = false, automatic = false, enabled = false, plugin = false;

@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "process.h"
@@ -49,8 +50,19 @@ bool fan_duty(unsigned &duty) {
     return false;
 #endif
 
-  if (sceKernelGetCurrentFanDuty(&raw, &chassis) != 0)
+  int result = sceKernelGetCurrentFanDuty(&raw, &chassis);
+
+  if (result != 0) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[Overlay] sceKernelGetCurrentFanDuty failed: %s",
+              sce_error(result).c_str());
+    }
+
     return false;
+  }
 
   duty = raw;
 
@@ -58,15 +70,26 @@ bool fan_duty(unsigned &duty) {
 }
 
 bool soc_temperature(int &celsius) {
+  int result = 0;
+
   for (int sensor = 0; sensor < 4; sensor++) {
 #ifdef __ORBIS__
-    if (api->soc_temperature && !api->soc_temperature(sensor, &celsius))
+    if (api->soc_temperature &&
+        !(result = api->soc_temperature(sensor, &celsius)))
       return true;
 #endif
 #ifdef __PROSPERO__
-    if (sceKernelGetSocSensorTemperature(sensor, &celsius) == 0)
+    if ((result = sceKernelGetSocSensorTemperature(sensor, &celsius)) == 0)
       return true;
 #endif
+  }
+
+  static bool reported = false;
+
+  if (result && !reported) {
+    reported = true;
+    hen_log(WARN, "[Overlay] sceKernelGetSocSensorTemperature failed: %s",
+            sce_error(result).c_str());
   }
 
   return false;
@@ -177,7 +200,8 @@ bool read_flip_count(uint64_t *out_words, size_t word_count) {
     if (dce_fd < 0) {
       if (!failing) {
         failing = true;
-        hen_log(WARN, "[FPS] /dev/dce is unavailable (errno %d)", errno);
+        hen_log(WARN, "[FPS] /dev/dce is unavailable (%s)",
+                sce_error(errno).c_str());
       }
 
       return false;
@@ -196,9 +220,8 @@ bool read_flip_count(uint64_t *out_words, size_t word_count) {
   if (ioctl(dce_fd, kDceGetFlipStatus, &query) < 0) {
     if (!failing) {
       failing = true;
-      hen_log(WARN,
-              "[FPS] The flip counter is unavailable (errno %d), retrying",
-              errno);
+      hen_log(WARN, "[FPS] The flip counter is unavailable (%s), retrying",
+              sce_error(errno).c_str());
     }
 
     close(dce_fd);
@@ -432,8 +455,19 @@ int idle_core(uint32_t tid) {
   char name[kThreadNameSize] = {};
   const size_t prefix = strlen(kIdleThread);
 
-  if (sceKernelGetThreadName(tid, name) || strncmp(name, kIdleThread, prefix))
+  int result = sceKernelGetThreadName(tid, name);
+
+  if (result || strncmp(name, kIdleThread, prefix)) {
+    static bool reported = false;
+
+    if (result && !reported) {
+      reported = true;
+      hen_log(DEBUG, "[Overlay] sceKernelGetThreadName(%u) failed: %s", tid,
+              sce_error(result).c_str());
+    }
+
     return -1;
+  }
 
   const char *digits = name + prefix;
 
@@ -461,10 +495,20 @@ bool cpu_load(CpuLoad &load) {
 
   timespec now{};
   int count = kThreadLimit;
+  int result = 0;
 
   if (clock_gettime(CLOCK_MONOTONIC, &now) ||
-      sceKernelGetCpuUsage(thread_times, &count) || count <= 0)
+      (result = sceKernelGetCpuUsage(thread_times, &count)) || count <= 0) {
+    static bool reported = false;
+
+    if (result && !reported) {
+      reported = true;
+      hen_log(WARN, "[Overlay] sceKernelGetCpuUsage failed: %s",
+              sce_error(result).c_str());
+    }
+
     return false;
+  }
 
   if (count > kThreadLimit)
     count = kThreadLimit;

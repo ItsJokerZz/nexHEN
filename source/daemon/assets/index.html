@@ -100,10 +100,14 @@ async function call(path, body) {
   return data;
 }
 
+function speed(item) {
+  return Number(item.speed) ? ' · ' + size(item.speed) + '/s' : '';
+}
+
 function subtitle(item) {
   if (item.state === 'uploading')
-    return 'Uploading ' + size(item.sent) + ' / ' + size(item.size);
-  if (item.state === 'installing') return 'Installing ' + (Number(item.pct) || 0).toFixed(0) + '%';
+    return 'Uploading ' + size(item.sent) + ' / ' + size(item.size) + speed(item);
+  if (item.state === 'installing') return 'Installing ' + (Number(item.pct) || 0).toFixed(0) + '%' + speed(item);
   if (item.state === 'paused') return item.msg || 'Paused';
   if (item.state === 'error') return item.msg || 'Failed';
   if (item.state === 'done') return item.msg || 'Installed';

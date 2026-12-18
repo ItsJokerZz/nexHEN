@@ -144,6 +144,11 @@ void settings_press_detour(MonoObject *instance, MonoObject *element,
       return;
     }
 
+    if (turn_package_page(id)) {
+      refresh_now();
+      return;
+    }
+
     if (queue_package_action(id)) {
       refresh_soon();
       return;
@@ -157,6 +162,9 @@ void settings_press_detour(MonoObject *instance, MonoObject *element,
     }
 
     if (queue_cheat_action(id, get_property_value(element, "Value")))
+      return;
+
+    if (queue_patch_action(id, get_property_value(element, "Value")))
       return;
 
     if (queue_payload_action(id, get_property_value(element, "Value")))
@@ -427,9 +435,29 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
 
     if (!ipc_send(ACTION, {(int32_t)ACTION_CHEAT_DOWNLOAD_ALL, source}))
       notify("The cheat download could not start");
+  } else if (id == "id_dl_patches") {
+    if (!ipc_send(ACTION, {(int32_t)ACTION_PATCH_DOWNLOAD}))
+      notify("The patch download could not start");
+  } else if (id.starts_with(kPatchPrefix)) {
+    const std::string request = patch_request(id);
+    const bool on = value == "1";
+
+    if (request.empty() ||
+        !ipc_send(ACTION,
+                  {(int32_t)(on ? ACTION_PATCH_ENABLE : ACTION_PATCH_DISABLE),
+                   request})) {
+      notify("That patch could not be changed");
+    } else {
+      std::erase(patch_enabled_ids, id);
+
+      if (on)
+        patch_enabled_ids.push_back(id);
+    }
   } else if (id == "id_clear_pkg_queue") {
     ipc_send(ACTION, {(int32_t)ACTION_PKG_QUEUE_REMOVE});
     queue_page_refresh(element, "pkg_queue");
+  } else if (turn_package_page(id)) {
+    queue_page_refresh(element, open_page.c_str());
   } else if (id.starts_with(kPackageAllPrefix)) {
     ipc_send(INSTALL_PKG, {package_source_root(id)});
     queue_page_refresh(element, open_page.c_str());
@@ -482,15 +510,26 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     ipc_send(SET_SETTING, {"disc.eject"});
   } else if (id == "id_config_mounts_external") {
     ipc_send(SET_SETTING, {"mounts.external"});
+  } else if (id == "id_config_debug_debug_logs") {
+    ipc_send(SET_SETTING, {"debug.debug_logs"});
   } else if (id == "id_config_debug_inject_shellui") {
     ipc_send(SET_SETTING, {"debug.inject_shellui"});
 #ifdef __PROSPERO__
-  } else if (id == "id_config_debug_dump_rnps") {
-    ipc_send(SET_SETTING, {"debug.dump_rnps"});
-    dump_rnps_bundles = config_enabled("debug.dump_rnps");
+  } else if (id == "id_dump_rnps") {
+    if (!ipc_send(ACTION, {(int32_t)ACTION_LAUNCH_PAYLOAD, RNPS_DUMPER_FILE,
+                           ASSETS_DIR RNPS_DUMPER_FILE}))
+      notify("The bundle dumper could not be started");
+  } else if (id == "id_config_video_120hz") {
+    ipc_send(SET_SETTING, {"video.120hz"});
+  } else if (id == "id_config_memory_ps4_games") {
+    ipc_send(SET_SETTING, {"memory.ps4_games"});
   } else if (id == "id_config_debug_log_regmgr") {
     ipc_send(SET_SETTING, {"debug.log_regmgr"});
     log_regmgr_keys = config_enabled("debug.log_regmgr");
+  } else if (id == "id_config_debug_debug_notis") {
+    ipc_send(SET_SETTING, {"debug.debug_notis"});
+    show_debug_notis.store(
+        config_enabled("debug.debug_notis"));
 #endif
   } else if (id == "id_config_home_screen_show_title_ids") {
     ipc_send(SET_SETTING, {"home_screen.show_title_ids"});
@@ -523,10 +562,8 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
             if (!entry.auto_load) {
               ipc_send(ACTION, {(int32_t)ACTION_LAUNCH_PAYLOAD, entry.file,
                                 entry.full_path});
-              queue_page_refresh(
-                  element, entry.full_path.starts_with(PAYLOAD_MANAGER_DIR)
-                               ? "manager_payloads"
-                               : "payload_list");
+              queue_page_refresh(element,
+                                 payload_refresh_page(entry.full_path).c_str());
             } else {
               bool on = payload_auto(entry.file);
 
@@ -641,13 +678,19 @@ int on_pre_create_detour(MonoObject *Instance, MonoObject *element) {
     enabled = config_enabled("home_screen.dev_panel");
   else if (id == "id_config_mounts_external")
     enabled = config_enabled("mounts.external");
+  else if (id == "id_config_debug_debug_logs")
+    enabled = config_enabled("debug.debug_logs");
   else if (id == "id_config_debug_inject_shellui")
     enabled = config_enabled("debug.inject_shellui");
 #ifdef __PROSPERO__
-  else if (id == "id_config_debug_dump_rnps")
-    enabled = config_enabled("debug.dump_rnps");
+  else if (id == "id_config_video_120hz")
+    enabled = config_enabled("video.120hz");
+  else if (id == "id_config_memory_ps4_games")
+    enabled = config_enabled("memory.ps4_games");
   else if (id == "id_config_debug_log_regmgr")
     enabled = config_enabled("debug.log_regmgr");
+  else if (id == "id_config_debug_debug_notis")
+    enabled = config_enabled("debug.debug_notis");
 #endif
   else if (id == "id_config_disc_close_player")
     enabled = config_enabled("disc.close_player");
@@ -658,6 +701,9 @@ int on_pre_create_detour(MonoObject *Instance, MonoObject *element) {
   else if (id.starts_with(kCheatPrefix))
     enabled = std::find(cheat_enabled_ids.begin(), cheat_enabled_ids.end(),
                         id) != cheat_enabled_ids.end();
+  else if (id.starts_with(kPatchPrefix))
+    enabled = std::find(patch_enabled_ids.begin(), patch_enabled_ids.end(),
+                        id) != patch_enabled_ids.end();
   else if (id.starts_with(kAutoPluginPrefix)) {
     for (const pkg_file_ident &row : plugin_rule_rows) {
       if (row.ident != id)
@@ -708,11 +754,14 @@ int on_pre_create_detour(MonoObject *Instance, MonoObject *element) {
 
   if (id != "id_config_overlay_colors" &&
       (id.find("_toggle_") != std::string::npos ||
-       id.starts_with(kCheatPrefix) || number_setting_index(id) >= 0 ||
-       id.starts_with("id_config_services_") ||
+       id.starts_with(kCheatPrefix) || id.starts_with(kPatchPrefix) ||
+       number_setting_index(id) >= 0 || id.starts_with("id_config_services_") ||
        id.starts_with("id_config_overlay_") ||
        id.starts_with("id_config_mounts_") ||
        id.starts_with("id_config_disc_") ||
+       id.starts_with("id_config_video_") ||
+       id.starts_with("id_config_memory_") ||
+       id.starts_with("id_config_debug_") ||
        id.starts_with("id_config_shortcuts_") ||
        id.starts_with("id_config_home_screen_"))) {
     if (list_val != -1)

@@ -22,6 +22,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "system_includes.h"
@@ -65,7 +66,7 @@ static bool control(int requested, unsigned &target, unsigned &stock,
   int fd = open("/dev/icc_fan", FAN_OPEN_FLAGS);
 
   if (fd < 0) {
-    error = "Cannot open fan controller: " + std::string(strerror(errno));
+    error = "Cannot open fan controller: " + sce_error(errno);
     return false;
   }
 

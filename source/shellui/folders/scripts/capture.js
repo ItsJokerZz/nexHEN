@@ -22,9 +22,9 @@ along with this program; see the file COPYING. If not, see
 
     try {
       if (g.console && g.console.log)
-        g.console.log("[nexHEN] require " + text);
+        g.console.log("[nexHEN] debug require " + text);
       else if (typeof g.nativeLoggingHook === "function")
-        g.nativeLoggingHook("[nexHEN] require " + text, 1);
+        g.nativeLoggingHook("[nexHEN] debug require " + text, 1);
     } catch (e) {}
   }
 

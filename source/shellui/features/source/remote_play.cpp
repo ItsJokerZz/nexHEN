@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "errors.h"
 #include "log.h"
 #include "system.h"
 #include "system_includes.h"
@@ -108,11 +109,25 @@ const RemotePlayApi *remote_play_api() {
 
     if (ok) {
       int enabled = 0;
+      int result = sceRegMgrGetInt_Hook(kEnableKey, &enabled);
 
-      if (sceRegMgrGetInt_Hook(kEnableKey, &enabled) || enabled != 1)
-        api.set_int((int)kEnableKey, 1);
+      if (result)
+        hen_log(DEBUG, "[RemotePlay] sceRegMgrGetInt(0x%lx) failed: %s",
+                kEnableKey, sce_error(result).c_str());
 
-      api.initialize(nullptr, 0);
+      if (result || enabled != 1) {
+        result = api.set_int((int)kEnableKey, 1);
+
+        if (result)
+          hen_log(WARN, "[RemotePlay] sceRegMgrSetInt(0x%lx) failed: %s",
+                  kEnableKey, sce_error(result).c_str());
+      }
+
+      result = api.initialize(nullptr, 0);
+
+      if (result)
+        hen_log(DEBUG, "[RemotePlay] sceRemoteplayInitialize failed: %s",
+                sce_error(result).c_str());
     }
   }
 
@@ -126,10 +141,16 @@ int user_key(int slot, int key, int other) {
 uint64_t account_id(const RemotePlayApi &api) {
   int user = 0;
   char name[100]{};
+  int result = 0;
 
-  if (api.foreground_user(&user) || api.user_name(user, name, sizeof(name)) ||
-      !name[0])
+  if ((result = api.foreground_user(&user)) ||
+      (result = api.user_name(user, name, sizeof(name))) || !name[0]) {
+    if (result)
+      hen_log(WARN, "[RemotePlay] The foreground user name was not read: %s",
+              sce_error(result).c_str());
+
     return 0;
+  }
 
   for (int slot = 0; slot <= kUserSlots; slot++) {
     char stored[100]{};
@@ -140,8 +161,13 @@ uint64_t account_id(const RemotePlayApi &api) {
       continue;
 
     uint64_t id = 0;
+    int key = user_key(slot, kAccountKey, kAccountKeyOther);
 
-    api.get_bin(user_key(slot, kAccountKey, kAccountKeyOther), &id, sizeof(id));
+    result = api.get_bin(key, &id, sizeof(id));
+
+    if (result)
+      hen_log(WARN, "[RemotePlay] sceRegMgrGetBin(0x%x) failed: %s", key,
+              sce_error(result).c_str());
 
     return id;
   }
@@ -181,9 +207,9 @@ void *confirm_thread(void *) {
 
     if (result) {
       hen_log(ERROR,
-              "[RemotePlay] Registration check returned 0x%x (state %d, "
+              "[RemotePlay] Registration check returned %s (state %d, "
               "error %d)",
-              result, state, error);
+              sce_error(result).c_str(), state, error);
       break;
     }
 
@@ -242,13 +268,17 @@ void show_remote_play(MonoObject *, MonoObject *element) {
 
   uint32_t pin = 0;
 
-  api->pin_error(1);
+  int result = api->pin_error(1);
 
-  int result = api->pin_code(&pin);
+  if (result)
+    hen_log(DEBUG, "[RemotePlay] sceRemoteplayNotifyPinCodeError failed: %s",
+            sce_error(result).c_str());
+
+  result = api->pin_code(&pin);
 
   if (result) {
-    hen_log(ERROR, "[RemotePlay] The pairing code request returned 0x%x",
-            (unsigned)result);
+    hen_log(ERROR, "[RemotePlay] The pairing code request returned %s",
+            sce_error(result).c_str());
     report(element, "The console would not give a pairing code",
            "The console would not give a Remote Play pairing code");
     return;
@@ -268,9 +298,13 @@ void show_remote_play(MonoObject *, MonoObject *element) {
   confirm_stop = false;
   confirming = true;
 
-  if (pthread_create(&thread, nullptr, confirm_thread, nullptr)) {
-    hen_log(WARN, "[RemotePlay] Could not start the registration watcher, "
-                  "pairing will not be announced");
+  result = pthread_create(&thread, nullptr, confirm_thread, nullptr);
+
+  if (result) {
+    hen_log(WARN,
+            "[RemotePlay] Could not start the registration watcher (%s), "
+            "pairing will not be announced",
+            sce_error(result).c_str());
     confirming = false;
   } else {
     pthread_detach(thread);

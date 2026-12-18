@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
@@ -187,7 +188,7 @@ static bool stage_plugin(const std::string &source, const std::string &target) {
     size = wrapped.size();
   }
 
-  {
+  if (path_exists(target.c_str())) {
     MappedFile staged(target, 0);
 
     if (staged.data && staged.size == size && !memcmp(staged.data, data, size))
@@ -291,11 +292,14 @@ static const char *plugin_error(PluginFailure failure, bool enabled) {
 
 void log_plugin_call(const char *action, const std::string &path, pid_t pid,
                      const PluginCall &call) {
-  hen_log(call.done ? PASS : FAIL,
-          "[Plugins] %s %s in PID %d: %s, plugin entry %s (%d)%s%s", action,
-          path.c_str(), pid, call.done ? "done" : "failed",
-          call.entered ? "ran" : "not run", call.result,
-          call.failure == PluginFailure::None ? "" : ", ",
+  const std::string detail =
+      call.entered ? "plugin_load returned " + std::to_string(call.result)
+      : call.done  ? std::string("it has no plugin_load to run")
+                   : sce_error(call.result);
+
+  hen_log(call.done ? PASS : FAIL, "[Plugins] %s %s in PID %d: %s, %s%s%s",
+          action, path.c_str(), pid, call.done ? "done" : "failed",
+          detail.c_str(), call.failure == PluginFailure::None ? "" : ", ",
           plugin_error(call.failure, !strcmp(action, "load")));
 }
 
@@ -317,7 +321,7 @@ bool settle_game(const process_info &game) {
 
   if ((now.flags & P_TRACED) && pt_detach(now.process_id, 0))
     hen_log(WARN, "[Plugins] PID %d is still traced: %s", now.process_id,
-            strerror(errno));
+            sce_error(errno).c_str());
 
   const process_info after = refreshed(game);
 
@@ -344,7 +348,8 @@ void make_plugin_executable(const std::string &path) {
   if (chmod(path.c_str(), (info.st_mode & 07777) | 0111))
     hen_log(WARN,
             "[Plugins] %s has mode %04o and cannot be made executable: %s",
-            path.c_str(), (unsigned)(info.st_mode & 07777), strerror(errno));
+            path.c_str(), (unsigned)(info.st_mode & 07777),
+            sce_error(errno).c_str());
   else
     hen_log(INFO,
             "[Plugins] %s had mode %04o; added the execute bits the "
@@ -391,10 +396,11 @@ static bool plain_elf_file(const std::string &path) {
          !memcmp(image.data, magic, sizeof(magic));
 }
 
+static std::mutex switching;
+
 static bool switch_game_plugin(const process_info &process,
                                const std::string &path, bool elf, bool enabled,
                                std::string &message) {
-  static std::mutex switching;
   std::lock_guard<std::mutex> lock(switching);
 
   if (elf) {
@@ -418,6 +424,7 @@ static bool switch_game_plugin(const process_info &process,
     }
 
     make_plugin_executable(path);
+    plugin_visible(process, path);
 
     const std::string inside = sandbox_view(path);
     const PluginCall call =
@@ -428,8 +435,9 @@ static bool switch_game_plugin(const process_info &process,
 
     if (!call.done) {
       if (call.failure == PluginFailure::Rejected) {
-        hen_log(ERROR, "[Plugins] %s rejected with 0x%08x: %s", inside.c_str(),
-                (unsigned)call.result, plugin_header_text(path).c_str());
+        hen_log(ERROR, "[Plugins] %s rejected with %s: %s", inside.c_str(),
+                sce_error(call.result).c_str(),
+                plugin_header_text(path).c_str());
 
         if (call.result == (int)0x80020008 && plain_elf_file(path))
           message = "The file is a plain ELF, not a signed SELF; use the "
@@ -503,7 +511,8 @@ static const std::vector<installed_title> &installed_titles() {
   static constexpr const char *root = "/system_data/priv/appmeta/";
   static constexpr size_t title_limit = 300;
   static std::vector<installed_title> cache;
-  static time_t stamp = -1;
+  static time_t stamps[2] = {-1, -1};
+  static constexpr const char *folders[2] = {"", "external/"};
 
   struct stat st {};
 
@@ -512,34 +521,49 @@ static const std::vector<installed_title> &installed_titles() {
     return cache;
   }
 
-  if (st.st_mtime == stamp)
+  bool changed = false;
+
+  for (size_t i = 0; i < 2; ++i) {
+    struct stat folder {};
+    const time_t mtime = stat((std::string(root) + folders[i]).c_str(), &folder)
+                             ? 0
+                             : folder.st_mtime;
+
+    changed |= mtime != stamps[i];
+    stamps[i] = mtime;
+  }
+
+  if (!changed)
     return cache;
 
-  stamp = st.st_mtime;
   cache.clear();
 
-  std::vector<std::string> ids;
+  for (const char *folder : folders) {
+    std::vector<std::string> ids;
 
-  list_dir(root, ids);
+    list_dir(std::string(root) + folder, ids);
 
-  for (const std::string &id : ids) {
-    if (!valid_title_id(id) || id.starts_with("NPXS") ||
-        !id.starts_with(game_prefix))
-      continue;
+    for (const std::string &id : ids) {
+      if (!valid_title_id(id) || id.starts_with("NPXS") ||
+          !id.starts_with(game_prefix) ||
+          std::any_of(cache.begin(), cache.end(),
+                      [&](const installed_title &t) { return t.id == id; }))
+        continue;
 
-    const std::string meta = root + id + "/";
-    std::string name = sfo_text(read_text_file(meta + "param.sfo"), "TITLE");
+      const std::string meta = std::string(root) + folder + id + "/";
+      std::string name = sfo_text(read_text_file(meta + "param.sfo"), "TITLE");
 
-    if (name.empty())
-      name = json_title(read_text_file(meta + "param.json"));
+      if (name.empty())
+        name = json_title(read_text_file(meta + "param.json"));
 
-    for (char &c : name)
-      if ((unsigned char)c < 32)
-        c = ' ';
+      for (char &c : name)
+        if ((unsigned char)c < 32)
+          c = ' ';
 
-    name = clean_utf8(name, 80);
+      name = clean_utf8(name, 80);
 
-    cache.push_back({id, name});
+      cache.push_back({id, name});
+    }
   }
 
   std::sort(cache.begin(), cache.end(),
@@ -791,5 +815,94 @@ void autoload_plugins() {
     hen_log(INFO, "[Plugins] %d of %d flagged plugin(s) loaded into %s", loaded,
             flagged, game.tid.c_str());
 }
+
+static constexpr long module_probe = 0x6e780000;
+static constexpr long module_wait = 0x6e780001;
+static constexpr long module_reply = 0x6e780002;
+static constexpr int module_magic = 0x6e784e58;
+
+struct module_request {
+  uint32_t kind;
+  int32_t pid;
+  uint64_t handle;
+  char path[104];
+};
+
+static bool module_service_ready() {
+  struct sigaction ignore{};
+  struct sigaction saved{};
+
+  ignore.sa_handler = SIG_IGN;
+  sigaction(SIGSYS, &ignore, &saved);
+
+  const int answer = syscall(500, module_probe, 0L);
+
+  sigaction(SIGSYS, &saved, nullptr);
+
+  return answer == module_magic;
+}
+
+static void *module_service(void *) {
+  if (goldhen_loaded()) {
+    hen_log(INFO, "[Plugins] GoldHEN is loaded and serves syscall 500 itself");
+    return nullptr;
+  }
+
+  if (!module_service_ready()) {
+    hen_log(WARN, "[Plugins] Syscall 500 module load and unload are "
+                  "unavailable; kstuff did not install them");
+    return nullptr;
+  }
+
+  hen_log(INFO, "[Plugins] Serving syscall 500 module load and unload");
+
+  while (!daemon_should_stop()) {
+    module_request request{};
+
+    if (syscall(500, module_wait, &request) != 1)
+      continue;
+
+    request.path[sizeof(request.path) - 1] = 0;
+
+    const bool load = request.kind == 6;
+    PluginCall call{};
+
+    {
+      std::lock_guard<std::mutex> lock(switching);
+
+      call = load ? load_module(request.pid, request.path,
+                                plugin_load_timeout_ms)
+                  : unload_module(request.pid,
+                                  static_cast<uint32_t>(request.handle));
+    }
+
+    if (load)
+      hen_log(call.done ? PASS : FAIL,
+              "[Plugins] Syscall 500 load %s in PID %d: %s (%s)%s%s",
+              request.path, request.pid, call.done ? "done" : "failed",
+              (call.done ? std::to_string(call.result)
+                         : sce_error(call.result))
+                  .c_str(),
+              call.failure == PluginFailure::None ? "" : ", ",
+              plugin_error(call.failure, true));
+    else
+      hen_log(call.done ? PASS : FAIL,
+              "[Plugins] Syscall 500 unload handle 0x%x in PID %d: %s "
+              "(%s)%s%s",
+              (unsigned)request.handle, request.pid,
+              call.done ? "done" : "failed", sce_error(call.result).c_str(),
+              call.failure == PluginFailure::None ? "" : ", ",
+              plugin_error(call.failure, false));
+
+    const long result =
+        call.done || call.failure == PluginFailure::Rejected ? call.result : -1;
+
+    syscall(500, module_reply, result);
+  }
+
+  return nullptr;
+}
+
+void start_module_service() { spawn_thread(module_service); }
 
 #endif

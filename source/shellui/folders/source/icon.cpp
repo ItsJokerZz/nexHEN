@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "system.h"
@@ -724,6 +725,7 @@ void paint(std::vector<uint8_t> &card, const Image &image, int left, int top,
 
 std::string folder_icon(const std::vector<std::string> &titles) {
   std::vector<std::string> files;
+  uint32_t hash = 2166136261u;
 
   for (const std::string &title : titles) {
     if (files.size() == 3)
@@ -732,18 +734,23 @@ std::string folder_icon(const std::vector<std::string> &titles) {
     for (const std::string &file :
          {"/user/appmeta/" + title + "/icon0.png",
           "/user/appmeta/external/" + title + "/icon0.png",
-          "/user/app/" + title + "/sce_sys/icon0.png"})
-      if (access(file.c_str(), R_OK) == 0) {
-        files.push_back(file);
-        break;
-      }
+          "/user/app/" + title + "/sce_sys/icon0.png"}) {
+      struct stat info;
+
+      if (stat(file.c_str(), &info) != 0 || access(file.c_str(), R_OK) != 0)
+        continue;
+
+      files.push_back(file);
+
+      std::string key = file + "|" + std::to_string((long long)info.st_mtime) +
+                        "|" + std::to_string((long long)info.st_size);
+
+      for (unsigned char c : key)
+        hash = (hash ^ c) * 16777619u;
+
+      break;
+    }
   }
-
-  uint32_t hash = 2166136261u;
-
-  for (const std::string &file : files)
-    for (unsigned char c : file)
-      hash = (hash ^ c) * 16777619u;
 
   hash = (hash ^ kCardVersion) * 16777619u;
 
@@ -806,7 +813,7 @@ std::string folder_icon(const std::vector<std::string> &titles) {
 
   if (!file) {
     hen_log(WARN, "[Folders] Could not create %s: %s", temp.c_str(),
-            strerror(errno));
+            sce_error(errno).c_str());
     return {};
   }
 
@@ -815,12 +822,13 @@ std::string folder_icon(const std::vector<std::string> &titles) {
   written = fclose(file) == 0 && written;
 
   if (!written || rename(temp.c_str(), name) != 0) {
-    hen_log(WARN, "[Folders] Could not write %s: %s", name, strerror(errno));
+    hen_log(WARN, "[Folders] Could not write %s: %s", name,
+            sce_error(errno).c_str());
     remove(temp.c_str());
     return {};
   }
 
-  hen_log(INFO,
+  hen_log(DEBUG,
           "[Folders] Built %s from %d of %lu title icon(s), %lu title(s) in "
           "the folder, %lu bytes",
           name, placed, (unsigned long)files.size(),

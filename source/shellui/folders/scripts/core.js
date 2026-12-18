@@ -44,15 +44,15 @@ along with this program; see the file COPYING. If not, see
     text = String(text);
 
     if (text.length <= TRACE_LINE) {
-      NX.log(scope, text);
+      NX.log("debug " + scope, text);
       return;
     }
 
     var parts = Math.ceil(text.length / TRACE_LINE);
 
     for (var p = 0; p < parts; p++)
-      NX.log(scope, "[" + (p + 1) + "/" + parts + "] " +
-                        text.substr(p * TRACE_LINE, TRACE_LINE));
+      NX.log("debug " + scope, "[" + (p + 1) + "/" + parts + "] " +
+                                   text.substr(p * TRACE_LINE, TRACE_LINE));
   };
 
   NX.tracer = function (scope) {
@@ -528,7 +528,7 @@ along with this program; see the file COPYING. If not, see
 
     elementsHooked = wrapped > 0;
 
-    NX.log("core", "elements hooked in " + wrapped + " place(s), " +
+    NX.trace("core", "elements hooked in " + wrapped + " place(s), " +
                        ids.length + " base_dll module(s), base_dll " +
                        typeof dll);
 

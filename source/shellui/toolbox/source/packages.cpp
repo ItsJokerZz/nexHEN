@@ -36,6 +36,8 @@ std::vector<pkg_file_ident> pkg_files;
 std::vector<pkg_file_ident> pkg_queue_rows;
 #endif
 
+static std::map<std::string, size_t> package_pages;
+
 namespace {
 std::string file_name(const std::string &path) {
   std::string name = path.substr(path.find_last_of('/') + 1);
@@ -131,13 +133,14 @@ struct QueueEntry {
   std::string target;
   std::string message;
   unsigned percent = 0;
+  size_t speed = 0;
 };
 
 std::vector<QueueEntry> package_queue() {
   std::vector<QueueEntry> queue;
 
   for (const std::string &line : split_lines(daemon_list(LIST_QUEUE))) {
-    std::vector<std::string> fields = split_fields(line, 4);
+    std::vector<std::string> fields = split_fields(line, 5);
 
     if (fields.empty())
       continue;
@@ -148,6 +151,7 @@ std::vector<QueueEntry> package_queue() {
     entry.percent = (unsigned)strtoul(fields[1].c_str(), nullptr, 10);
     entry.target = fields[2];
     entry.message = fields[3];
+    entry.speed = (size_t)strtoull(fields[4].c_str(), nullptr, 10);
     queue.push_back(entry);
   }
 
@@ -155,7 +159,11 @@ std::vector<QueueEntry> package_queue() {
 }
 
 std::string package_status_text(const QueueEntry &entry) {
+  const std::string speed = human_size(entry.speed);
   std::string percent = std::to_string(entry.percent) + "%";
+
+  if (!speed.empty())
+    percent += " · " + speed + "/s";
 
   if (entry.state == "installing")
     return "Installing " + percent;
@@ -273,6 +281,8 @@ std::vector<PackageSource> package_sources() {
                          "/mnt/" + name, *family == 'u' ? "usb" : "drive"});
     }
 
+  sources.push_back({"disc", "Disc", "/mnt/disc", "disc"});
+
   return sources;
 }
 
@@ -302,7 +312,15 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
 
   const std::vector<QueueEntry> queue = package_queue();
   const std::vector<PackageFile> files = source_files(source, package_files());
+  const size_t pages = (files.size() + kMaxRows - 1) / kMaxRows;
+  size_t &page = package_pages[source.key];
   size_t count = 0;
+
+  if (page >= pages)
+    page = pages ? pages - 1 : 0;
+
+  const size_t first = page * kMaxRows;
+  const size_t last = std::min(first + kMaxRows, files.size());
 
   if (!files.empty()) {
     const std::string what =
@@ -314,9 +332,15 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
     list->LastChildElement()->SetAttribute("confirm_phrase", kConfirmPhrase);
   }
 
-  for (const PackageFile &file : files) {
-    if (count >= kMaxRows)
-      break;
+  if (page)
+    add_row(doc, list, "button", kPackagePreviousPrefix + source.key,
+            "Previous Page",
+            "Packages " + std::to_string(first - kMaxRows + 1) + "–" +
+                std::to_string(first),
+            "package");
+
+  for (size_t at = first; at < last; at++) {
+    const PackageFile &file = files[at];
 
     if (file.path.size() > 1023)
       continue;
@@ -344,12 +368,20 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
     count++;
   }
 
+  if (page + 1 < pages)
+    add_row(doc, list, "button", kPackageNextPrefix + source.key, "Next Page",
+            "Packages " + std::to_string(last + 1) + "–" +
+                std::to_string(std::min(last + kMaxRows, files.size())),
+            "package");
+
   if (!count)
     add_label(doc, list, "id_no_pkgs_label", "No packages here");
-  else if (files.size() > count)
+  else if (pages > 1)
     add_label(doc, list, "id_more_pkgs_label",
-              "Showing " + std::to_string(count) + " of " +
-                  std::to_string(files.size()) +
+              "Page " + std::to_string(page + 1) + " of " +
+                  std::to_string(pages) + " · Showing " +
+                  std::to_string(first + 1) + "–" + std::to_string(last) +
+                  " of " + std::to_string(files.size()) +
                   " · Install All queues every one");
 }
 }
@@ -479,6 +511,24 @@ std::string package_source_root(const std::string &id) {
       return source.root;
 
   return {};
+}
+
+bool turn_package_page(const std::string &id) {
+  const bool next = id.starts_with(kPackageNextPrefix);
+
+  if (!next && !id.starts_with(kPackagePreviousPrefix))
+    return false;
+
+  const std::string key =
+      id.substr(strlen(next ? kPackageNextPrefix : kPackagePreviousPrefix));
+  size_t &page = package_pages[key];
+
+  if (next)
+    page++;
+  else if (page)
+    page--;
+
+  return true;
 }
 
 #ifdef __ORBIS__

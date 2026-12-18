@@ -61,11 +61,13 @@ static bool game_title(const std::string &id) {
 }
 
 static void add_cheats_option(MonoObject *factory, MonoString *title) {
+  const std::string target =
+      "pssettings:play?mode=settings&function=nexhen_toolbox&section=cheats&"
+      "titleid=" +
+      Mono_to_String(title);
   MonoRoot label(
-      (MonoObject *)mono_string_new(Root_Domain, "★ " NAME_SYM " Cheats"));
-  MonoRoot uri((MonoObject *)mono_string_new(
-      Root_Domain, "pssettings:play?mode=settings&function=nexhen_toolbox&"
-                   "section=cheats"));
+      (MonoObject *)mono_string_new(Root_Domain, "★ Cheats & Patches"));
+  MonoRoot uri((MonoObject *)mono_string_new(Root_Domain, target.c_str()));
 
   if (!label.get() || !uri.get())
     return;
@@ -97,13 +99,47 @@ static void add_delete_update_option(MonoObject *factory, MonoString *title,
 
 uint64_t option_quit_detour(MonoObject *factory, MonoString *title) {
   MonoHookScope active;
+  const bool add = !stopping() && factory && title && option_add &&
+                   factory != option_cheats_owner &&
+                   game_title(Mono_to_String(title));
+  uint64_t result = original<uint64_t (*)(MonoObject *, MonoString *)>(
+      option_quit_hook)(factory, title);
 
-  if (!stopping() && factory && title && option_add &&
-      factory != option_cheats_owner && game_title(Mono_to_String(title)))
+  if (add && !stopping())
     add_cheats_option(factory, title);
 
-  return original<uint64_t (*)(MonoObject *, MonoString *)>(option_quit_hook)(
-      factory, title);
+  return result;
+}
+
+static bool dropped_option(const std::string &msg) {
+  if (msg == "msg_health_safety" || msg == "msg_intellectual_property_notices")
+    return true;
+
+  return (shellui_options() & SHELLUI_OPTION_HIDE_PSN) &&
+         (msg == "msg_upload_download_savedata" ||
+          msg == "msg_check_for_update");
+}
+
+static void drop_options(MonoObject *list) {
+  if (!list)
+    return;
+
+  auto *klass = mono_object_get_class(list);
+  auto *remove = find_method(klass, "RemoveAt", 1);
+  int count = Get_Property<int>(klass, list, "Count");
+
+  if (!remove || count < 1 || count > 64)
+    return;
+
+  for (int i = count - 1; i >= 0; --i) {
+    void *index[] = {&i};
+    MonoRoot item(call_method(list, "get_Item", 1, index));
+    MonoObject *msg = get_field_value(item.get(), "MsgId");
+    int ok = 0;
+
+    if (msg && dropped_option(Mono_to_String((MonoString *)msg)))
+      invoke_managed(remove, list, index, &ok);
+  }
 }
 
 uint64_t option_build_detour(MonoObject *factory) {
@@ -116,14 +152,24 @@ uint64_t option_build_detour(MonoObject *factory) {
                      ? (MonoObject *)mono_string_new(Root_Domain, id.c_str())
                      : nullptr);
 
-  if (title.get())
+  const bool running =
+      title.get() && Get_Property<bool>(mono_object_get_class(factory),
+                                        factory, "AppRunning");
+
+  if (title.get() && !running)
     add_cheats_option(factory, (MonoString *)title.get());
 
   uint64_t result =
       original<uint64_t (*)(MonoObject *)>(option_build_hook)(factory);
 
+  if (title.get() && !stopping() && factory != option_cheats_owner)
+    add_cheats_option(factory, (MonoString *)title.get());
+
   if (title.get() && !stopping())
     add_delete_update_option(factory, (MonoString *)title.get(), id);
+
+  if (!stopping())
+    drop_options((MonoObject *)result);
 
   option_cheats_owner = nullptr;
 
@@ -139,19 +185,20 @@ static bool foreign_option_label(const std::string &label) {
   return lower.find("goldhen") != std::string::npos;
 }
 
-void option_add_detour(MonoObject *factory, MonoString *label, uint64_t first,
-                       uint64_t second, MonoString *title, MonoString *uri) {
+MonoObject *option_add_detour(MonoObject *factory, MonoString *label,
+                              uint64_t first, uint64_t second,
+                              MonoString *title, MonoString *uri) {
   MonoHookScope active;
 
   const std::string text = label ? Mono_to_String(label) : std::string();
   const bool foreign = !stopping() && foreign_option_label(text);
 
   if (foreign)
-    return;
+    return nullptr;
 
-  original<void (*)(MonoObject *, MonoString *, uint64_t, uint64_t,
-                    MonoString *, MonoString *)>(option_add_hook)(
-      factory, label, first, second, title, uri);
+  return original<MonoObject *(*)(MonoObject *, MonoString *, uint64_t,
+                                  uint64_t, MonoString *, MonoString *)>(
+      option_add_hook)(factory, label, first, second, title, uri);
 }
 
 #endif
@@ -306,9 +353,10 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
     MonoRoot array_root(array), sub_root(subMenu);
     MonoRoot action_root(reinterpret_cast<MonoObject *>(actionId));
 
-    add_option_entry(inst, array, "MENU_ID_CHEATS",
-                     "★ " + std::string(NAME_SYM) + " Cheats",
-                     std::string(NAME) + "?Cheats", actionId, subMenu, enable);
+    add_option_entry(inst, array, "MENU_ID_CHEATS", "★ Cheats & Patches",
+                     std::string(NAME) + "?Cheats" +
+                         (title.empty() ? "" : "&titleid=" + title),
+                     actionId, subMenu, enable);
 
     if (!title.empty() && app_tid() != title) {
       add_option_entry(inst, array, "MENU_ID_REMOVE_UPDATE", "★ Delete Update",

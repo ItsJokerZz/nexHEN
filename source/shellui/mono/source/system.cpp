@@ -95,9 +95,6 @@ void call_decrypt_detour(MonoArray *bundleData, int bundleOffset,
   unsigned char *bundle = (unsigned char *)mono_array_addr_with_size(
       bundleData, sizeof(unsigned char), bundleOffset);
 
-  if (dump_rnps_bundles)
-    dump_rnps_bundle(bundle, bundleSize);
-
   if (patch_toolbox_shortcuts(bundle, bundleSize))
     return;
 
@@ -121,14 +118,48 @@ int ioctl_detour(int fd, unsigned long request, void *argp) {
   if (!args->buffer || args->size <= 0 || args->size > kRnpsBundleMax)
     return ret;
 
-  if (dump_rnps_bundles)
-    dump_rnps_bundle((const unsigned char *)args->buffer, args->size);
-
   if (!patch_toolbox_shortcuts((unsigned char *)args->buffer, args->size))
     patch_bundle_strings((unsigned char *)args->buffer, &args->size,
                          args->size);
 
   return ret;
+}
+
+static notify_stub_state *notify_stub = nullptr;
+
+bool watch_debug_notifications() {
+  intptr_t page = install_notify_stub(getpid(), !show_debug_notis.load());
+
+  if (!page)
+    return false;
+
+  notify_stub = (notify_stub_state *)(page + NOTIFY_STUB_STATE);
+
+  return true;
+}
+
+void pump_debug_notifications() {
+  if (!notify_stub)
+    return;
+
+  __atomic_store_n(&notify_stub->hide,
+                   show_debug_notis.load(std::memory_order_relaxed) ? 0 : 1,
+                   __ATOMIC_RELAXED);
+
+  uint32_t head = __atomic_load_n(&notify_stub->head, __ATOMIC_ACQUIRE);
+  uint32_t tail = notify_stub->tail;
+
+  if (head - tail > NOTIFY_STUB_RING)
+    tail = head - NOTIFY_STUB_RING;
+
+  for (; tail != head; ++tail) {
+    const char *message = notify_stub->ring[tail % NOTIFY_STUB_RING];
+
+    hen_log(INFO, "[Notify] Hidden debug notification: %.*s",
+            (int)strnlen(message, sizeof(notify_stub->ring[0])), message);
+  }
+
+  notify_stub->tail = tail;
 }
 
 static void log_regmgr_key(long key, int value) {

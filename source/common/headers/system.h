@@ -131,6 +131,10 @@ int listen_on(uint32_t host, int port, int backlog = 4,
               bool reuse_port = false);
 bool port_open(int port);
 
+#ifdef __ORBIS__
+bool goldhen_loaded();
+#endif
+
 #ifdef __PROSPERO__
 
 #define BUILD_IOVEC(str)                                                       \

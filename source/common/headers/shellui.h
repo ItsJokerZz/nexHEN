@@ -237,7 +237,7 @@ static_assert(sizeof(shellui_numbers) / sizeof(shellui_numbers[0]) ==
 #define SHELLUI_LOG_SIZE 8192u
 #define SHELLUI_FEATURE_VERSION 1u
 #define SHELLUI_FEATURE_OFFSET 0x3000u
-#define SHELLUI_FEATURE_MAX 40u
+#define SHELLUI_FEATURE_MAX 42u
 
 struct shellui_feature {
   uint32_t kind;

@@ -124,7 +124,7 @@ body:
       description: |
         Attach files rather than pasting very long logs. Logs are in `/data/nexHEN/logs/` (`bootstrapper.txt`, `daemon.txt`, and, if present, `shellui.txt`). For a crash or restart, a klog captured with klogsrv on port 3232 is useful.
 
-        If ShellUI crashes or reloads, set `dump_rnps = true` under `[general.debug]` in `/data/nexHEN/config.ini`, reproduce the problem, and attach the files from `/data/nexHEN/dumps/`. Turn the setting off after collecting them.
+        On PS5, if the problem is in the home screen or Control Center, press **Dump System UI Bundles** in the toolbox under Configuration > Debug and attach the files from `/data/rnps_dumps/`.
 
         Remove PSN IDs, account names, IP addresses, or other private details before posting. If you cannot get logs, say so and submit the report anyway.
 

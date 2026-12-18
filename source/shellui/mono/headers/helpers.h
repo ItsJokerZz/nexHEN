@@ -28,19 +28,33 @@ inline constexpr const char *kPluginPrefix = "id_toggle_plugin_";
 inline constexpr const char *kAutoPluginPrefix = "id_toggle_auto_plugin_";
 inline constexpr const char *kPluginAutoPage = "id_plugin_auto_page_";
 inline constexpr const char *kPluginAutoFile = "plugin_auto_";
+inline constexpr const char *kStorageFolderLink = "id_storage_folder_";
+inline constexpr const char *kStorageFolderPage = "id_storage_folder_page_";
+inline constexpr const char *kStorageFolderFile = "storage_folder_";
+inline constexpr const char *kPayloadFolderKey = "payload_";
+inline constexpr const char *kPluginFolderKey = "plugin_";
+
+extern bool plugin_rows_pending;
+
 inline constexpr const char *kPackagePrefix = "id_pkg_file_";
 inline constexpr const char *kQueuePrefix = "id_pkg_queue_";
 inline constexpr const char *kPackageSourcePrefix = "id_pkg_source_";
 inline constexpr const char *kPackagePagePrefix = "id_pkg_page_";
 inline constexpr const char *kPackageAllPrefix = "id_pkg_install_all_";
+inline constexpr const char *kPackageNextPrefix = "id_pkg_next_";
+inline constexpr const char *kPackagePreviousPrefix = "id_pkg_previous_";
 inline constexpr const char *kPackageSourceFile = "pkg_source_";
 inline constexpr const char *kCheatPrefix = "id_cheat_";
+inline constexpr const char *kPatchPrefix = "id_patch_";
 inline constexpr const char *kOverlayOrderFile = "overlay_order.xml";
 inline constexpr const char *kOverlayOrderPage = "id_overlay_order_page";
 inline constexpr const char *kOverlayRowPrefix = "id_overlay_row_";
 
 std::string icon_path(const char *name);
+std::string logo_path();
+std::string stock_debug_xml(const std::string &stock);
 
+std::string short_version(const char *full);
 std::string display_version();
 bool set_version_string(const char *text);
 void restore_version_string();
@@ -59,11 +73,18 @@ size_t cheat_tab_count();
 bool step_cheat_tab(int direction);
 std::string cheat_page_title();
 
+inline std::string patch_title;
+std::string patch_request(const std::string &id);
+
 std::string package_source_key(const std::string &resource);
 std::string package_source_xml(const std::string &key);
 std::string plugin_auto_key(const std::string &resource);
 std::string plugin_auto_xml(const std::string &key);
+std::string storage_folder_key(const std::string &resource);
+std::string storage_folder_xml(const std::string &key);
+std::string payload_refresh_page(const std::string &path);
 std::string package_source_root(const std::string &id);
+bool turn_package_page(const std::string &id);
 
 bool is_overlay_order_resource(const std::string &resource);
 std::string overlay_order_xml();
@@ -106,6 +127,9 @@ std::string package_catalogue_copy();
 std::string package_queue_copy();
 unsigned package_catalogue_generation();
 unsigned cheat_catalogue_generation();
+std::string patch_catalogue_copy();
+unsigned patch_catalogue_generation();
+void request_patch_catalogue(const std::string &tid);
 void request_catalogue_refresh();
 void request_storage_refresh();
 void notify_rest_prepare();
@@ -114,6 +138,7 @@ int plugin_target();
 bool queue_payload_action(const std::string &id, const std::string &value);
 bool queue_payload_order(const std::vector<std::string> &ids);
 bool queue_cheat_action(const std::string &id, const std::string &value);
+bool queue_patch_action(const std::string &id, const std::string &value);
 bool queue_package_action(const std::string &id);
 bool queue_package_removal(const std::string &id);
 
@@ -128,6 +153,8 @@ bool cheat_index(const std::string &id, int &index);
 bool cheat_catalogue_value(int index, bool &enabled);
 bool pending_cheat_value(int index, bool &enabled);
 bool is_cheat_page_row(const std::string &id);
+bool pending_patch_value(const std::string &request, bool &enabled);
+bool patch_toggle_value(const std::string &id, bool &enabled);
 
 std::string package_path(const std::string &id);
 std::string queue_target(const std::string &id);
@@ -183,17 +210,14 @@ extern std::vector<pkg_file_ident> plugin_rule_rows;
 void patch_bundle_strings(unsigned char *buffer, int *size_ptr,
                           int actual_size);
 
-void dump_rnps_bundle(const unsigned char *bundle, size_t size);
-
 std::string build_toolbox_xml_for_root(const char *root_id);
-std::string stock_debug_xml(const std::string &stock);
 std::string build_toolbox_page_xml(const std::string &page);
 
 void generate_toolbox_xml(std::string &xml_string);
 void generate_pkg_installer_xml(std::string &xml_string);
 void generate_pkg_queue_xml(std::string &xml_string);
 void generate_payloads_menu_xml(std::string &xml_string);
-void generate_payloads_xml(std::string &xml_string, bool auto_load);
+void generate_auto_payloads_xml(std::string &xml_string);
 void generate_manager_payloads_xml(std::string &xml_string);
 void generate_plugins_xml(std::string &xml_string);
 void generate_cheats_xml(std::string &xml_string, bool shortcut);

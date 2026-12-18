@@ -392,6 +392,8 @@ int sceKernelGetSystemSwVersion(struct OrbisKernelSwVersion *sw);
 #ifdef __PROSPERO__
 int sceKernelSendNotificationRequest(int device, struct notify_request *request,
                                      size_t size, int blocking);
+int sceKernelConvertUtcToLocaltime(time_t utc, time_t *local,
+                                   struct timezone *zone, int *dst_seconds);
 #endif
 
 #ifdef __cplusplus

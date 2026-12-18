@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "config.h"
+#include "errors.h"
 #include "log.h"
 #include "sdk_defs.h"
 #include "shellui.h"
@@ -116,8 +117,17 @@ std::string net_text(int code) {
 
   int result = api->net_info ? api->net_info(code, &info) : -1;
 
-  if (result)
+  if (result) {
+    static bool reported = false;
+
+    if (api->net_info && !reported) {
+      reported = true;
+      hen_log(WARN, "[Overlay] sceNetCtlGetInfo(%d) failed: %s", code,
+              sce_error(result).c_str());
+    }
+
     return wants_address ? outbound_address() : "";
+  }
 
   info.bytes[sizeof(info.bytes) - 1] = 0;
 
@@ -134,9 +144,19 @@ std::string net_text(int code) {
 #endif
 #ifdef __PROSPERO__
   SceNetCtlInfo info{};
+  int result = sceNetCtlGetInfo(code, &info);
 
-  if (sceNetCtlGetInfo(code, &info) < 0)
+  if (result < 0) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[Overlay] sceNetCtlGetInfo(%d) failed: %s", code,
+              sce_error(result).c_str());
+    }
+
     return "";
+  }
 
   const char *text = (const char *)info._pad;
 
@@ -146,10 +166,20 @@ std::string net_text(int code) {
 
 std::string system_name_text() {
   char name[65]{};
+  int result = sceSystemServiceParamGetString(
+      SYSTEM_SERVICE_PARAM_ID_SYSTEM_NAME, name, sizeof(name));
 
-  if (sceSystemServiceParamGetString(SYSTEM_SERVICE_PARAM_ID_SYSTEM_NAME, name,
-                                     sizeof(name)) != 0)
+  if (result != 0) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[Overlay] sceSystemServiceParamGetString failed: %s",
+              sce_error(result).c_str());
+    }
+
     return "";
+  }
 
   return std::string(name, strnlen(name, sizeof(name) - 1));
 }
@@ -883,8 +913,8 @@ float safe_area_ratio() {
     memcpy(seen, now_seen, sizeof(seen));
     hen_log(INFO,
             "[Overlay] Display area is now %.0f%% of the screen (layout %.3f, "
-            "system %.3f status 0x%08x)",
-            read * 100.0f, layout, system, status);
+            "system %.3f status %s)",
+            read * 100.0f, layout, system, sce_error(status).c_str());
   }
 
   ratio = read;

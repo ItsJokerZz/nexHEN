@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "ipc.h"
 #include "log.h"
@@ -406,10 +407,10 @@ Reply app_exit(Request &) {
   const process_info app = front_app();
   const int result =
       app.process_id > 0 ? sceLncUtilKillApp((uint32_t)app.app_id) : -1;
-  char text[96];
+  char text[192];
 
-  snprintf(text, sizeof(text), "Close foreground app: result=0x%08x",
-           (unsigned)result);
+  snprintf(text, sizeof(text), "Close foreground app: result=%s",
+           sce_error(result).c_str());
 
   return done(result >= 0, text);
 }
@@ -484,9 +485,20 @@ Reply catalogue(Request &request) {
 
   case LIST_VERSIONS:
     return ok(title_versions());
+
+  case LIST_PATCHES: {
+    std::string tid = request.has(2) && request.args[2].type == ARG_STRING
+                          ? request.text(2)
+                          : std::string();
+
+    if (tid.empty())
+      tid = front_app().tid;
+
+    return ok(patch_list_status(tid));
+  }
   }
 
-  return fail("Expected a list kind from 0 to 5");
+  return fail("Expected a list kind from 0 to 6");
 }
 
 bool number_arg(const Request &request, size_t index, int32_t &number) {
@@ -583,6 +595,19 @@ Reply action(Request &request) {
                ? ok("saved")
                : fail("Invalid or duplicate payload filename");
 
+  case ACTION_PATCH_ENABLE:
+  case ACTION_PATCH_DISABLE:
+    if (!text_arg(request, 1, name))
+      return fail("Expected a title id and a patch key");
+
+    return set_patch(name, kind == ACTION_PATCH_ENABLE)
+               ? ok()
+               : fail("That patch was not found");
+
+  case ACTION_PATCH_DOWNLOAD:
+    return download_patches() ? ok("started")
+                              : fail("The patch download could not start");
+
   case ACTION_PKG_QUEUE_REMOVE:
     if (!request.has(1))
       return ok(std::to_string(pkg_queue_clear()));
@@ -619,9 +644,9 @@ const Command local_commands[] = {
     {ACTION, "ACTION", "i|vv", "<action> [arguments]", action},
     {SET_SETTING, "SET_SETTING", "s|n", "<key> [true|false|number to set]",
      setting},
-    {LIST, "LIST", "i|b",
-     "<0 payloads, 1 plugins, 2 packages, 3 queue, 4 cheats> [rescan or "
-     "reload]",
+    {LIST, "LIST", "i|bs",
+     "<0 payloads, 1 plugins, 2 packages, 3 queue, 4 cheats, 5 versions, 6 "
+     "patches> [rescan or reload] [title id for patches]",
      catalogue, true},
     {SET_PAYLOAD, "SET_PAYLOAD", "sb|b",
      "<name> <true|false> [true to set autoload instead of running]",
@@ -795,14 +820,15 @@ static Accepted take_client(int listener, int &client, int &failures) {
   const bool brief = error == EAGAIN || error == EWOULDBLOCK;
 
   if (!failures && !brief)
-    hen_log(WARN, "[IPC] Accept failed (errno %d), still listening", error);
+    hen_log(WARN, "[IPC] Accept failed (%s), still listening",
+            sce_error(error).c_str());
 
   usleep(brief ? 20000 : 200000);
 
   if (++failures < (brief ? 64 : 32))
     return Accepted::Retry;
 
-  hen_log(ERROR, "[IPC] Accept keeps failing (errno %d)", error);
+  hen_log(ERROR, "[IPC] Accept keeps failing (%s)", sce_error(error).c_str());
 
   return Accepted::Dead;
 }
@@ -850,7 +876,7 @@ void ipc_serve(const IpcListeners &listeners) {
       if (errno == EINTR)
         continue;
 
-      hen_log(ERROR, "[IPC] Poll failed (errno %d)", errno);
+      hen_log(ERROR, "[IPC] Poll failed (%s)", sce_error(errno).c_str());
       return;
     }
 
@@ -861,7 +887,8 @@ void ipc_serve(const IpcListeners &listeners) {
 
         if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) < 0 ||
             error) {
-          hen_log(ERROR, "[IPC] The listener died (errno %d)", error);
+          hen_log(ERROR, "[IPC] The listener died (%s)",
+                  sce_error(error).c_str());
           return;
         }
       }

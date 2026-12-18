@@ -44,6 +44,7 @@ along with this program; see the file COPYING. If not, see
 #define ELFX_O_TRUNC 0x0400
 #define ELFX_SAVE_PATH "/data/payload.bin"
 #define ELFX_SAVE_TEMP "/data/payload.bin.tmp"
+#define ELFX_SAVE_CHUNK 0x10000
 
 __attribute__((used, retain)) static const char platform_marker[] =
     "\"platform\":\"" PLATFORM_NAME "\",\"version\":\"" HEN_VERSION
@@ -269,7 +270,7 @@ extern const unsigned char __bin_end[];
 int _start(void);
 
 static long elfx_write_file(const char *path, const unsigned char *data,
-                            unsigned long size) {
+                            unsigned long size, unsigned char *buffer) {
   unsigned long written = 0;
   long fd =
       elfx_sys(ELFX_SYS_open, (long)path,
@@ -279,16 +280,28 @@ static long elfx_write_file(const char *path, const unsigned char *data,
     return fd;
 
   while (written < size) {
-    long count = elfx_sys(ELFX_SYS_write, fd, (long)(data + written),
-                          size - written, 0, 0, 0);
+    unsigned long chunk = size - written;
+    unsigned long done = 0;
 
-    if (count <= 0) {
-      elfx_sys(ELFX_SYS_close, fd, 0, 0, 0, 0, 0);
+    if (chunk > ELFX_SAVE_CHUNK)
+      chunk = ELFX_SAVE_CHUNK;
 
-      return count ? count : -5;
+    memcpy(buffer, data + written, chunk);
+
+    while (done < chunk) {
+      long count = elfx_sys(ELFX_SYS_write, fd, (long)(buffer + done),
+                            chunk - done, 0, 0, 0);
+
+      if (count <= 0) {
+        elfx_sys(ELFX_SYS_close, fd, 0, 0, 0, 0, 0);
+
+        return count ? count : -5;
+      }
+
+      done += (unsigned long)count;
     }
 
-    written += (unsigned long)count;
+    written += chunk;
   }
 
   elfx_sys(ELFX_SYS_close, fd, 0, 0, 0, 0, 0);
@@ -299,24 +312,23 @@ static long elfx_write_file(const char *path, const unsigned char *data,
 static void elfx_save_image(void) {
   const unsigned char *image = (const unsigned char *)_start;
   unsigned long size = (unsigned long)(__bin_end - image);
-  unsigned long mapped = ELFX_ROUND_PG(size);
-  unsigned char *copy = elfx_map(mapped, ELFX_PROT_READ | ELFX_PROT_WRITE);
+  unsigned char *buffer =
+      elfx_map(ELFX_SAVE_CHUNK, ELFX_PROT_READ | ELFX_PROT_WRITE);
   long result;
 
-  if (!copy) {
-    elfx_klog(STUB_TAG "cannot map a copy of the image\n");
+  if (!buffer) {
+    elfx_klog(STUB_TAG "cannot map a buffer to save the image\n");
 
     return;
   }
 
-  memcpy(copy, image, size);
-  result = elfx_write_file(ELFX_SAVE_TEMP, copy, size);
+  result = elfx_write_file(ELFX_SAVE_TEMP, image, size, buffer);
 
   if (!result)
     result = elfx_sys(ELFX_SYS_rename, (long)ELFX_SAVE_TEMP,
                       (long)ELFX_SAVE_PATH, 0, 0, 0, 0);
 
-  elfx_sys(ELFX_SYS_munmap, (long)copy, (long)mapped, 0, 0, 0, 0);
+  elfx_sys(ELFX_SYS_munmap, (long)buffer, ELFX_SAVE_CHUNK, 0, 0, 0, 0);
 
   if (result < 0) {
     elfx_sys(ELFX_SYS_unlink, (long)ELFX_SAVE_TEMP, 0, 0, 0, 0, 0);

@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "defs.h"
+#include "errors.h"
 #include "funcs.h"
 #include "log.h"
 #include "overlay.h"
@@ -60,11 +61,23 @@ bool cpu_load(CpuLoad &load);
 
 inline bool cpu_temperature(int &celsius) {
 #ifdef __ORBIS__
-  return api->cpu_temperature && !api->cpu_temperature(&celsius);
+  if (!api->cpu_temperature)
+    return false;
+
+  int result = api->cpu_temperature(&celsius);
 #endif
 #ifdef __PROSPERO__
-  return sceKernelGetCpuTemperature(&celsius) == 0;
+  int result = sceKernelGetCpuTemperature(&celsius);
 #endif
+  static bool reported = false;
+
+  if (result && !reported) {
+    reported = true;
+    hen_log(WARN, "[Overlay] sceKernelGetCpuTemperature failed: %s",
+            sce_error(result).c_str());
+  }
+
+  return result == 0;
 }
 
 #ifdef __ORBIS__

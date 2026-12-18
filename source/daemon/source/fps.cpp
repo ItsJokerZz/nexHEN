@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "daemon.h"
+#include "errors.h"
 #include "log.h"
 #include "process.h"
 #include "sdk_defs.h"
@@ -43,7 +44,7 @@ bool range_logged;
 int announced_app = -1;
 char failure_detail[96];
 process_info pending_detach;
-int cached_fd = -1;
+int cached_remote = -1;
 uint64_t cached_port;
 uintptr_t cached_base;
 process_info cached_process;
@@ -51,11 +52,8 @@ double full_read_at;
 
 constexpr double kFullReadInterval = 5;
 
-void drop_cached_fd() {
-  if (cached_fd >= 0)
-    close(cached_fd);
-
-  cached_fd = -1;
+void drop_cached() {
+  cached_remote = -1;
   cached_process = {};
 }
 
@@ -89,11 +87,24 @@ bool same_process(const process_info &a, const process_info &b);
 
 bool cached_count(const process_info &process, uint64_t &count, uint64_t &port,
                   uintptr_t &base) {
-  if (cached_fd < 0 || !same_process(cached_process, process))
+  if (cached_remote < 0 || !same_process(cached_process, process))
     return false;
 
-  if (!dce_count(cached_fd, cached_port, count)) {
-    drop_cached_fd();
+  const int fd = (int)syscall(0x25b, process.process_id, cached_remote);
+
+  if (fd < 0) {
+    hen_log(WARN, "[FPS] Could not copy the display descriptor of pid %d: %s",
+            process.process_id, sce_error(errno).c_str());
+    drop_cached();
+    return false;
+  }
+
+  const bool counted = dce_count(fd, cached_port, count);
+
+  close(fd);
+
+  if (!counted) {
+    drop_cached();
     return false;
   }
 
@@ -168,6 +179,7 @@ bool read_count(int app, const process_info &process, uint64_t &count,
   }
 
   int dce_fd = -1;
+  int remote_fd = -1;
   const char *stage = "identity";
 
   failure_detail[0] = 0;
@@ -227,7 +239,6 @@ bool read_count(int app, const process_info &process, uint64_t &count,
     }
 
     uint64_t slot[2]{}, entry[2]{}, callback = 0;
-    int remote_fd = -1;
 
     if (pt_copyout(pid, obj.mapbase + 0x1cad0, slot, sizeof(slot)) ||
         !slot[1] || !(uint32_t)slot[0] || ((uint32_t)slot[0] & 0xff) ||
@@ -262,12 +273,10 @@ bool read_count(int app, const process_info &process, uint64_t &count,
   }();
 
   if (ok && !headset && !headset_only && dce_fd >= 0) {
-    drop_cached_fd();
-    cached_fd = dce_fd;
+    cached_remote = remote_fd;
     cached_port = port;
     cached_base = base;
     cached_process = process;
-    dce_fd = -1;
   }
 
   int error = ok ? 0 : (errno ? errno : EIO);
@@ -289,8 +298,9 @@ bool read_count(int app, const process_info &process, uint64_t &count,
   }
 
   if (!ok && !failed)
-    hen_log(ERROR, "[FPS] Sample failed: pid=%d stage=%s errno=%d%s%s", pid,
-            stage, error, failure_detail[0] ? ": " : "", failure_detail);
+    hen_log(ERROR, "[FPS] Sample failed: pid=%d stage=%s %s%s%s", pid, stage,
+            sce_error(error).c_str(), failure_detail[0] ? ": " : "",
+            failure_detail);
 
   errno = error;
 
@@ -299,7 +309,7 @@ bool read_count(int app, const process_info &process, uint64_t &count,
 }
 
 void stop_fps() {
-  drop_cached_fd();
+  drop_cached();
   release_pending_trace();
   active_app = -1;
   sampled_process = {};
@@ -405,7 +415,7 @@ void update_fps(unsigned options) {
   }
 
   if (!(options & SHELLUI_OPTION_FPS)) {
-    drop_cached_fd();
+    drop_cached();
     check_headset(app);
 
     return;
@@ -419,7 +429,7 @@ void update_fps(unsigned options) {
   const process_info process = game_process(app);
 
   if (!same_process(sampled_process, process)) {
-    drop_cached_fd();
+    drop_cached();
     sampled_process = process;
     sampled_base = 0;
     previous_time = 0;
@@ -438,7 +448,7 @@ void update_fps(unsigned options) {
   const double now = ts.tv_sec + ts.tv_nsec / 1e9;
 
   if (!sampleable(process)) {
-    drop_cached_fd();
+    drop_cached();
     return;
   }
 
@@ -468,8 +478,8 @@ void update_fps(unsigned options) {
   if (process.process_id <= 0 || process_failed) {
     if (!failed)
       hen_log(ERROR,
-              "[FPS] Game DCE status unavailable: app=%x pid=%d errno=%d", app,
-              process.process_id, errno);
+              "[FPS] Game DCE status unavailable: app=%x pid=%d %s", app,
+              process.process_id, sce_error(errno).c_str());
 
     failed = true;
     previous_time = 0;

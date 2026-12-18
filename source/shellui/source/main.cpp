@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "config.h"
+#include "errors.h"
 #include "ipc.h"
 #include "log.h"
 #include "sdk_defs.h"
@@ -85,13 +86,13 @@ shellui_entry(void *argument) {
 
 bool pre_4xx = false;
 bool post_11xx = false;
-bool dump_rnps_bundles = false;
 bool log_regmgr_keys = false;
 std::atomic<bool> show_title_ids{false};
+std::atomic<bool> show_debug_notis{true};
 
 MonoObject *Game = nullptr;
 
-static std::string short_version(const char *full) {
+std::string short_version(const char *full) {
   std::string_view text(full ? full : "");
   size_t dash = text.find('-');
 
@@ -139,8 +140,11 @@ int main() {
   has_hv_bypass = (sceKernelMprotect(probe, sizeof(probe), PROT_RWX) == 0);
 
   OrbisKernelSwVersion sw{};
+  int result = sceKernelGetProsperoSystemSwVersion(&sw);
 
-  sceKernelGetProsperoSystemSwVersion(&sw);
+  if (result)
+    hen_log(ERROR, "[ShellUI] sceKernelGetProsperoSystemSwVersion failed: %s",
+            sce_error(result).c_str());
 
   pre_4xx = (sw.version < 0x4000042);
   post_11xx = (sw.version >= 0x11000000);
@@ -156,14 +160,8 @@ int main() {
     hen_log(INFO, "[RegMgr] debug.log_regmgr is on, logging every registry key "
                   "read");
 
-  dump_rnps_bundles = config_enabled("debug.dump_rnps");
-
-  if (dump_rnps_bundles)
-    hen_log(INFO,
-            "[RNPS] debug.dump_rnps is on, saving decrypted bundles to %s",
-            RNPS_DUMP_DIR);
-
   show_title_ids = config_enabled("home_screen.show_title_ids");
+  show_debug_notis = config_enabled("debug.debug_notis");
 
   Root_Domain = mono_get_root_domain();
 
@@ -230,12 +228,16 @@ int main() {
 
   pthread_t thread;
 
-  if (!pthread_create(&thread, NULL, overlay_thread, NULL)) {
+  result = pthread_create(&thread, NULL, overlay_thread, NULL);
+
+  if (!result) {
     pthread_detach(thread);
     register_thread(thread);
   } else
-    hen_log(WARN, "[Overlay] Could not start the sampling thread, the "
-                  "overlay readings will not update");
+    hen_log(WARN,
+            "[Overlay] Could not start the sampling thread (%s), the "
+            "overlay readings will not update",
+            sce_error(result).c_str());
 
   if (!path_exists(WELCOME_MARKER)) {
     const int sent = notify("Welcome to " NAME_SYM NOTIFY_ACTION
@@ -243,8 +245,8 @@ int main() {
                             debug_settings_boot_uri());
 
     if (sent)
-      hen_log(ERROR, "[Welcome] The notification was refused (0x%x)",
-              (unsigned)sent);
+      hen_log(ERROR, "[Welcome] The notification was refused (%s)",
+              sce_error(sent).c_str());
     else
       touch_file(WELCOME_MARKER);
   }

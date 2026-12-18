@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "config.h"
+#include "errors.h"
 #include "globals.h"
 #include "hooks.h"
 #include "ipc.h"
@@ -54,6 +55,7 @@ namespace {
 
 constexpr char kExecutorNamespace[] = "ReactNative.JavaScriptCore.Executor";
 constexpr char kLogTag[] = "[nexHEN]";
+constexpr char kDebugTag[] = "[nexHEN] debug ";
 constexpr char kFoldersReady[] = "[nexHEN] folders tile list patched";
 constexpr char kFolderOptions[] = "[nexHEN] folders options ";
 constexpr char kFoldersSync[] = "[nexHEN] folders sync ";
@@ -147,7 +149,7 @@ void adopt_or_release_apps() {
   for (const ScriptApp &app : found)
     has_home = has_home || app.home;
 
-  hen_log(INFO,
+  hen_log(DEBUG,
           "[Folders] Saved handles: pid %d (ours %d), revision %s (ours %s), "
           "%lu app(s), home screen %s",
           pid, (int)getpid(), revision, NEXHEN_PATCH_REV,
@@ -208,7 +210,7 @@ bool run_script(MonoObject *executor, const std::string &app, const char *label,
   mono_runtime_invoke(eval, executor, args, &exception);
 
   if (!exception) {
-    hen_log(INFO, "[RNPS] %s script ran in %s (%lu bytes)", label, app.c_str(),
+    hen_log(DEBUG, "[RNPS] %s script ran in %s (%lu bytes)", label, app.c_str(),
             (unsigned long)strlen(script));
     return true;
   }
@@ -253,7 +255,7 @@ std::string register_app(MonoObject *executor, bool home) {
   script_apps.push_back(
       {++last_instance, mono_gchandle_new(executor, 0), home});
   save_handles();
-  hen_log(INFO,
+  hen_log(DEBUG,
           "[Folders] The %s is instance %u; %lu app(s) tracked, %lu older "
           "one(s) dropped",
           home ? "home screen" : "library", last_instance,
@@ -286,7 +288,7 @@ void run_script_detour(MonoObject *executor, MonoObject *bundle) {
   std::string path = string_property(bundle, "BundlePath");
   std::string app = name.empty() ? path : name;
 
-  hen_log(INFO, "[Folders] Bundle %s ran in %s: %s",
+  hen_log(DEBUG, "[Folders] Bundle %s ran in %s: %s",
           path.empty() ? "<no path>" : path.c_str(),
           name.empty() ? "<unnamed>" : name.c_str(),
           path.find("/" LIBRARY_TITLE_ID "/") != std::string::npos
@@ -447,10 +449,14 @@ void note_quick_menu_slot(const std::string &text) {
     return;
 
   pthread_t thread;
+  int result = pthread_create(&thread, nullptr, save_quick_menu_slot,
+                              (void *)(intptr_t)slot);
 
-  if (!pthread_create(&thread, nullptr, save_quick_menu_slot,
-                      (void *)(intptr_t)slot))
+  if (!result)
     pthread_detach(thread);
+  else
+    hen_log(WARN, "[Folders] Could not start the quick menu slot thread: %s",
+            sce_error(result).c_str());
 }
 
 void console_log_detour(MonoString *message, int level, void *error,
@@ -496,7 +502,11 @@ void console_log_detour(MonoString *message, int level, void *error,
       } else if (text.starts_with(kFolderOptions))
         remember_folder_options(text.substr(sizeof(kFolderOptions) - 1));
 
-      hen_log(INFO, "[RNPS] %s", text.c_str());
+      if (text.starts_with(kDebugTag))
+        hen_log(DEBUG, "[RNPS] [nexHEN] %s",
+                text.c_str() + sizeof(kDebugTag) - 1);
+      else
+        hen_log(INFO, "[RNPS] %s", text.c_str());
     }
   }
 

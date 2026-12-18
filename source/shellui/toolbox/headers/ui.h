@@ -55,6 +55,7 @@ void sync_slider_rows();
 
 void handle_pad_buttons();
 void refresh_soon();
+void refresh_now();
 void sync_debug_row();
 void sync_footer_hints();
 void sync_setting_elements();

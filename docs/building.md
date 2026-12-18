@@ -40,10 +40,10 @@ Any LLVM from 15 up builds nexHEN, and the newest one found is used. Set `LLVM_C
 
 ## 2. Install the SDK
 
-Build and install the [ps-payload-dev SDK](https://github.com/ps-payload-dev/sdk) for both consoles. It installs into `/opt/ps-payload-sdk/ps4` and `/opt/ps-payload-sdk/ps5`:
+Build and install the [ps-payload-dev SDK](https://github.com/ps-payload-dev/sdk-nxg) for both consoles. It installs into `/opt/ps-payload-sdk/ps4` and `/opt/ps-payload-sdk/ps5`:
 
 ```sh
-git clone https://github.com/ps-payload-dev/sdk.git ps-payload-sdk
+git clone https://github.com/ps-payload-dev/sdk-nxg.git ps-payload-sdk
 cd ps-payload-sdk
 make all
 sudo make all install
@@ -73,10 +73,11 @@ Every build checks its prerequisites first. Anything missing or out of date is d
 | --- | --- |
 | ELF loader, lib-ptrace, NineS | [ps-payload-dev](https://github.com/ps-payload-dev) |
 | ps4-kstuff (PS4) | [ps-payload-dev](https://github.com/ps-payload-dev/ps4-kstuff) |
-| ftpsrv, klogsrv, websrv, shsrv, gdbsrv, rpcsrv | [ps-payload-dev](https://github.com/ps-payload-dev), built from source |
+| ftpsrv-nxg, klogsrv-nxg, websrv-nxg, shsrv-nxg, gdbsrv-nxg, rpcsrv | [ps-payload-dev](https://github.com/ps-payload-dev), built from source |
+| rnps-dumper (PS5) | [ps-payload-dev/rnps-dumper](https://github.com/ps-payload-dev/rnps-dumper), built from source |
 | binldr (PS4) | [ps-payload-dev](https://github.com/ps-payload-dev/binldr), built from source |
 | kstuff-ng (PS5) | Latest [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) release |
-| nlohmann/json, TinyXML-2, XZ Embedded, MinHook, tiny-AES-c | Their upstream repos, pinned to a tested version |
+| nlohmann/json, TinyXML-2, XZ Embedded, MinHook, tiny-AES-c, zlib | Their upstream repos, pinned to a tested version |
 
 Downloaded sources go to `assets/deps/`, and the built payloads go to `assets/PS4/` and `assets/PS5/`.
 

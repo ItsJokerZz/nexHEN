@@ -21,6 +21,7 @@ along with this program; see the file COPYING. If not, see
 
 using json = nlohmann::json;
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "process.h"
@@ -116,7 +117,7 @@ static void make_executable(pid_t pid, uintptr_t addr, size_t size) {
   unlock_code(pid, addr, size);
 }
 
-static std::string json_text(const std::string &text) { return text; }
+std::string json_text(const std::string &text) { return text; }
 
 #endif
 
@@ -134,7 +135,7 @@ static void make_executable(pid_t pid, uintptr_t addr, size_t size) {
   pt_mprotect(pid, addr, size, PROT_READ | PROT_WRITE | PROT_EXEC);
 }
 
-static std::string json_text(const std::string &text) {
+std::string json_text(const std::string &text) {
   std::string out;
 
   out.reserve(text.size());
@@ -429,7 +430,7 @@ static bool console_cheat(const std::string &name) {
 #endif
 }
 
-static std::vector<int> version_parts(const std::string &text) {
+std::vector<int> version_parts(const std::string &text) {
   std::vector<int> parts;
   int value = -1;
 
@@ -454,8 +455,7 @@ static std::vector<int> version_parts(const std::string &text) {
   return parts;
 }
 
-static std::string installed_version(const std::string &tid,
-                                     const char *base = "") {
+std::string installed_version(const std::string &tid, const char *base) {
   std::string meta =
       "/system_data/priv/appmeta/" + std::string(base) + tid + "/";
   std::string sfo = read_text_file(meta + "param.sfo");
@@ -903,11 +903,8 @@ static uintptr_t module_base(const std::string &module) {
 #endif
 }
 
-enum patch_result { PATCH_DONE, PATCH_UNVERIFIED, PATCH_FAILED };
-
-static patch_result write_patch(pid_t pid, uintptr_t addr,
-                                const std::vector<uint8_t> &bytes,
-                                bool verify) {
+patch_result write_patch(pid_t pid, uintptr_t addr,
+                         const std::vector<uint8_t> &bytes, bool verify) {
   unlock_code(pid, addr, bytes.size());
 
   patch_result result = PATCH_FAILED;
@@ -1014,7 +1011,8 @@ bool toggle_cheat(size_t index) {
     loaded_cheats.master = (int)index;
 
   if (pt_attach(pid) < 0) {
-    hen_log(ERROR, "[Cheats] Could not attach to %d", pid);
+    hen_log(ERROR, "[Cheats] Could not attach to %d: %s", pid,
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -1039,6 +1037,41 @@ bool toggle_cheat(size_t index) {
   }
 
   fix_master_dependent(pid, base, entry, index);
+
+  for (const cheat_patch &patch : entry.patches) {
+    if (!enable || ps2 || patch.absolute || patch.relocated ||
+        patch.off.empty() || patch.off.size() != patch.on.size())
+      continue;
+
+    const uintptr_t addr = base + patch.offset;
+    std::vector<uint8_t> seen(patch.off.size(), 0);
+
+    unlock_code(pid, addr, seen.size());
+    const bool read = pt_copyout(pid, addr, seen.data(), seen.size()) == 0;
+    relock_code(pid, addr, seen.size());
+
+    if (!read || seen == patch.off || seen == patch.on)
+      continue;
+
+    std::string found;
+
+    for (uint8_t byte : seen) {
+      char hex[4];
+      snprintf(hex, sizeof(hex), "%02X ", byte);
+      found += hex;
+    }
+
+    hen_log(FAIL,
+            "[Cheats] %s does not match this game at +0x%llx (found %s); "
+            "not applied, so the game is left untouched",
+            entry.name.c_str(), (unsigned long long)patch.offset,
+            found.c_str());
+    notify("%s doesn't match this version of %s, so it was not applied",
+           entry.name.c_str(), tid.c_str());
+    pt_detach(pid, 0);
+
+    return false;
+  }
 
   for (cheat_patch &patch : entry.patches) {
     uintptr_t addr =
@@ -1275,8 +1308,11 @@ bool download_cheats(int source, const std::string &title_id, bool everything) {
 
   pthread_t thread;
 
-  if (pthread_create(&thread, nullptr, cheat_download_thread, nullptr) != 0) {
-    hen_log(ERROR, "[Cheats] Could not start the download thread");
+  int rc = pthread_create(&thread, nullptr, cheat_download_thread, nullptr);
+
+  if (rc != 0) {
+    hen_log(ERROR, "[Cheats] Could not start the download thread: %s",
+            sce_error(rc).c_str());
     download_running = false;
     return false;
   }

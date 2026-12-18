@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 // Mono/PUI features ported from OSM-Made/Orbis-Toolbox.
 
 #include "config.h"
+#include "errors.h"
 #include "ipc.h"
 #include "log.h"
 #include "payload.h"
@@ -173,7 +174,8 @@ void run_shortcut() {
           (!found && address) ? ((int (*)(int *))address)(&user) : found;
 
       if (user == -1 || result)
-        hen_log(FAIL, "[Home] Cannot replay without a user id");
+        hen_log(FAIL, "[Home] Cannot replay without a user id (%s)",
+                sce_error(result).c_str());
       else
         original<uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
                               uint64_t)>(pad_event_hook)(
@@ -230,8 +232,11 @@ static bool run_share_shortcut(unsigned trigger) {
 
   std::string *copy = new std::string(uri);
   pthread_t thread;
+  int result = pthread_create(&thread, nullptr, open_uri_thread, copy);
 
-  if (pthread_create(&thread, nullptr, open_uri_thread, copy)) {
+  if (result) {
+    hen_log(WARN, "[Shortcut] Could not start the launch thread: %s",
+            sce_error(result).c_str());
     delete copy;
     return false;
   }

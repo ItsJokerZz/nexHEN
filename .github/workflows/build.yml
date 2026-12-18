@@ -52,7 +52,7 @@ jobs:
       - name: Checkout SDK
         uses: actions/checkout@v5
         with:
-          repository: ps-payload-dev/sdk
+          repository: ps-payload-dev/sdk-nxg
           path: .sdk
 
       - name: Cache keys

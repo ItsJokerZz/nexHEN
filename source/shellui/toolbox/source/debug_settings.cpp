@@ -118,21 +118,23 @@ bool debug_notice_accepted() {
   return false;
 }
 
-#ifdef __PROSPERO__
-
-namespace {
-constexpr const char *kDebugGameFile = "stock_debug_settings_game.xml";
-}
-
 std::string stock_debug_xml(const std::string &stock) {
   XMLDocument doc;
 
   if (stock.empty() || doc.Parse(stock.c_str(), stock.size()) != XML_SUCCESS)
     return {};
 
+  XMLElement *root = doc.RootElement();
+  XMLElement *list = root ? root->FirstChildElement("setting_list") : nullptr;
+
+  if (!list)
+    return {};
+
+  add_hen_debug_section(doc, list);
+
+#ifdef __PROSPERO__
   static constexpr std::string_view game = "debug_settings_game.xml";
-  std::vector<XMLElement *> pending{doc.RootElement()};
-  bool changed = false;
+  std::vector<XMLElement *> pending{list};
 
   while (!pending.empty()) {
     XMLElement *element = pending.back();
@@ -143,23 +145,15 @@ std::string stock_debug_xml(const std::string &stock) {
          child; child = child->NextSiblingElement()) {
       const char *file = child->Attribute("file");
 
-      if (file && std::string_view(file).ends_with(game)) {
-        child->SetAttribute("file", kDebugGameFile);
-        changed = true;
-      }
+      if (file && std::string_view(file).ends_with(game))
+        child->SetAttribute("file", "stock_debug_settings_game.xml");
 
       pending.push_back(child);
     }
   }
-
-  if (!changed)
-    return {};
-
-  XMLPrinter printer;
-
-  doc.Print(&printer);
-
-  return printer.CStr();
-}
-
 #endif
+
+  doc.SetBOM(false);
+
+  return print_settings_doc(doc);
+}

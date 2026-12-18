@@ -76,7 +76,7 @@ CLEAN_EXTRA  := $(PAYLOAD)
 
 else
 
-ASSET_FILES  := daemon.elf shellui.elf elfldr-ps5.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf rpcsrv.elf gdbsrv.elf kstuff-ng.elf
+ASSET_FILES  := daemon.elf shellui.elf elfldr-ps5.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf rpcsrv.elf gdbsrv.elf rnps-dumper.elf kstuff-ng.elf
 IMAGE_FILES  := logo_sicon.png
 BLOB_OBJCOPY := objcopy
 
@@ -96,7 +96,11 @@ ICON_PACKER  := ../../tools/pack_icons.py
 ICON_PACK    := $(GEN)/icons.pack
 ICON_SRCS    := $(wildcard $(ICON_DIR)/*.png)
 
-ASSET_SRCS   := $(addprefix $(ASSETS)/,$(ASSET_FILES)) $(addprefix $(IMAGES)/,$(IMAGE_FILES)) $(ICON_PACK)
+ERROR_PACKER := ../../tools/pack_errors.py
+ERROR_CSV    := assets/errors/$(shell echo $(PLATFORM) | tr A-Z a-z).csv
+ERROR_TABLE  := $(GEN)/errors.table
+
+ASSET_SRCS   := $(addprefix $(ASSETS)/,$(ASSET_FILES)) $(addprefix $(IMAGES)/,$(IMAGE_FILES)) $(ICON_PACK) $(ERROR_TABLE)
 ASSET_OBJS   := $(foreach src,$(ASSET_SRCS),$(ASSET_OBJ)/$(notdir $(src)).o)
 
 OBJS         := $(OBJ)/main.o $(ASSET_OBJS)
@@ -126,6 +130,10 @@ endif
 $(ICON_PACK): $(ICON_SRCS) $(ICON_PACKER)
 	@mkdir -p $(dir $@)
 	python3 $(ICON_PACKER) $(ICON_DIR) $@
+
+$(ERROR_TABLE): $(ERROR_CSV) $(ERROR_PACKER)
+	@mkdir -p $(dir $@)
+	python3 $(ERROR_PACKER) $(ERROR_CSV) $@
 
 define embed_asset
 $(ASSET_OBJ)/$(notdir $(1)).o: $(1)
@@ -233,7 +241,7 @@ STAMPS       := $(ELFS:$(ASSETS)/%=$(OBJ)/stamps/%.stripped)
 
 all: $(NEXHEN_ELF)
 
-$(ASSETS)/elfldr-ps5.elf $(ASSETS)/ftpsrv.elf $(ASSETS)/klogsrv.elf $(ASSETS)/websrv.elf $(ASSETS)/shsrv.elf $(ASSETS)/rpcsrv.elf $(ASSETS)/gdbsrv.elf $(ASSETS)/kstuff-ng.elf &:
+$(ASSETS)/elfldr-ps5.elf $(ASSETS)/ftpsrv.elf $(ASSETS)/klogsrv.elf $(ASSETS)/websrv.elf $(ASSETS)/shsrv.elf $(ASSETS)/rpcsrv.elf $(ASSETS)/gdbsrv.elf $(ASSETS)/rnps-dumper.elf $(ASSETS)/kstuff-ng.elf &:
 	bash ../../tools/prerequisites.sh ps5
 
 strip-elves: $(STAMPS)

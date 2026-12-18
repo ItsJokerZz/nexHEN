@@ -46,7 +46,6 @@ constexpr LinkedPage linked_pages[] = {
     {"id_pkg_installer", "pkg_installer.xml"},
     {"id_pkg_queue", "pkg_queue.xml"},
     {"id_payloads", "payloads.xml"},
-    {"id_payload_list", "payload_list.xml"},
     {"id_manager_payloads", "manager_payloads.xml"},
     {"id_auto_payloads", "auto_payloads.xml"},
     {"id_plugins", "plugins.xml"},
@@ -193,14 +192,18 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
   if (!strcmp(page, "id_plugins"))
     append_plugins(doc, list);
 
-  if (!strcmp(page, "id_cheats"))
+  if (!strcmp(page, "id_cheats")) {
+    append_item(doc, list, item_for("id_patches"), list_value);
     append_cheats(doc, list);
+  }
+
+  if (!strcmp(page, "id_patches"))
+    append_patches(doc, list);
 
   if (!strcmp(page, "id_pkg_queue"))
     append_queue(doc, list);
 
-  if (!strcmp(page, "id_payload_list") || !strcmp(page, "id_auto_payloads") ||
-      !strcmp(page, "id_manager_payloads"))
+  if (!strcmp(page, "id_auto_payloads") || !strcmp(page, "id_manager_payloads"))
     append_payloads(doc, list, !strcmp(page, "id_auto_payloads"),
                     !strcmp(page, "id_manager_payloads"));
 
@@ -212,8 +215,11 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
 #endif
 
   for (const ToolboxItem &item : toolbox_items) {
-    if (strcmp(page, item.parent))
+    if (strcmp(page, item.parent) || !strcmp(item.id, "id_patches"))
       continue;
+
+    if (!strcmp(item.id, "id_manager_payloads"))
+      append_payload_folders(doc, list);
 
     if (!strcmp(item.id, "id_manager_payloads") && !has_manager_payloads())
       continue;
@@ -236,12 +242,23 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
     append_packages(doc, list);
 
 #ifdef __ORBIS__
-  if (!strcmp(page, "id_payload_list") || !strcmp(page, "id_auto_payloads") ||
-      !strcmp(page, "id_plugins") || !strcmp(page, "id_cheats") ||
-      !strcmp(page, "id_pkg_installer") || !strcmp(page, "id_pkg_queue"))
+  if (!strcmp(page, "id_auto_payloads") || !strcmp(page, "id_plugins") ||
+      !strcmp(page, "id_cheats") || !strcmp(page, "id_pkg_installer") ||
+      !strcmp(page, "id_pkg_queue"))
     append_footer(doc, list);
 #endif
 }
+}
+
+void add_hen_debug_section(XMLDocument &doc, XMLElement *list) {
+  int list_value = 0;
+
+  append_item(doc, list, item_for("id_debug"), list_value);
+
+  XMLElement *section = list->LastChildElement();
+
+  section->SetAttribute("icon", logo_path().c_str());
+  list->InsertFirstChild(section);
 }
 
 #ifdef __ORBIS__
@@ -286,7 +303,7 @@ std::string settings_root_xml(const std::string &stock) {
   XMLElement *debug = nullptr;
 
   if (shellui_options() & SHELLUI_OPTION_HIDE_PSN)
-    drop_rows(list, {"update"});
+    drop_rows(list, {"update", "psn"});
 
   for (XMLElement *row = list->FirstChildElement(); row;
        row = row->NextSiblingElement()) {
@@ -338,9 +355,8 @@ std::string build_toolbox_xml() {
 bool toolbox_page_rows(const std::string &page, std::vector<ToolboxRow> &rows,
                        bool any_page) {
   static constexpr const char *dynamic[] = {
-      "id_payload_list", "id_manager_payloads", "id_auto_payloads",
-      "id_plugins",      "id_cheats",           "id_pkg_installer",
-      "id_pkg_queue"};
+      "id_manager_payloads", "id_auto_payloads", "id_plugins", "id_cheats",
+      "id_pkg_installer",    "id_pkg_queue",     "id_patches"};
 
   const size_t source = strlen(kPackagePagePrefix);
   std::string xml;
@@ -349,6 +365,8 @@ bool toolbox_page_rows(const std::string &page, std::vector<ToolboxRow> &rows,
     xml = package_source_xml(page.substr(source));
   } else if (!page.compare(0, strlen(kPluginAutoPage), kPluginAutoPage)) {
     xml = plugin_auto_xml(page.substr(strlen(kPluginAutoPage)));
+  } else if (!page.compare(0, strlen(kStorageFolderPage), kStorageFolderPage)) {
+    xml = storage_folder_xml(page.substr(strlen(kStorageFolderPage)));
   } else {
     bool known = any_page;
 
@@ -476,10 +494,9 @@ void generate_payloads_menu_xml(std::string &xml_string) {
              item_for("id_payloads").title);
 }
 
-void generate_payloads_xml(std::string &xml_string, bool auto_load) {
-  const char *page = auto_load ? "id_auto_payloads" : "id_payload_list";
-
-  build_page(xml_string, page, page, item_for(page).title);
+void generate_auto_payloads_xml(std::string &xml_string) {
+  build_page(xml_string, "id_auto_payloads", "id_auto_payloads",
+             item_for("id_auto_payloads").title);
 }
 
 void generate_manager_payloads_xml(std::string &xml_string) {

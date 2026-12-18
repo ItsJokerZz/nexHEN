@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
 #include "json.h"
 #endif
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "process.h"
@@ -45,8 +46,8 @@ bool write_asset(const char *path, const uint8_t *data, size_t size,
   int fd = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
   if (fd < 0) {
-    hen_log(ERROR, "[File] Cannot create %s: errno=%d (%s)", temporary.c_str(),
-            errno, strerror(errno));
+    hen_log(ERROR, "[File] Cannot create %s: %s", temporary.c_str(),
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -58,8 +59,9 @@ bool write_asset(const char *path, const uint8_t *data, size_t size,
   if (ok && !rename(temporary.c_str(), path))
     return true;
 
-  hen_log(ERROR, "[File] Cannot %s %s (%zu bytes): errno=%d",
-          ok ? "rename the temporary file to" : "write", path, size, errno);
+  hen_log(ERROR, "[File] Cannot %s %s (%zu bytes): %s",
+          ok ? "rename the temporary file to" : "write", path, size,
+          sce_error(errno).c_str());
   unlink(temporary.c_str());
 
   return false;
@@ -451,7 +453,8 @@ void block_updates() {
     result = unmount("/update", 0);
 
   if (result < 0)
-    hen_log(INFO, "[Boot] Update partition not unmounted: %s", strerror(errno));
+    hen_log(INFO, "[Boot] Update partition not unmounted: %s",
+            sce_error(errno).c_str());
 
 #ifdef __PROSPERO__
   kill_process("SceUpdatePupUtil");
@@ -482,7 +485,14 @@ int notify(const char *format, ...) {
 
   prepare_notification(&request, message);
 
-  return sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+  int result =
+      sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+
+  if (result)
+    hen_log(WARN, "[Notify] Could not send the notification: %s",
+            sce_error(result).c_str());
+
+  return result;
 #endif
 
 #ifdef __PROSPERO__
@@ -493,8 +503,28 @@ int notify(const char *format, ...) {
 
   clock_gettime(CLOCK_REALTIME, &now);
 
+  time_t local = now.tv_sec;
+  struct timezone zone {};
+  int dst_seconds = 0;
+
+  int converted =
+      sceKernelConvertUtcToLocaltime(now.tv_sec, &local, &zone, &dst_seconds);
+
+  if (converted != 0) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[Notify] Could not convert the time to local time: %s",
+              sce_error(converted).c_str());
+    }
+
+    local = now.tv_sec;
+  }
+
   for (int later = 0; later < 2; ++later) {
-    const time_t at = now.tv_sec + later * 300;
+    const time_t at =
+        later ? (local > now.tv_sec ? local : now.tv_sec) + 60 : now.tv_sec;
     struct tm parts {};
 
     gmtime_r(&at, &parts);
@@ -542,15 +572,27 @@ int notify(const char *format, ...) {
   toast["localNotificationId"] =
       std::to_string(0x05F5E100 + arc4random_uniform(0x3B9AC9FF));
 
-  if (!sceNotificationSend(SCE_NOTIFICATION_LOCAL_USER_ID_SYSTEM, true,
-                           toast.dump().c_str()))
+  int sent = sceNotificationSend(SCE_NOTIFICATION_LOCAL_USER_ID_SYSTEM, true,
+                                 toast.dump().c_str());
+
+  if (!sent)
     return 0;
+
+  hen_log(WARN, "[Notify] sceNotificationSend failed: %s; sending it plainly",
+          sce_error(sent).c_str());
 
   notify_request request{};
 
   snprintf(request.message, sizeof(request.message) - 2, "%s", message);
 
-  return sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+  int result =
+      sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+
+  if (result)
+    hen_log(WARN, "[Notify] Could not send the notification: %s",
+            sce_error(result).c_str());
+
+  return result;
 #endif
 }
 
@@ -568,8 +610,8 @@ static void *sce_dlsym(int handle, const char *symbol, bool warn = true) {
   found = (void *)kernel_dynlib_resolve(getpid(), (uint32_t)handle, nid);
 
   if (!found && warn)
-    hen_log(WARN, "[LaunchUri] %s did not resolve (dlsym %#x, NID %s)", symbol,
-            result, nid);
+    hen_log(WARN, "[LaunchUri] %s did not resolve (dlsym %s, NID %s)", symbol,
+            sce_error(result).c_str(), nid);
 
   return found;
 }
@@ -577,8 +619,18 @@ static void *sce_dlsym(int handle, const char *symbol, bool warn = true) {
 void *resolve_sdk_export(int handle, const char *name,
                          const char *required_by) {
   void *address = handle >= 0 ? sce_dlsym(handle, name, false) : nullptr;
-  for (int other = 1; !address && other < 200; ++other)
-    sceKernelDlsym(other, name, &address);
+  dynlib_obj_t module{};
+
+  if (!address && kernel_dynlib_obj(getpid(), 0, &module))
+    module.next = 0;
+
+  for (int seen = 0; !address && module.next && seen < 512; ++seen) {
+    if (kernel_copyout(module.next, &module, sizeof(module)))
+      break;
+
+    if ((int)module.handle != handle)
+      address = sce_dlsym((int)module.handle, name, false);
+  }
 
   if (!address && required_by)
     hen_log(FAIL, "[%s] %s is missing", required_by, name);
@@ -608,7 +660,8 @@ int launch_by_uri(const char *uri) {
       handle = sceKernelLoadStartModule(*path, 0, 0, 0, 0, 0);
 
       if (handle < 0)
-        hen_log(ERROR, "[LaunchUri] Load %s -> %#x (file %s)", *path, handle,
+        hen_log(ERROR, "[LaunchUri] Load %s -> %s (file %s)", *path,
+                sce_error(handle).c_str(),
                 path_exists(*path) ? "exists" : "missing");
     }
 
@@ -619,7 +672,12 @@ int launch_by_uri(const char *uri) {
       launch = (decltype(launch))sce_dlsym(handle, "sceShellUIUtilLaunchByUri");
 
       if (initialize && launch) {
-        initialize();
+        int initialized = initialize();
+
+        if (initialized)
+          hen_log(DEBUG, "[LaunchUri] sceShellUIUtilInitialize returned %s",
+                  sce_error(initialized).c_str());
+
         state = 1;
       } else {
         hen_log(FAIL, "[LaunchUri] libSceShellUIUtil is missing %s",
@@ -645,14 +703,37 @@ int launch_by_uri(const char *uri) {
   if (user_result) {
     params.user_id = -1;
     hen_log(WARN,
-            "[LaunchUri] No foreground user (result %#x); launching with user "
+            "[LaunchUri] No foreground user (result %s); launching with user "
             "-1",
-            user_result);
+            sce_error(user_result).c_str());
   }
 
   int result = launch(uri, &params);
 
-  hen_log(result ? FAIL : PASS, "[LaunchUri] %s -> %#x", uri, result);
+  hen_log(result ? FAIL : PASS, "[LaunchUri] %s -> %s", uri,
+          sce_error(result).c_str());
 
   return result;
 }
+
+#ifdef __ORBIS__
+
+bool goldhen_loaded() {
+  constexpr int kGoldHenSyscall = 200;
+  constexpr long kCmdPrint = 2, kCmdIsLoaded = 6;
+
+  struct sigaction ignore {
+  }, previous{};
+
+  ignore.sa_handler = SIG_IGN;
+  sigaction(SIGSYS, &ignore, &previous);
+
+  const bool loaded = ps_syscall(kGoldHenSyscall, kCmdIsLoaded, nullptr) == 1 ||
+                      ps_syscall(kGoldHenSyscall, kCmdPrint, "LEGACY") == 0;
+
+  sigaction(SIGSYS, &previous, nullptr);
+
+  return loaded;
+}
+
+#endif

@@ -117,23 +117,46 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
 void log_plugin_call(const char *action, const std::string &path, pid_t pid,
                      const PluginCall &call);
 void make_plugin_executable(const std::string &path);
+struct process_info;
+bool plugin_visible(const process_info &game, const std::string &path);
 void start_early_load_watch();
 pid_t held_game_pid();
 
 #ifdef __ORBIS__
 void autoload_plugins();
+void start_module_service();
 #endif
 
 void update_fan_control();
 bool set_fan_target(unsigned target, std::string &error);
 
+std::string json_text(const std::string &text);
 void warm_cheats(const std::string &tid);
 int reload_cheats();
 std::string cheat_list_status();
 std::string title_versions();
+std::vector<int> version_parts(const std::string &text);
+std::string installed_version(const std::string &tid, const char *base = "");
 bool toggle_cheat(size_t index);
 bool download_cheats(int source, const std::string &title_id = "",
                      bool everything = false);
+
+std::string patch_list_status(const std::string &tid);
+bool set_patch(const std::string &request, bool enabled);
+bool download_patches();
+bool patches_wanted(const std::string &tid);
+struct process_info;
+void apply_patches(const process_info &game);
+
+#ifdef __PROSPERO__
+bool wants_120hz(const std::string &tid);
+void enable_120hz(const process_info &game);
+#endif
+
+enum patch_result { PATCH_DONE, PATCH_UNVERIFIED, PATCH_FAILED };
+
+patch_result write_patch(pid_t pid, uintptr_t addr,
+                         const std::vector<uint8_t> &bytes, bool verify);
 
 struct MappedFile {
   uint8_t *data = nullptr;
@@ -181,3 +204,6 @@ void stop_fps();
 bool headset_loaded(pid_t pid);
 bool headset_open(pid_t pid);
 void *headset_thread(void *);
+#ifdef __PROSPERO__
+void *game_memory_thread(void *);
+#endif

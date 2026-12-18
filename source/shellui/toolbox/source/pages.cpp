@@ -235,6 +235,8 @@ static unsigned refresh_countdown;
 
 void refresh_soon() { refresh_countdown = 90; }
 
+void refresh_now() { refresh_countdown = 1; }
+
 static MonoObject *make_element_data(const ToolboxRow &row) {
   auto *base = mono_class_from_name(
       AppSystem_img, "Sce.Vsh.ShellUI.Settings.Core", "ElementData");
@@ -558,6 +560,16 @@ void sync_footer_hints() {
       refresh_countdown = 1;
   }
 
+  static unsigned patches_seen;
+  const unsigned patches_now = patch_catalogue_generation();
+
+  if (patches_now != patches_seen) {
+    patches_seen = patches_now;
+
+    if (!refresh_countdown)
+      refresh_countdown = 1;
+  }
+
   bool refresh = false;
 
   if (refresh_countdown) {
@@ -596,16 +608,29 @@ void sync_footer_hints() {
       next_package_scan = now + std::chrono::seconds(5);
   }
 
+  static auto plugin_retry_end = std::chrono::steady_clock::now();
+  static auto plugin_retry_next = plugin_retry_end;
+  const auto now = std::chrono::steady_clock::now();
+
   if (page != shown) {
     shown = page;
+    plugin_retry_end = now + std::chrono::seconds(15);
 
-    if (page == "id_pkg_installer" || page == "id_payload_list" ||
-        page == "id_manager_payloads" || page == "id_auto_payloads" ||
-        page == "id_plugins" || !page.rfind(kPackagePagePrefix, 0) ||
-        !page.rfind(kPluginAutoPage, 0)) {
+    if (page == "id_pkg_installer" || page == "id_manager_payloads" ||
+        page == "id_auto_payloads" || page == "id_plugins" ||
+        !page.rfind(kPackagePagePrefix, 0) || !page.rfind(kPluginAutoPage, 0) ||
+        !page.rfind(kStorageFolderPage, 0)) {
       request_storage_refresh();
       refresh_countdown = 90;
     }
+  }
+
+  if (plugin_rows_pending && now < plugin_retry_end &&
+      now >= plugin_retry_next &&
+      (page == "id_plugins" || !page.rfind(kPluginAutoPage, 0) ||
+       !page.rfind(std::string(kStorageFolderPage) + kPluginFolderKey, 0))) {
+    plugin_retry_next = now + std::chrono::seconds(1);
+    refresh_countdown = 1;
   }
 
   MonoRoot scene(framed_scene(manager.get()));
@@ -845,10 +870,7 @@ static int refresh_delay = 0;
 
 static bool page_resource_for(const std::string &page, const char **file,
                               const char **root) {
-  if (page == "payload_list") {
-    *file = "payload_list.xml";
-    *root = "id_payload_list";
-  } else if (page == "manager_payloads") {
+  if (page == "manager_payloads") {
     *file = "manager_payloads.xml";
     *root = "id_manager_payloads";
   } else if (page == "auto_payloads") {
@@ -891,6 +913,14 @@ static bool page_resource_for(const std::string &page, const char **file,
     rule_root = kPluginAutoPage + page.substr(strlen(kPluginAutoFile));
     *file = rule_file.c_str();
     *root = rule_root.c_str();
+  } else if (page.starts_with(kStorageFolderFile)) {
+    static std::string folder_file;
+    static std::string folder_root;
+
+    folder_file = page + ".xml";
+    folder_root = kStorageFolderPage + page.substr(strlen(kStorageFolderFile));
+    *file = folder_file.c_str();
+    *root = folder_root.c_str();
   } else
     return false;
 
@@ -979,12 +1009,10 @@ static bool parse_page_rows(const std::string &xml, std::vector<PageRow> &rows,
 }
 
 static bool generate_page_xml(const std::string &page, std::string &xml) {
-  if (page == "payload_list")
-    generate_payloads_xml(xml, false);
-  else if (page == "manager_payloads")
+  if (page == "manager_payloads")
     generate_manager_payloads_xml(xml);
   else if (page == "auto_payloads")
-    generate_payloads_xml(xml, true);
+    generate_auto_payloads_xml(xml);
   else if (page == "plugins")
     generate_plugins_xml(xml);
   else if (page == "pkg")
@@ -1001,6 +1029,8 @@ static bool generate_page_xml(const std::string &page, std::string &xml) {
     xml = package_source_xml(page.substr(strlen(kPackageSourceFile)));
   else if (page.starts_with(kPluginAutoFile))
     xml = plugin_auto_xml(page.substr(strlen(kPluginAutoFile)));
+  else if (page.starts_with(kStorageFolderFile))
+    xml = storage_folder_xml(page.substr(strlen(kStorageFolderFile)));
   else
     return false;
 

@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "sdk_defs.h"
@@ -25,10 +26,12 @@ along with this program; see the file COPYING. If not, see
 
 #include "defs.h"
 #include "funcs.h"
+#include "helpers.h"
 
 #include "overlay.h"
 #include "utilities.h"
 
+#include <optional>
 #include <time.h>
 
 #ifdef __PROSPERO__
@@ -52,6 +55,7 @@ enum InfoKind {
   kSerial,
   kModel,
   kSystemName,
+  kM2,
   kHenVersion,
   kInfoCount
 };
@@ -74,19 +78,15 @@ constexpr InfoField info_fields[kInfoCount] = {
     {"Serial No", kSystemSection},
     {"Model Name", kSystemSection},
     {"System Name", kSystemSection},
+    {"M.2", kSystemSection},
     {NAME_SYM, kSystemSection},
 };
 
-std::string device_value(size_t kind, const std::string &native);
+std::optional<std::string> device_value(size_t kind, const std::string &native);
+const char *separator(size_t kind) { return kind == kHenVersion ? " " : ": "; }
 
-std::string info_value(size_t kind, const std::string &native) {
+std::optional<std::string> info_value(size_t kind, const std::string &native) {
   switch (kind) {
-  case kTrcCheck:
-    return "Disable";
-
-  case kNpDebug:
-    return "Off";
-
   case kHenVersion:
     return std::string(version_name) + "b" + build_number;
 
@@ -102,11 +102,11 @@ std::vector<std::string> info_rows(int section, const std::string &native) {
     if (section >= 0 && info_fields[kind].section != section)
       continue;
 
-    std::string value = info_value(kind, native);
+    std::optional<std::string> value = info_value(kind, native);
 
-    if (!value.empty())
+    if (value)
       lines.push_back(std::string(info_fields[kind].label) +
-                      (kind == kHenVersion ? " " : ": ") + value);
+                      separator(kind) + *value);
   }
 
   return lines;
@@ -162,19 +162,33 @@ std::string native_value(const std::string &text, const char *label) {
   return text.substr(start, end - start);
 }
 
-std::string device_value(size_t kind, const std::string &native) {
+std::optional<std::string> present(const std::string &value) {
+  if (value.empty())
+    return std::nullopt;
+
+  return value;
+}
+
+std::optional<std::string> device_value(size_t kind,
+                                        const std::string &native) {
   switch (kind) {
+  case kTrcCheck:
+    return "Disable";
+
+  case kNpDebug:
+    return "Off";
+
   case kAddress:
-    return status_address;
+    return present(status_address);
 
   case kHostName:
-    return status_host_name;
+    return present(status_host_name);
 
   case kSystemName:
-    return status_system_name;
+    return present(status_system_name);
 
   default:
-    return native_value(native, info_fields[kind].label);
+    return present(native_value(native, info_fields[kind].label));
   }
 }
 
@@ -439,9 +453,18 @@ const char *info_panel_row_id(size_t index) {
 
 std::string mac_address_text() {
   SceNetCtlInfo info{};
+  static bool reported = false;
+  int result = sceNetCtlGetInfo(NET_CTL_INFO_ETHER_ADDR, &info);
 
-  if (sceNetCtlGetInfo(NET_CTL_INFO_ETHER_ADDR, &info) < 0)
+  if (result < 0) {
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[InfoPanel] sceNetCtlGetInfo(%d) failed: %s",
+              NET_CTL_INFO_ETHER_ADDR, sce_error(result).c_str());
+    }
+
     return "";
+  }
 
   char text[24];
 
@@ -452,92 +475,322 @@ std::string mac_address_text() {
   return text;
 }
 
+constexpr uint64_t kSlowRefreshUs = 5000000;
+constexpr long kTrcCheckKey = 2013422592;
+
+MonoMethod *wrapper_method(const char *dll, const char *klass,
+                           const char *name, int argc,
+                           const char *space = "Sce.Vsh") {
+  MonoImage *image = get_dll_image(dll);
+  MonoClass *found = image ? mono_class_from_name(image, space, klass)
+                           : nullptr;
+
+  return found ? find_method(found, name, argc) : nullptr;
+}
+
+std::string byte_text(uint64_t bytes) {
+  static const char *const units[] = {"B", "KB", "MB", "GB"};
+  double value = (double)bytes;
+  char text[48];
+
+  for (int i = 0; i < 4; i++) {
+    if (value <= 10000.0 || i == 3) {
+      if (i)
+        snprintf(text, sizeof(text), "%.3f%s", value, units[i]);
+      else
+        snprintf(text, sizeof(text), "%.0f%s", value, units[i]);
+
+      return text;
+    }
+
+    value /= 1000.0;
+  }
+
+  return "";
+}
+
 std::string storage_text() {
-  struct statvfs st {};
+  static MonoMethod *method =
+      wrapper_method("Sce.Vsh.ShellCoreUtilWrapper.dll", "ShellCoreUtilWrapper",
+                     "sceShellCoreUtilGetFreeSizeOfUserPartition", 2);
+  uint64_t free_bytes = 0, total_bytes = 0;
+  void *args[] = {&free_bytes, &total_bytes};
+  int ok = 0;
 
-  if (statvfs("/user", &st) != 0)
+  if (method)
+    invoke_managed(method, nullptr, args, &ok);
+
+  if (!ok) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[InfoPanel] The user partition size could not be read");
+    }
+
     return "";
+  }
 
-  double total = (double)st.f_blocks * (double)st.f_bsize;
-  double available = (double)st.f_bfree * (double)st.f_bsize;
+  return byte_text(free_bytes) + " / " + byte_text(total_bytes);
+}
 
-  char text[64];
+std::string release_check_mode_text() {
+  static MonoMethod *method = wrapper_method(
+      "Sce.Vsh.KernelSysWrapper.dll", "KernelSysWrapper", "IsAssistMode", 0);
+  int ok = 0;
+  MonoObject *result = method ? invoke_managed(method, nullptr, nullptr, &ok)
+                              : nullptr;
 
-  snprintf(text, sizeof(text), "%.3fGB / %.3fGB", (total - available) / 1e9,
-           total / 1e9);
+  return ok && result && *(int *)mono_object_unbox(result) > 0 ? "Assist"
+                                                               : "Release";
+}
 
-  return text;
+std::string trc_check_text() {
+  static int (*get_int)(long, int *) = (int (*)(long, int *))find_symbol(
+      {"libSceRegMgr.sprx"}, "sceRegMgrGetInt");
+  int value = 0;
+
+  if (!get_int || get_int(kTrcCheckKey, &value) != 0)
+    value = 0;
+
+  return value ? "Enable" : "Disable";
+}
+
+std::string operation_mode_text() {
+  static int (*get_mode)(int, int *) = (int (*)(int, int *))find_symbol(
+      {"libSceSysCore.sprx", "libSceSysBridge.sprx"}, "sceApplicationGetMode");
+  static MonoMethod *ultra_boost =
+      wrapper_method("Sce.Vsh.ShellUI.AppSystem.dll", "NativeCall",
+                     "IsUltraBoostMode", 0, "Sce.Vsh.ShellUI.AppMain");
+  int app = sceSystemServiceGetAppIdOfRunningBigApp();
+  int mode = -1;
+
+  if (app < 0 || !get_mode || get_mode(app, &mode) < 0)
+    return ultra_boost ? "None" : "Native";
+
+  if (!ultra_boost)
+    return mode == 1 ? "Base" : mode == 2 ? "Neo" : "Native";
+
+  if (mode == 0) {
+    int ok = 0;
+    MonoObject *result = invoke_managed(ultra_boost, nullptr, nullptr, &ok);
+
+    return ok && result && *(int *)mono_object_unbox(result) == 1
+               ? "PS5 Boost"
+               : "PS5 Base";
+  }
+
+  return mode == 1   ? "PS4 Base"
+         : mode == 2 ? "PS4 Neo"
+         : mode == 3 ? "Trinity"
+                     : "None";
+}
+
+std::string host_name_text() {
+  static int (*get_info)(int, void *) = (int (*)(int, void *))find_symbol(
+      {"libSceNetCtl.sprx", "libSceSysBridge.sprx"}, "sceNetCtlGetInfoIpcInt");
+  char name[256]{};
+
+  if (!get_info || get_info(NET_CTL_INFO_DHCP_HOSTNAME, name) < 0)
+    return net_text(NET_CTL_INFO_DHCP_HOSTNAME);
+
+  return std::string(name, strnlen(name, sizeof(name) - 1));
+}
+
+std::optional<std::string> m2_space_text() {
+  static MonoMethod *method =
+      wrapper_method("Sce.Vsh.AutoMounterWrapper.dll", "AutoMounterWrapper",
+                     "sceAutoMounterM2GetDeviceInfo", 1);
+  MonoMethodSignature *signature = method ? mono_method_signature(method)
+                                          : nullptr;
+  gpointer iterator = nullptr;
+  MonoType *type =
+      signature ? mono_signature_get_params(signature, &iterator) : nullptr;
+  MonoClass *klass = type ? mono_class_from_mono_type(type) : nullptr;
+  MonoClassField *free_field =
+      klass ? mono_class_get_field_from_name(klass, "freeSpace") : nullptr;
+  MonoClassField *total_field =
+      klass ? mono_class_get_field_from_name(klass, "space") : nullptr;
+
+  if (!free_field || !total_field)
+    return std::nullopt;
+
+  MonoRoot info(mono_object_new(Root_Domain, klass));
+
+  if (!info.get())
+    return std::nullopt;
+
+  void *args[] = {mono_object_unbox(info.get())};
+  int ok = 0;
+
+  invoke_managed(method, nullptr, args, &ok);
+
+  if (!ok)
+    return std::nullopt;
+
+  uint64_t free_bytes = 0, total_bytes = 0;
+
+  mono_field_get_value(info.get(), free_field, &free_bytes);
+  mono_field_get_value(info.get(), total_field, &total_bytes);
+
+  if (!total_bytes)
+    return std::nullopt;
+
+  return byte_text(free_bytes) + " / " + byte_text(total_bytes);
+}
+
+std::optional<std::string> m2_text() {
+  static const char *const states[] = {"Not connected",
+                                       "Available",
+                                       "Not formatted",
+                                       "Encryption key mismatch",
+                                       "File system corrupted",
+                                       "Not supported",
+                                       "Device broken",
+                                       "System software too old",
+                                       "Internal error"};
+  static MonoMethod *method =
+      wrapper_method("Sce.Vsh.AutoMounterWrapper.dll", "AutoMounterWrapper",
+                     "sceAutoMounterM2GetAvailabilityInternal", 1);
+  int availability = -1;
+  void *args[] = {&availability};
+  int ok = 0;
+
+  if (method)
+    invoke_managed(method, nullptr, args, &ok);
+
+  if (!ok)
+    return std::nullopt;
+
+  if (availability < 0 ||
+      availability >= (int)(sizeof(states) / sizeof(states[0])))
+    return "unknown";
+
+  if (availability == 1)
+    if (std::optional<std::string> space = m2_space_text())
+      return space;
+
+  return states[availability];
 }
 
 std::string hw_serial_text() {
   char buffer[128]{};
+  static bool reported = false;
+  int result = sceKernelGetHwSerialNumber(buffer);
 
-  if (sceKernelGetHwSerialNumber(buffer) != 0)
-    return "";
+  if (result != 0) {
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[InfoPanel] sceKernelGetHwSerialNumber failed: %s",
+              sce_error(result).c_str());
+    }
 
-  return std::string(buffer, strnlen(buffer, sizeof(buffer)));
+    return "N/A";
+  }
+
+  std::string serial(buffer, strnlen(buffer, sizeof(buffer)));
+
+  if (serial.size() > 10) {
+    serial.insert(10, "-");
+    serial.insert(2, "-");
+  }
+
+  return serial;
 }
 
 std::string hw_model_text() {
   char buffer[16]{};
+  static bool reported = false;
+  int result = sceKernelGetHwModelName(buffer);
 
-  if (sceKernelGetHwModelName(buffer) != 0)
-    return "";
+  if (result != 0) {
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[InfoPanel] sceKernelGetHwModelName failed: %s",
+              sce_error(result).c_str());
+    }
+
+    return "N/A";
+  }
 
   return std::string(buffer, strnlen(buffer, sizeof(buffer)));
 }
 
-std::string release_check_mode_text() {
-  if (path_exists("/system/priv/lib/libSceDeci5Dtracep.sprx") ||
-      path_exists("/system/priv/lib/libSceDeci5Ttyp.sprx"))
-    return "Development";
-
-  return "Release";
-}
-
-std::string operation_mode_text() {
-  static int (*is_neo_mode)() = nullptr;
-  static bool resolved = false;
-
-  if (!resolved) {
-    resolved = true;
-
-    is_neo_mode = (int (*)())find_symbol(
-        {"libkernel_sys.sprx", "libkernel.sprx", "libkernel_web.sprx"},
-        "sceKernelIsNeoMode");
-
-    if (!is_neo_mode)
-      hen_log(WARN,
-              "[InfoPanel] sceKernelIsNeoMode was not found, using the model "
-              "number");
-  }
-
-  if (is_neo_mode)
-    return is_neo_mode() ? "Neo" : "Base";
-
-  return hw_model_text().rfind("CFI-7", 0) == 0 ? "Neo" : "Base";
-}
-
 std::string system_software_text() {
   OrbisKernelSwVersion sw{};
+  static bool reported = false;
+  int result = sceKernelGetProsperoSystemSwVersion(&sw);
 
-  if (sceKernelGetProsperoSystemSwVersion(&sw) != 0)
+  if (result != 0) {
+    if (!reported) {
+      reported = true;
+      hen_log(WARN,
+              "[InfoPanel] sceKernelGetProsperoSystemSwVersion failed: %s",
+              sce_error(result).c_str());
+    }
+
     return "";
+  }
 
-  return std::string(sw.version_str,
-                     strnlen(sw.version_str, sizeof(sw.version_str)));
+  return short_version(sw.version_str);
 }
 
-std::string device_value(size_t kind, const std::string &) {
+struct SlowValues {
+  uint64_t read_at = 0;
+  std::string software;
+  std::string storage;
+  std::string release_mode;
+  std::string trc_check;
+  std::string serial;
+  std::string model;
+  std::optional<std::string> m2;
+};
+
+SlowValues &slow_values() {
+  static SlowValues values;
+  struct timespec clock {};
+
+  clock_gettime(CLOCK_MONOTONIC, &clock);
+
+  uint64_t now = (uint64_t)clock.tv_sec * 1000000 + clock.tv_nsec / 1000;
+
+  if (values.read_at && now - values.read_at < kSlowRefreshUs)
+    return values;
+
+  values.read_at = now;
+
+  if (values.software.empty())
+    values.software = system_software_text();
+
+  if (values.serial.empty())
+    values.serial = hw_serial_text();
+
+  if (values.model.empty())
+    values.model = hw_model_text();
+
+  if (values.release_mode.empty())
+    values.release_mode = release_check_mode_text();
+
+  values.storage = storage_text();
+  values.trc_check = trc_check_text();
+  values.m2 = m2_text();
+
+  return values;
+}
+
+std::optional<std::string> device_value(size_t kind, const std::string &) {
   switch (kind) {
   case kSoftware:
-    return system_software_text();
+    return slow_values().software;
 
   case kReleaseMode:
-    return release_check_mode_text();
+    return slow_values().release_mode;
 
   case kStorage:
-    return storage_text();
+    return slow_values().storage;
+
+  case kTrcCheck:
+    return slow_values().trc_check;
 
   case kOperationMode:
     return operation_mode_text();
@@ -549,19 +802,22 @@ std::string device_value(size_t kind, const std::string &) {
     return mac_address_text();
 
   case kHostName:
-    return net_text(NET_CTL_INFO_DHCP_HOSTNAME);
+    return host_name_text();
 
   case kSerial:
-    return hw_serial_text();
+    return slow_values().serial;
 
   case kModel:
-    return hw_model_text();
+    return slow_values().model;
 
   case kSystemName:
     return system_name_text();
 
+  case kM2:
+    return slow_values().m2;
+
   default:
-    return "";
+    return std::nullopt;
   }
 }
 

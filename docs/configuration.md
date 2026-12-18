@@ -38,7 +38,8 @@ nexHEN/
 ├── payloads/       your payloads
 ├── plugins/        your plugins
 ├── pkgs/           packages for the installer
-└── cheats/         downloaded cheats
+├── cheats/         downloaded cheats
+└── patches/        downloaded game patches
 ```
 
 ## Where nexHEN looks for files
@@ -49,7 +50,8 @@ Payloads, plugins and packages are found in several places, so you can keep them
 | --- | --- | --- |
 | Payloads | `/data/nexHEN/payloads`, `/data/nexHEN/plugins`, `/data/payloads`, `payloads` on each drive | PS4: `.elf`, `.self`, `.bin` · PS5: `.elf`, `.self` |
 | Plugins | `/data/nexHEN/plugins`, `/data/plugins`, `plugins` on each drive | `.prx`, `.sprx`, `.elf`, `.self` |
-| Packages | `/data/nexHEN/pkgs`, `/data/pkgs`, the root of each drive and `pkgs` on each drive | `.pkg` |
+| Packages | `/data/nexHEN/pkgs`, `/data/pkgs`, the root of each drive and `pkgs` on each drive, and the disc (`/mnt/disc`) | `.pkg` |
+| Game patches | `/data/nexHEN/patches`, `/data/GoldHEN/patches/xml`, `/data/GoldHEN/patches/json`, `/data/GoldHEN/patches/yml`, `/data/user/patches/xml_orbis`, `/data/user/patches/xml_prospero` | `.xml`, `.json`, `.yml`, named by title ID or by game |
 
 "Each drive" means `/mnt/usb0` to `/mnt/usb7` and `/mnt/ext0` to `/mnt/ext7`. Each drive gets its own page in the Package Installer, listing packages from its root and its `pkgs` folder. `eboot.bin` is never listed as a payload, and neither is nexHEN's own `payload.bin`; any other `payload.bin` is.
 
@@ -158,6 +160,8 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | `cheats.source` | Cheat Source: `0` etaHEN, `1` GoldHEN, `2` OnionHEN | PS4 `1`, PS5 `0` |
 | `datetime.source` | Update Source: `0` Network, `1` Fake Date | `0` |
 | `datetime.auto` | Update at Startup: `0` Off, `1` On | `0` |
+| `video.120hz` | 120Hz for PS4 Games, PS5 only | `false` |
+| `memory.ps4_games` | Extra Memory for PS4 Games, PS5 only: gives a PS4 game more direct and flexible memory when it starts | `false` |
 
 ### [general.debug]
 
@@ -168,7 +172,8 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | `inject_shellui` | Load into ShellUI: `false` leaves ShellUI stock from the next load, without the toolbox | `true` |
 | `load_latest` | Not in the toolbox: boot a newer downloaded update (`latest.elf`) instead of the build you send; `false` boots the build you send | `true` |
 | `log_regmgr` | Log Registry Reads, PS5 only: log registry reads to the kernel log; turned off each time nexHEN loads | `false` |
-| `dump_rnps` | Dump System UI Bundles, PS5 only: dump the system UI bundles to `/data/nexHEN/dumps/` for download over FTP; turned off each time nexHEN loads | `false` |
+| `debug_notis` | Debug Notifications, PS5 only: `false` hides the "Debug:" notifications payloads send, from the start of every load, and writes them to the ShellUI log | `true` |
+| `debug_logs` | Debug Logs: writes detailed debug lines to the logs; turn it off to keep the logs short | `true` |
 
 ### [general.home_screen]
 
@@ -184,7 +189,7 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | Key | Toolbox option | Default |
 | --- | --- | --- |
 | `toolbox` | Open Toolbox | `0` |
-| `cheats` | Open Cheats | `0` |
+| `cheats` | Open Cheats & Patches | `0` |
 
 Both take `0` Off, `1` Hold Share / Create, `2` Tap Share / Create, and on PS4 also `3` Double-tap Share and `4` Double-press PS.
 

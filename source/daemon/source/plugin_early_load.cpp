@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -48,7 +49,7 @@ static constexpr int early_load_attempts_max = 2;
 
 #ifdef __PROSPERO__
 
-static bool plugin_visible(const process_info &game, const std::string &path) {
+bool plugin_visible(const process_info &game, const std::string &path) {
   std::string inside = app_sandbox_path(game.tid, path);
 
   if (!inside.empty() && path_exists(inside.c_str()))
@@ -82,9 +83,7 @@ static void mount_drives_early(const process_info &game, bool wait) {
 
 #if !(defined(__PROSPERO__))
 
-static bool plugin_visible(const process_info &, const std::string &) {
-  return true;
-}
+bool plugin_visible(const process_info &, const std::string &) { return true; }
 
 static void mount_drives_early(const process_info &, bool) {}
 
@@ -224,7 +223,7 @@ static void entry_restore(entry_stop &stop) {
 
   if (!entry_break(stop.pid, 0))
     hen_log(ERROR, "[Plugins] PID %d: could not clear the stop at 0x%lx: %s",
-            stop.pid, (unsigned long)stop.entry, strerror(errno));
+            stop.pid, (unsigned long)stop.entry, sce_error(errno).c_str());
 }
 
 static bool entry_arm(entry_stop &stop) {
@@ -232,7 +231,7 @@ static bool entry_arm(entry_stop &stop) {
 
   if (!stop.patched)
     hen_log(ERROR, "[Plugins] PID %d: could not place the stop at 0x%lx: %s",
-            stop.pid, (unsigned long)stop.entry, strerror(errno));
+            stop.pid, (unsigned long)stop.entry, sce_error(errno).c_str());
 
   return stop.patched;
 }
@@ -359,7 +358,7 @@ static bool entry_arm(entry_stop &stop) {
 
   if (pt_copyout(pid, entry, stop.original, entry_patch_size)) {
     hen_log(FAIL, "[Plugins] PID %d: entry 0x%lx is not readable: %s", pid,
-            (unsigned long)entry, strerror(errno));
+            (unsigned long)entry, sce_error(errno).c_str());
     return false;
   }
 
@@ -386,7 +385,7 @@ static void entry_release(entry_stop &stop) {
 
   if (stop.attached && pt_detach(stop.pid, 0))
     hen_log(ERROR, "[Plugins] PID %d: detach failed: %s", stop.pid,
-            strerror(errno));
+            sce_error(errno).c_str());
 
   stop.attached = false;
 }
@@ -399,7 +398,7 @@ static bool entry_wait(entry_stop &stop, struct reg &regs) {
   for (;;) {
     if (pt_continue(pid, resume)) {
       hen_log(ERROR, "[Plugins] PID %d: could not resume toward its entry: %s",
-              pid, strerror(errno));
+              pid, sce_error(errno).c_str());
       return false;
     }
 
@@ -473,7 +472,7 @@ static bool stop_at_entry(entry_stop &stop, struct reg &regs) {
 
     hen_log(ERROR,
             "[Plugins] PID %d: could not attach to hold it at its entry: %s",
-            stop.pid, strerror(error));
+            stop.pid, sce_error(error).c_str());
 
     if (error == ETIMEDOUT)
       free_stalled(stop.pid);
@@ -490,7 +489,7 @@ static bool stop_at_entry(entry_stop &stop, struct reg &regs) {
 
   if (pt_setregs(stop.pid, &regs) && pt_setregs(stop.pid, &regs)) {
     hen_log(ERROR, "[Plugins] PID %d: could not step back onto its entry: %s",
-            stop.pid, strerror(errno));
+            stop.pid, sce_error(errno).c_str());
     return false;
   }
 
@@ -512,7 +511,7 @@ static bool entry_park(entry_stop &stop) {
 
   if (pt_detach(stop.pid, 0)) {
     hen_log(ERROR, "[Plugins] PID %d: detach failed while parking: %s",
-            stop.pid, strerror(errno));
+            stop.pid, sce_error(errno).c_str());
     return false;
   }
 
@@ -651,7 +650,7 @@ static void start_held(const process_info &game,
 
     if (held.scratch <= 0) {
       hen_log(FAIL, "[Plugins] PID %d: no room to stage the plugin path: %s",
-              pid, strerror(errno));
+              pid, sce_error(errno).c_str());
       held.scratch = 0;
 
       return;
@@ -798,9 +797,16 @@ static bool load_before_main(const process_info &game,
 
   mount_drives_early(game, false);
 
+  apply_patches(game);
+
+#ifdef __PROSPERO__
+  enable_120hz(game);
+#endif
+
   held_plugins held;
 
-  start_held(game, paths, held, true);
+  if (!paths.empty())
+    start_held(game, paths, held, true);
 
 #ifdef __PROSPERO__
   const bool unjailed = held.settle && !app_is_unjailed(pid);
@@ -906,7 +912,14 @@ static void early_load(const process_info &game) {
         plugin_auto(&binding, game.tid))
       paths.push_back(binding.path);
 
-  if (paths.empty()) {
+  const bool patching = patches_wanted(game.tid);
+#ifdef __PROSPERO__
+  const bool holding = patching || wants_120hz(game.tid);
+#else
+  const bool holding = patching;
+#endif
+
+  if (paths.empty() && !holding) {
     mount_drives_early(game, true);
 
     return;
@@ -919,6 +932,18 @@ static void early_load(const process_info &game) {
       entry_guard.released = uptime_ms();
 
     return;
+  }
+
+  if (holding) {
+    hen_log(WARN,
+            "[Patches] %s could not be held at its entry; its patches and "
+            "120Hz were not applied",
+            game.tid.c_str());
+
+    if (patching)
+      notify("Could not apply patches to %s", game.tid.c_str());
+    else
+      notify("Could not turn on 120Hz for %s", game.tid.c_str());
   }
 
   bool ready = false;

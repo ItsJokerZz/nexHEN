@@ -36,36 +36,32 @@ along with this program; see the file COPYING. If not, see
   <a href="https://discord.gg/RjG4Whf"><img src="https://img.shields.io/badge/Discord-5865f2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
+<p align="center">
+  <a href="#getting-started">Getting started</a> ·
+  <a href="docs/features.md">Features</a> ·
+  <a href="docs/toolbox.md">Toolbox</a> ·
+  <a href="docs/troubleshooting.md">Troubleshooting</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
 ---
 
-## Contents
+## Highlights
 
-- [Getting started](#getting-started)
-- [Why nexHEN](#why-nexhen)
-- [Switching to nexHEN](#switching-to-nexhen)
-- [Features](#features)
-  - [Toolbox](#toolbox)
-  - [Home screen and library](#home-screen-and-library)
-  - [Game overlay](#game-overlay)
-  - [Payloads and plugins](#payloads-and-plugins)
-  - [Cheats](#cheats)
-  - [Package installer](#package-installer)
-  - [Services](#services)
-  - [System tools](#system-tools)
-- [Something went wrong?](#something-went-wrong)
-- [Documentation](#documentation)
-- [Credits](#credits)
-  - [Thanks to](#thanks-to)
-  - [Testers](#testers)
-  - [Built on](#built-on)
-- [Support](#support)
-- [License](#license)
+- **One HEN for PS4 and PS5**, with the same toolbox and settings on both.
+- **Plugins load before the game runs**, so start-up and menu patches work too. Pick them per game from the toolbox, no ini editing.
+- **A native toolbox** in Settings and the quick menu: payloads, plugins, cheats and patches, a package installer, a game overlay and more.
+- **Folders on the PS5 home screen.**
+- **Drop-in for other HENs**: their ports, plugins, cheats and folders keep working.
+- **No reboots to recover**: reload ShellUI or restart nexHEN from the toolbox.
+
+Everything else is in [features](docs/features.md).
 
 ## Getting started
 
 | Console | Firmware |
 | --- | --- |
-| PS4 | 4.74 to 14.04 |
+| PS4 | 4.74 to 14.04 (Usable 5.xx+) |
 | PS5 | Any with a kernel exploit |
 
 Core HEN features such as fake PKG support rely on kstuff on both consoles.
@@ -76,148 +72,76 @@ Core HEN features such as fake PKG support rely on kstuff on both consoles.
    - **PS5**: send `nexHEN-PS5.elf` to an ELF loader on port 9021.
 3. Open **Settings > ★ nexHEN Toolbox**, or the toolbox entry in the quick menu.
 
-Put payloads, plugins and packages in `/data/nexHEN/payloads`, `plugins` and `pkgs` over FTP, or [anywhere else nexHEN looks](docs/configuration.md#where-nexhen-looks-for-files). Any `payloads` or `plugins` folder in `/data` or on a drive, or one folder down such as `/data/GoldHEN/plugins` or `/data/etaHEN/payloads`, is found too, so files you already have from another HEN show up without moving them.
+Put payloads, plugins and packages in `/data/nexHEN/payloads`, `plugins` and `pkgs` over FTP (port 2121). Files you already have from another HEN are found where they are; see [where nexHEN looks](docs/configuration.md#where-nexhen-looks-for-files).
 
-## Why nexHEN
+## Reporting problems
 
-- **One HEN for PS4 and PS5.** The same toolbox, settings and features on both consoles, built from one codebase.
-- **Plugins load instantly.** When a game starts, nexHEN holds it at its entry point, loads its plugins, then lets it go. Plugins are in place before the game runs any of its own code, so ones that patch start-up, menus or early checks work too, not just the ones that can wait until the game is already running.
-- **Per-game plugins from the toolbox.** Pick a game, press a plugin, done. No ini files to edit.
-- **Folders on the PS5 home screen**, something the system never had.
-- **No reboots to recover.** Reload ShellUI or restart nexHEN from the toolbox, and it comes back by itself after rest mode.
+Check [troubleshooting](docs/troubleshooting.md) first, then [open a bug report](https://github.com/ItsJokerZz/nexHEN/issues/new/choose) with the logs from `/data/nexHEN/logs/`.
 
-## Switching to nexHEN
-
-nexHEN speaks the same language as the HENs you already use, so your tools keep working:
-
-- **PS5**: loading nexHEN over etaHEN, PIZZA-HEN or onionHEN takes their place, with no reboot.
-- Homebrew that asks etaHEN to jailbreak it over port 9028 gets the same answer from nexHEN.
-- **PS5**: apps that send packages to etaHEN's installer on port 9090 send them to nexHEN unchanged. **PS4**: the installer is on 12800, and the BIN loader on 9090 as with GoldHEN.
-- The Discord RPC server uses etaHEN's protocol, so the same PC client works, now for PS4 games too.
-- `plugins.ini` keeps the familiar `[DEFAULT]`, title ID and `?autoload` layout, and GoldHEN-style plugins get their `plugin_load` and `plugin_unload` calls.
-- Cheats come from your pick of etaHEN's, GoldHEN's or OnionHEN's cheat repositories.
-
-## Features
-
-Everything works on both consoles unless it is marked **PS4** or **PS5**.
-
-### Toolbox
-
-- Native pages in the system Settings and the quick menu, reachable from anywhere with a controller shortcut.
-- Close the running app, reload ShellUI or restart nexHEN without rebooting.
-- The console's own Debug Settings and Debug Menu.
-- Built-in updater. It checks for a new release once per boot and lets you know when one is out, ready to download from the toolbox.
-
-> [!NOTE]
-> Before v1.05 the updater downloaded from a testing repository instead of the official nexHEN releases. This is fixed in v1.05, and the testing repository is kept up to date until 2027 so older versions can still update.
-
-### Home screen and library
-
-- Title IDs on each game tile.
-- Console Info Overlay on the home screen: model, serial number, operation mode and more.
-- A game's options menu gains **★ nexHEN Cheats**, **★ Delete Update** and **Go to Game Hub**.
-- **PS5**: home folders. Use **Add to New Folder** or **Add to Existing Folder** from a game's options, then **Edit**, **Rename** or **Delete Folder** from the folder's own options.
-- **PS5**: a **Folder Default** sort in the library, and library search on firmware without a native one, keeping the stock sort and filter.
-
-### Game overlay
-
-- Frame rate, CPU, memory, temperatures, fan speed and more, drawn over any game.
-- Placed, sized, coloured and ordered how you like.
-- Hidden while a PS VR headset is in use.
-
-### Payloads and plugins
-
-- Start or stop any payload, or load it at startup in the order you choose.
-- ELF and SELF payloads on both consoles; **PS4**: BIN and legacy ELF payloads too, such as ones built with [PS4-Kernel-SDK](https://github.com/Prefixmodz/PS4-Kernel-SDK).
-- Load or unload plugins in the running game: signed or unsigned PRX and SPRX modules, and ELF plugins started inside the game.
-- Autoload plugins for every title or chosen titles.
-- Finds `payloads` and `plugins` folders in `/data` and on drives, including ones left by other HENs.
-
-### Cheats
-
-- Cheats and master codes for the running game, from the toolbox, a game's options menu or a shortcut.
-- Download the latest cheats for the running game, or every cheat at once.
-
-### Package installer
-
-- Finds packages on internal storage and every connected drive.
-- Install one, or queue several and install them all.
-- Install from a URL, a path on the console or a web upload page. URLs are followed through redirects first.
-
-### Services
-
-Turn each one on or off in **Configuration > Services**.
-
-| Service | Port |
-| --- | --- |
-| ELF Loader (elfldr) | 9021 |
-| BIN Loader (binldr), **PS4** | 9090 |
-| FTP Server (ftpsrv) | 2121 |
-| Kernel Log Server (klogsrv) | 3232 |
-| Web Server (websrv) | 8080 |
-| Shell Server (shsrv) | 2323 |
-| Debug Server (gdbsrv) | 2159 |
-| Discord RPC Server (rpcsrv) | 8000 |
-
-### System tools
-
-- Fan target.
-- USB and external drives inside apps and games.
-- Close the disc player or eject the disc nexHEN was loaded from.
-- Clock sync.
-- Remote Play pairing.
-
-## Something went wrong?
-
-- Logs are in `/data/nexHEN/logs/` (`bootstrapper.txt` and `daemon.txt`); grab them over FTP.
-- For live output, connect any TCP client or klog viewer to port 3232 on the console.
-- Try **Reload ShellUI** or **Restart Daemon** in **Configuration > Debug** before rebooting.
-- Still stuck? [Open a bug report](https://github.com/ItsJokerZz/nexHEN/issues/new/choose) with the logs attached.
+> [!IMPORTANT]
+> Each bundled service is its own project in [ps-payload-dev](https://github.com/ps-payload-dev). Report a problem with a service in that service's repository ([list](docs/features.md#services)), unless you are sure nexHEN causes it. **Never** report them to John Törnblom or the ps4-payload-dev and ps5-payload-dev projects.
 
 ## Documentation
 
 | Document | What is in it |
 | --- | --- |
-| [docs/toolbox.md](docs/toolbox.md) | Every toolbox page and option |
-| [docs/configuration.md](docs/configuration.md) | Defaults, and every file nexHEN keeps with its keys and format |
-| [docs/building.md](docs/building.md) | Building nexHEN from source |
+| [Features](docs/features.md) | Everything nexHEN does, and how it fits in with other HENs |
+| [Toolbox](docs/toolbox.md) | Every toolbox page and option |
+| [Configuration](docs/configuration.md) | Defaults, folders and every file nexHEN keeps |
+| [Troubleshooting](docs/troubleshooting.md) | Logs, the kernel log and reporting a problem |
+| [Building](docs/building.md) | Building nexHEN from source |
+| [Changelog](CHANGELOG.md) | What changed in each release |
 
 ## Credits
 
 nexHEN is made by [ItsJokerZz](https://github.com/ItsJokerZz), standing on the shoulders of the PlayStation homebrew scene.
 
-### Thanks to
+<details>
+<summary><strong>Thanks to</strong></summary>
+<br>
 
 <table>
-  <tr><td>LightningMods</td><td>John Törnblom</td><td>EchoStretch</td><td>Specter</td><td>Sleirsgoevy</td></tr>
-  <tr><td>earthonion</td><td>OSM (Master Odin)</td><td>SiSTRo</td><td>Flatz</td><td>qwertyoruiopz</td></tr>
-  <tr><td>fail0verflow</td><td>Kiwidog</td><td>ChendoChap</td><td>Drakmor</td><td>Buzzer-re</td></tr>
-  <tr><td>Znullptr</td><td>Al-Azif</td><td>BestPig</td><td>Sonic-Iso</td><td>zecoxao</td></tr>
-  <tr><td>SocraticBliss</td><td>Biorn1950</td><td>idc</td><td>Joonie</td><td>Vortex</td></tr>
-  <tr><td>red_prig</td><td>Kernel Panic</td><td>TheMagịcalBlob</td><td>Niels Lohmann</td><td>Lee Thomason</td></tr>
-  <tr><td>kokke</td><td>Lasse Collin</td><td>Igor Pavlov</td><td>Tsuda Kageyu</td><td>Michael Maltsev</td></tr>
-  <tr><td>Andrey Unis</td><td>Vyacheslav Patkov</td><td>illusionyy</td><td>Bucanero</td></tr>
+  <tr><td><a href="https://github.com/LightningMods">LightningMods</a></td><td><a href="https://github.com/john-tornblom">John Törnblom</a></td><td><a href="https://github.com/EchoStretch">EchoStretch</a></td><td><a href="https://github.com/Cryptogenic">Specter</a></td><td><a href="https://github.com/sleirsgoevy">Sleirsgoevy</a></td></tr>
+  <tr><td><a href="https://github.com/earthonion">earthonion</a></td><td><a href="https://github.com/OSM-Made">OSM (Master Odin)</a></td><td><a href="https://github.com/SiSTR0">SiSTRo</a></td><td><a href="https://github.com/flatz">Flatz</a></td><td><a href="https://github.com/qwertyoruiopz">qwertyoruiopz</a></td></tr>
+  <tr><td><a href="https://github.com/fail0verflow">fail0verflow</a></td><td><a href="https://github.com/kiwidoggie">Kiwidog</a></td><td><a href="https://github.com/ChendoChap">ChendoChap</a></td><td><a href="https://github.com/drakmor">Drakmor</a></td><td><a href="https://github.com/buzzer-re">Buzzer-re</a></td></tr>
+  <tr><td><a href="https://x.com/Znullptr">Znullptr</a></td><td><a href="https://github.com/Al-Azif">Al-Azif</a></td><td><a href="https://github.com/BestPig">BestPig</a></td><td><a href="https://github.com/soniciso1">Sonic-Iso</a></td><td><a href="https://github.com/zecoxao">zecoxao</a></td></tr>
+  <tr><td><a href="https://github.com/SocraticBliss">SocraticBliss</a></td><td><a href="https://github.com/Biorn1950">Biorn1950</a></td><td><a href="https://github.com/idc">idc</a></td><td><a href="https://github.com/Joonie86">Joonie</a></td><td><a href="https://github.com/xvortex">xvortex</a></td></tr>
+  <tr><td><a href="https://github.com/red-prig">red_prig</a></td><td><a href="https://github.com/Backporter">Kernel Panic</a></td><td><a href="https://github.com/TheMagicalBlob">TheMagịcalBlob</a></td><td><a href="https://github.com/nlohmann">Niels Lohmann</a></td><td><a href="https://github.com/leethomason">Lee Thomason</a></td></tr>
+  <tr><td><a href="https://github.com/kokke">kokke</a></td><td><a href="https://github.com/Larhzu">Lasse Collin</a></td><td><a href="https://github.com/ip7z">Igor Pavlov</a></td><td><a href="https://github.com/TsudaKageyu">Tsuda Kageyu</a></td><td><a href="https://github.com/m417z">Michael Maltsev</a></td></tr>
+  <tr><td><a href="https://github.com/uniskz">Andrey Unis</a></td><td><a href="https://github.com/vpatkov">Vyacheslav Patkov</a></td><td><a href="https://github.com/illusionyy">illusionyy</a></td><td><a href="https://github.com/bucanero">Bucanero</a></td></tr>
 </table>
 
 …and everyone else who helped along the way <3
 
-### Testers
+</details>
+
+<details>
+<summary><strong>Testers</strong></summary>
+<br>
 
 <table>
-  <tr><td>ArabPixel</td><td>kalaposfos</td><td>zReal</td><td>Grum</td></tr>
-  <tr><td>GOTAY</td><td>RaringM</td><td>Nobody64</td><td>Optus</td></tr>
-  <tr><td>Basil</td><td>earthonion</td><td>TRESOP</td></tr>
+  <tr><td><a href="https://github.com/ArabPixel">ArabPixel</a></td><td><a href="https://github.com/kalaposfos">kalaposfos</a></td><td><a href="https://github.com/Zorian1337">zReal</a></td><td>Grum</td></tr>
+  <tr><td><a href="https://github.com/gotay2423-sys">GOTAY</a></td><td><a href="https://github.com/RaringM">RaringM</a></td><td>Nobody64</td><td><a href="https://github.com/Optus-IV">Optus</a></td></tr>
+  <tr><td><a href="https://codeberg.org/BasilBasil">Basil</a></td><td><a href="https://github.com/earthonion">earthonion</a></td><td>TRESOP</td></tr>
 </table>
 
-### Built on
+</details>
+
+<details>
+<summary><strong>Built on</strong></summary>
+<br>
 
 | Project | Used for |
 | --- | --- |
 | [etaHEN](https://github.com/etaHEN/etaHEN) and its forks, [PS4-HEN](https://github.com/Scene-Collective/ps4-hen), [Orbis Toolbox](https://github.com/OSM-Made/Orbis-Toolbox) | Reference for the HEN, toolbox and ShellUI work |
 | [PS4](https://github.com/ps4-payload-dev/sdk) and [PS5](https://github.com/ps5-payload-dev/sdk) Payload SDKs, [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain), [StubMaker](https://github.com/OSM-Made/StubMaker) | Toolchains and library stubs |
-| [elfldr](https://github.com/ps-payload-dev/elfldr), [NineS](https://github.com/ps-payload-dev/NineS), kstuff ([kstuff-ng](https://github.com/EchoStretch/kstuff-ng)) | Loading payloads, injection and kernel patches |
-| [MinHook](https://github.com/TsudaKageyu/minhook), [nlohmann/json](https://github.com/nlohmann/json), [TinyXML-2](https://github.com/leethomason/tinyxml2), [tiny-AES-c](https://github.com/kokke/tiny-AES-c), [XZ Embedded](https://github.com/tukaani-project/xz-embedded) | Hooks, JSON, XML, AES and compression |
+| [elfldr-nxg](https://github.com/ps-payload-dev/elfldr-nxg), [NineS](https://github.com/ps-payload-dev/NineS), kstuff ([kstuff-ng](https://github.com/EchoStretch/kstuff-ng)) | Loading payloads, injection and kernel patches |
+| [binldr](https://github.com/ps-payload-dev/binldr), [ftpsrv-nxg](https://github.com/ps-payload-dev/ftpsrv-nxg), [klogsrv-nxg](https://github.com/ps-payload-dev/klogsrv-nxg), [websrv-nxg](https://github.com/ps-payload-dev/websrv-nxg), [shsrv-nxg](https://github.com/ps-payload-dev/shsrv-nxg), [gdbsrv-nxg](https://github.com/ps-payload-dev/gdbsrv-nxg), [rpcsrv](https://github.com/ps-payload-dev/rpcsrv) | The BIN loader and the FTP, kernel log, web, shell, debug and Discord RPC servers |
+| [ps-patch-system](https://github.com/illusionyy/ps-patch-system), [PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch) | Reference for game patches and 120Hz output, and the patch downloads |
+| [MinHook](https://github.com/TsudaKageyu/minhook), [nlohmann/json](https://github.com/nlohmann/json), [TinyXML-2](https://github.com/leethomason/tinyxml2), [tiny-AES-c](https://github.com/kokke/tiny-AES-c), [XZ Embedded](https://github.com/tukaani-project/xz-embedded), [zlib](https://github.com/madler/zlib) | Hooks, JSON, XML, AES and compression |
 | [psdevwiki.com](https://www.psdevwiki.com) | Documentation |
+
+</details>
 
 ## Support
 

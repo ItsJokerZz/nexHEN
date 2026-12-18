@@ -54,7 +54,7 @@ DEPS_HOST="${DEPS_HOST:-https://github.com}"
 PTRACE_REPO="${PTRACE_REPO:-$DEPS_HOST/ps-payload-dev/lib-ptrace.git}"
 KSTUFF_REPO="${KSTUFF_REPO:-$DEPS_HOST/ps-payload-dev/ps4-kstuff.git}"
 NINES_REPO="${NINES_REPO:-$DEPS_HOST/ps-payload-dev/NineS.git}"
-ELFLDR_REPO="${ELFLDR_REPO:-$DEPS_HOST/ps-payload-dev/elfldr.git}"
+ELFLDR_REPO="${ELFLDR_REPO:-$DEPS_HOST/ps-payload-dev/elfldr-nxg.git}"
 JSON_URL="https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp"
 JSON_SHA256="9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6"
 TINYXML2_REPO="https://github.com/leethomason/tinyxml2.git"
@@ -65,13 +65,16 @@ MINHOOK_REPO="https://github.com/TsudaKageyu/minhook.git"
 MINHOOK_REV="8af6b4acae5a9388fd742b56fa79ece89d96f823"
 TINYAES_REPO="https://github.com/kokke/tiny-AES-c.git"
 TINYAES_REV="23856752fbd139da0b8ca6e471a13d5bcc99a08d"
+ZLIB_REPO="https://github.com/madler/zlib.git"
+ZLIB_REV="da607da739fa6047df13e66a2af6b8bec7c2a498"
 BINLDR_REPO="${BINLDR_REPO:-ps-payload-dev/binldr}"
-FTPSRV_REPO="${FTPSRV_REPO:-ps-payload-dev/ftpsrv}"
-KLOGSRV_REPO="${KLOGSRV_REPO:-ps-payload-dev/klogsrv}"
-GDBSRV_REPO="${GDBSRV_REPO:-ps-payload-dev/gdbsrv}"
-WEBSRV_REPO="${WEBSRV_REPO:-ps-payload-dev/websrv}"
-SHSRV_REPO="${SHSRV_REPO:-ps-payload-dev/shsrv}"
+FTPSRV_REPO="${FTPSRV_REPO:-ps-payload-dev/ftpsrv-nxg}"
+KLOGSRV_REPO="${KLOGSRV_REPO:-ps-payload-dev/klogsrv-nxg}"
+GDBSRV_REPO="${GDBSRV_REPO:-ps-payload-dev/gdbsrv-nxg}"
+WEBSRV_REPO="${WEBSRV_REPO:-ps-payload-dev/websrv-nxg}"
+SHSRV_REPO="${SHSRV_REPO:-ps-payload-dev/shsrv-nxg}"
 RPCSRV_REPO="${RPCSRV_REPO:-ps-payload-dev/rpcsrv}"
+RNPS_DUMPER_REPO="${RNPS_DUMPER_REPO:-ps-payload-dev/rnps-dumper}"
 KSTUFF_NG_REPO="EchoStretch/kstuff-ng"
 
 HOST_STATE=""
@@ -366,6 +369,7 @@ fetch_deps() {
         fetch_hde &&
         fetch_pinned tinyxml2 "$TINYXML2_REPO" "$TINYXML2_REV" tinyxml2.h &&
         fetch_pinned tiny-aes "$TINYAES_REPO" "$TINYAES_REV" aes.c &&
+        fetch_pinned zlib "$ZLIB_REPO" "$ZLIB_REV" inflate.c &&
         fetch_pinned xz-embedded "$XZ_REPO" "$XZ_REV" linux/lib/xz/xz_private.h &&
         fetch_elfldr
 }
@@ -451,12 +455,12 @@ build_service() {
 build_services() {
     local console="$1"
 
-    build_service ftpsrv "$FTPSRV_REPO" "Makefile.$console" "build/$console/ftpsrv-$console.elf" &&
-        build_service klogsrv "$KLOGSRV_REPO" "Makefile.$console" "build/$console/klogsrv-$console.elf" &&
-        build_service websrv "$WEBSRV_REPO" "Makefile.$console" "build/$console/websrv-$console.elf" "" env &&
-        build_service shsrv "$SHSRV_REPO" "Makefile.$console" "build/$console/shsrv-$console.elf" "${SHSRV_LOCAL_DIR-}" env &&
+    build_service ftpsrv "$FTPSRV_REPO" "Makefile.$console" "build/$console/ftpsrv_nxg-$console.elf" &&
+        build_service klogsrv "$KLOGSRV_REPO" "Makefile.$console" "build/$console/klogsrv_nxg-$console.elf" &&
+        build_service websrv "$WEBSRV_REPO" "Makefile.$console" "build/$console/websrv_nxg-$console.elf" "" env &&
+        build_service shsrv "$SHSRV_REPO" "Makefile.$console" "build/$console/shsrv_nxg-$console.elf" "${SHSRV_LOCAL_DIR-}" env &&
         build_service rpcsrv "$RPCSRV_REPO" "Makefile.$console" "build/$console/rpcsrv-$console.elf" &&
-        build_service gdbsrv "$GDBSRV_REPO" "Makefile.$console" "build/$console/gdbsrv-$console.elf"
+        build_service gdbsrv "$GDBSRV_REPO" "Makefile.$console" "build/$console/gdbsrv_nxg-$console.elf"
 }
 
 build_elfldr() {
@@ -551,7 +555,7 @@ require_assets() {
 }
 
 prerequisites_ps4() {
-    build_elfldr ps4 build/ps4/elfldr-ps4.bin:elfldr-ps4.bin build/ps4/elfldr-ps4.elf:elfldr-ps4.elf &&
+    build_elfldr ps4 build/ps4/elfldr_nxg-ps4.bin:elfldr-ps4.bin build/ps4/elfldr_nxg-ps4.elf:elfldr-ps4.elf &&
         build_service binldr "$BINLDR_REPO" Makefile.ps4 build/binldr.elf "" arg &&
         build_services ps4 &&
         require_assets elfldr-ps4.bin elfldr-ps4.elf binldr.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf \
@@ -559,11 +563,12 @@ prerequisites_ps4() {
 }
 
 prerequisites_ps5() {
-    build_elfldr ps5 build/ps5/elfldr-ps5.elf:elfldr-ps5.elf &&
+    build_elfldr ps5 build/ps5/elfldr_nxg-ps5.elf:elfldr-ps5.elf &&
         build_services ps5 &&
+        build_service rnps-dumper "$RNPS_DUMPER_REPO" Makefile bin/rnps-dumper-ps5.elf &&
         FORCE=0 fetch_release "$KSTUFF_NG_REPO" kstuff.elf "$ASSET_DIR/kstuff-ng.elf" &&
         require_assets elfldr-ps5.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf rpcsrv.elf gdbsrv.elf \
-            kstuff-ng.elf
+            rnps-dumper.elf kstuff-ng.elf
 }
 
 fetch_deps || exit 1

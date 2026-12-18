@@ -139,9 +139,6 @@ static const char *refresh_key_for_page(const std::string &id) {
   if (id == "id_cheats")
     return "cheats";
 
-  if (id == "id_payload_list")
-    return "payload_list";
-
   if (id == "id_manager_payloads")
     return "manager_payloads";
 
@@ -167,6 +164,11 @@ static const char *refresh_key_for_page(const std::string &id) {
 
   if (id.starts_with(kPluginAutoPage)) {
     keyed = kPluginAutoFile + id.substr(strlen(kPluginAutoPage));
+    return keyed.c_str();
+  }
+
+  if (id.starts_with(kStorageFolderPage)) {
+    keyed = kStorageFolderFile + id.substr(strlen(kStorageFolderPage));
     return keyed.c_str();
   }
 
@@ -360,6 +362,7 @@ void on_render_detour(MonoObject *Instance) {
   run_pending_page_refresh();
   sync_debug_row();
   run_clock_pass();
+  pump_debug_notifications();
 
   if (debug_notice_accepted())
     open_debug_settings();

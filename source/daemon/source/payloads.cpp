@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
@@ -239,7 +240,8 @@ MappedFile::MappedFile(const std::string &path, int flags) {
   int fd = open(path.c_str(), O_RDONLY | flags);
 
   if (fd < 0) {
-    hen_log(ERROR, "[File] Unable to open %s: errno=%d", path.c_str(), errno);
+    hen_log(ERROR, "[File] Unable to open %s: %s", path.c_str(),
+            sce_error(errno).c_str());
 
     return;
   }
@@ -254,7 +256,8 @@ MappedFile::MappedFile(const std::string &path, int flags) {
       data = static_cast<uint8_t *>(image);
       size = st.st_size;
     } else {
-      hen_log(ERROR, "[File] Unable to map %s: errno=%d", path.c_str(), errno);
+      hen_log(ERROR, "[File] Unable to map %s: %s", path.c_str(),
+              sce_error(errno).c_str());
     }
   } else {
     hen_log(WARN, "[File] %s is not a readable regular file of a usable size",
@@ -277,6 +280,10 @@ template <typename Relay> static pid_t launch_through_loader(Relay relay) {
             "[Payload] elfldr.elf is not running; the payload was not sent");
     return -1;
   }
+
+  if (!wait_for(10000, 250, [] { return port_open(ELFLDR_PORT); }))
+    hen_log(WARN, "[Payload] elfldr.elf (PID %d) is not listening on %d yet",
+            (int)loader, ELFLDR_PORT);
 
   const auto before = proc_list();
 
@@ -529,8 +536,8 @@ static bool switch_payload(const std::string &name, int wanted,
 
   if (!start) {
     if (pid > 0 && kill(pid, SIGKILL) && errno != ESRCH) {
-      hen_log(ERROR, "[Payload] Could not stop %s (PID %d): errno=%d",
-              name.c_str(), (int)pid, errno);
+      hen_log(ERROR, "[Payload] Could not stop %s (PID %d): %s",
+              name.c_str(), (int)pid, sce_error(errno).c_str());
       message = "Cannot stop payload";
       return false;
     }

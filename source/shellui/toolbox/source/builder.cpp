@@ -27,10 +27,6 @@ along with this program; see the file COPYING. If not, see
 #include "helpers.h"
 #include "toolbox_internal.h"
 
-namespace {
-#ifdef __ORBIS__
-constexpr const char *kSettingsPlugin = "settings_root_plugin";
-
 std::string hex_id(const char *prefix, const std::string &text) {
   static const char hex[] = "0123456789abcdef";
   std::string id = prefix;
@@ -42,6 +38,39 @@ std::string hex_id(const char *prefix, const std::string &text) {
 
   return id;
 }
+
+std::string decode_hex_id(const std::string &id, const char *prefix) {
+  const size_t length = strlen(prefix);
+
+  if (id.compare(0, length, prefix))
+    return {};
+
+  std::string encoded = id.substr(length), result;
+
+  if (encoded.empty() || encoded.size() > 2046 || encoded.size() % 2)
+    return {};
+
+  auto digit = [](char c) {
+    return c >= '0' && c <= '9'   ? c - '0'
+           : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                                  : -1;
+  };
+
+  for (size_t i = 0; i < encoded.size(); i += 2) {
+    int a = digit(encoded[i]), b = digit(encoded[i + 1]);
+
+    if (a < 0 || b < 0 || a * 16 + b < 32 || a * 16 + b == 127)
+      return {};
+
+    result += char(a * 16 + b);
+  }
+
+  return result;
+}
+
+namespace {
+#ifdef __ORBIS__
+constexpr const char *kSettingsPlugin = "settings_root_plugin";
 #endif
 
 #ifdef __PROSPERO__
@@ -212,35 +241,6 @@ void append_footer(XMLDocument &doc, XMLElement *list) {
   list->InsertEndChild(footer);
 }
 
-std::string decode_hex_id(const std::string &id, const char *prefix) {
-  const size_t length = strlen(prefix);
-
-  if (id.compare(0, length, prefix))
-    return {};
-
-  std::string encoded = id.substr(length), result;
-
-  if (encoded.empty() || encoded.size() > 2046 || encoded.size() % 2)
-    return {};
-
-  auto digit = [](char c) {
-    return c >= '0' && c <= '9'   ? c - '0'
-           : c >= 'a' && c <= 'f' ? c - 'a' + 10
-                                  : -1;
-  };
-
-  for (size_t i = 0; i < encoded.size(); i += 2) {
-    int a = digit(encoded[i]), b = digit(encoded[i + 1]);
-
-    if (a < 0 || b < 0 || a * 16 + b < 32 || a * 16 + b == 127)
-      return {};
-
-    result += char(a * 16 + b);
-  }
-
-  return result;
-}
-
 #endif
 
 std::string row_id(const char *prefix, const std::string &key, size_t index) {
@@ -292,6 +292,15 @@ std::string doubled_slashes(const std::string &path) {
   return doubled;
 }
 #endif
+
+std::string logo_path() {
+#ifdef __ORBIS__
+  return LOGO_URI;
+#endif
+#ifdef __PROSPERO__
+  return doubled_slashes(ICONS_DIR "logo_small.png");
+#endif
+}
 
 std::string icon_path(const char *name) {
 #ifdef __ORBIS__

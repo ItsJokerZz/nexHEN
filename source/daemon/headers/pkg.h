@@ -49,6 +49,7 @@ bool valid_target(const std::string &s);
 bool item_exists(int id);
 void remove_item(int id);
 void set_pct(int id, double pct);
+void set_download(int id, uint64_t done, uint64_t total);
 void set_state(int id, QState st, const std::string &msg = "");
 void item_requests(int id, bool *cancel, bool *pause);
 bool wait_while_paused(int id);

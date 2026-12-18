@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 // Mono/PUI features ported from OSM-Made/Orbis-Toolbox.
 
 #include "config.h"
+#include "errors.h"
 #include "ipc.h"
 #include "log.h"
 #include "payload.h"
@@ -80,6 +81,10 @@ static void gate_patch(code_patch &patch, unsigned gate) {
 static bool add_debug_export(const char *symbol, unsigned gate) {
   void *address = nullptr;
   int result = sceKernelDlsym(0x2001, symbol, &address);
+
+  if (result)
+    hen_log(DEBUG, "[DebugSettings] sceKernelDlsym(%s) failed: %s", symbol,
+            sce_error(result).c_str());
 
   if (result || !address || api->feature_count == SHELLUI_FEATURE_MAX)
     return false;
@@ -252,11 +257,25 @@ static bool queue_toolbox_hooks(MonoImage *corlib) {
     }
   }
 
+  if (!add_feature(AppSystem_img, "Sce.Vsh.ShellUI.TopMenu", "ContentsList",
+                   "DoReorder", 1, (void *)&home_reorder_detour,
+                   &home_reorder_hook))
+    hen_log(WARN, "[Home] ContentsList.DoReorder unavailable; with PSN tiles "
+                  "hidden, returning to a game can reload the home row "
+                  "repeatedly");
+
   if (!add_feature(AppSystem_img, "Sce.Vsh.ShellUI.TopMenu",
                    "SystemAreaPluginPSPlus", "Create", 0,
                    (void *)&ps_plus_panel_detour, &ps_plus_text_hook))
     hen_log(WARN, "[Toolbox] SystemAreaPluginPSPlus.Create unavailable; the "
                   "toolbox keeps the PS Plus caption");
+
+  if (!add_feature(AppSystem_img, "Sce.Vsh.ShellUI.TopMenu",
+                   "SystemAreaPluginPSPlus", "GetNoSignupWidget", 0,
+                   (void *)&ps_plus_signup_detour, &ps_plus_signup_hook))
+    hen_log(WARN, "[Toolbox] SystemAreaPluginPSPlus.GetNoSignupWidget "
+                  "unavailable; signed out, the toolbox keeps the PS Plus "
+                  "sign-in text");
 
   if (!add_feature(AppSystem_img, "Sce.Vsh.ShellUI.Library", "FilterListPanel",
                    "SetFocus", 1, (void *)&library_focus_detour,

@@ -61,6 +61,7 @@ MonoString *system_version_detour(MonoObject *instance);
 inline std::string system_version_label;
 
 inline std::vector<std::string> cheat_enabled_ids;
+inline std::vector<std::string> patch_enabled_ids;
 
 inline MonoString *(*JsonConvert_SerializeObject_orig)(MonoObject *value) =
     nullptr;
@@ -121,15 +122,17 @@ void call_decrypt_detour(MonoArray *bundleData, int bundleOffset,
                          int *realPayloadSize);
 
 int ioctl_detour(int fd, unsigned long request, void *argp);
+bool watch_debug_notifications();
+void pump_debug_notifications();
 
 extern bool pre_4xx;
 extern bool post_11xx;
-extern bool dump_rnps_bundles;
 extern bool log_regmgr_keys;
 
 extern MonoObject *Game;
 
 extern std::atomic<bool> show_title_ids;
+extern std::atomic<bool> show_debug_notis;
 
 inline void (*OnShareButton_orig)(MonoObject *data) = nullptr;
 inline int (*SblAllowDebugMenu_orig)() = nullptr;

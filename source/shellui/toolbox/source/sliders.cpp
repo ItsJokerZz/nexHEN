@@ -250,6 +250,7 @@ struct SliderLabels {
 };
 
 static std::vector<SliderLabels> slider_labels;
+static std::string slider_focus_row;
 int slider_row = 0;
 bool slider_probed = false;
 
@@ -417,6 +418,8 @@ void flush_sliders() {
   slider_settle.resize(slider_item_count, 0);
   slider_labels.resize(slider_item_count, SliderLabels{});
 
+  bool live_sliders = false;
+
   for (size_t i = 0; i < slider_handles.size(); i++) {
     MonoObject *widget = slider_widget(i);
 
@@ -424,6 +427,8 @@ void flush_sliders() {
       slider_settle[i] = 0;
       continue;
     }
+
+    live_sliders = true;
 
     int live = (int)get_slider_live_value(widget);
     int value = (int)get_slider_value(widget);
@@ -445,6 +450,22 @@ void flush_sliders() {
       refresh_slider_row(i, value);
     }
   }
+
+  if (!live_sliders) {
+    slider_focus_row.clear();
+    return;
+  }
+
+  const std::string focused = focused_item_id();
+
+  if (focused == slider_focus_row)
+    return;
+
+  slider_focus_row = focused;
+
+  if (size_t index = slider_spec_index(focused);
+      index != SIZE_MAX && slider_widget(index))
+    focus_slider(index);
 }
 
 static void drop_slider(size_t index, bool save) {
@@ -541,6 +562,9 @@ void spawn_slider(MonoObject *page, size_t index, int row_index) {
     hen_log(ERROR, "[Slider] %s: could not create the widget", spec.id);
     return;
   }
+
+  if (MonoClass *base = find_property_class(widget, "ClickToEdit"))
+    Set_Property(base, widget, "ClickToEdit", false);
 
   slider_handles[index] = mono_gchandle_new(widget, 1);
 

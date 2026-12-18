@@ -94,7 +94,7 @@ constexpr QeItem kQeItems[] = {
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_1},
     {"Plugins", HOMEUI_NAV_URI_PREFIX "plugins",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_2},
-    {"Cheats", HOMEUI_NAV_URI_PREFIX "cheats",
+    {"Cheats & Patches", HOMEUI_NAV_URI_PREFIX "cheats",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_3},
     {"Package Installer", HOMEUI_NAV_URI_PREFIX "pkg",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_4},

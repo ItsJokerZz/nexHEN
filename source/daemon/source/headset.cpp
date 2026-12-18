@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "daemon.h"
 
 #include "config.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "process.h"
@@ -35,7 +36,15 @@ size_t byte_stores(pid_t pid, intptr_t function, uint8_t value,
   uint8_t code[kHmdScan];
   size_t count = 0;
 
-  if (function <= 0 || pt_copyout(pid, function, code, sizeof(code)))
+  if (function <= 0)
+    return 0;
+
+  const uintptr_t page = (uintptr_t)function & ~(uintptr_t)(PAGE_SIZE - 1);
+
+  kernel_mprotect(pid, page, (uintptr_t)function + sizeof(code) - page,
+                  PROT_READ | PROT_EXEC);
+
+  if (pt_copyout(pid, function, code, sizeof(code)))
     return 0;
 
   for (size_t i = 0; i + 7 <= sizeof(code) && count < kHmdStores; i++) {
@@ -53,37 +62,87 @@ size_t byte_stores(pid_t pid, intptr_t function, uint8_t value,
 
 }
 
-bool headset_loaded(pid_t pid) {
-  uint32_t handle = 0;
+struct headset_library {
+  const char *name;
+  const char *open;
+  const char *close;
+};
 
-  return !kernel_dynlib_handle(pid, "libSceHmd.sprx", &handle);
+constexpr headset_library kHeadsetLibraries[] = {
+    {"libSceHmd.sprx", "sceHmdOpen", "sceHmdClose"},
+    {"libSceHmd2.sprx", "sceHmd2Open", "sceHmd2Close"},
+};
+
+bool headset_loaded(pid_t pid) {
+  for (const headset_library &library : kHeadsetLibraries) {
+    uint32_t handle = 0;
+
+    if (!kernel_dynlib_handle(pid, library.name, &handle))
+      return true;
+  }
+
+  return false;
 }
 
-bool headset_open(pid_t pid) {
-  uint32_t handle = 0;
-
-  if (kernel_dynlib_handle(pid, "libSceHmd.sprx", &handle))
-    return false;
-
+static uintptr_t open_flag(pid_t pid, const headset_library &library,
+                           uint32_t handle) {
   uintptr_t opens[kHmdStores], closes[kHmdStores];
   size_t open_count = byte_stores(
-      pid, kernel_dynlib_dlsym(pid, handle, "sceHmdOpen"), 1, opens);
+      pid, kernel_dynlib_dlsym(pid, handle, library.open), 1, opens);
   size_t close_count = byte_stores(
-      pid, kernel_dynlib_dlsym(pid, handle, "sceHmdClose"), 0, closes);
+      pid, kernel_dynlib_dlsym(pid, handle, library.close), 0, closes);
   uintptr_t flag = 0;
+  bool ambiguous = false;
 
   for (size_t i = 0; i < open_count; i++)
     for (size_t j = 0; j < close_count; j++)
       if (opens[i] == closes[j]) {
         if (flag && flag != opens[i])
-          return false;
+          ambiguous = true;
 
         flag = opens[i];
       }
 
-  uint8_t opened = 0;
+  if (flag && !ambiguous) {
+    hen_log(INFO, "[VR] pid %d: %s open flag at 0x%lX", (int)pid,
+            library.name, (unsigned long)flag);
+    return flag;
+  }
 
-  return flag && !pt_copyout(pid, flag, &opened, sizeof(opened)) && opened;
+  hen_log(WARN, "[VR] pid %d: no open flag in %s (%zu open, %zu close stores)",
+          (int)pid, library.name, open_count, close_count);
+  return 0;
+}
+
+bool headset_open(pid_t pid) {
+  static struct {
+    pid_t pid;
+    uint32_t handle;
+    uintptr_t flag;
+  } found[std::size(kHeadsetLibraries)];
+
+  for (const headset_library &library : kHeadsetLibraries) {
+    uint32_t handle = 0;
+
+    if (kernel_dynlib_handle(pid, library.name, &handle))
+      continue;
+
+    auto &known = found[&library - kHeadsetLibraries];
+
+    if (known.pid != pid || known.handle != handle) {
+      known.pid = pid;
+      known.handle = handle;
+      known.flag = open_flag(pid, library, handle);
+    }
+
+    uint8_t opened = 0;
+
+    if (known.flag && !pt_copyout(pid, known.flag, &opened, sizeof(opened)) &&
+        opened)
+      return true;
+  }
+
+  return false;
 }
 
 #ifdef __PROSPERO__
@@ -158,11 +217,11 @@ void *headset_thread(void *) {
       opened = headset_open(pid);
 
       if (pt_detach(pid, 0))
-        hen_log(ERROR, "[VR] Could not detach from pid %d: errno=%d", (int)pid,
-                errno);
+        hen_log(ERROR, "[VR] Could not detach from pid %d: %s", (int)pid,
+                sce_error(errno).c_str());
     } else
-      hen_log(WARN, "[VR] Could not attach to pid %d: errno=%d", (int)pid,
-              errno);
+      hen_log(WARN, "[VR] Could not attach to pid %d: %s", (int)pid,
+              sce_error(errno).c_str());
 
     if (opened != open)
       hen_log(INFO, "[VR] pid %d %s the VR headset; overlay %s", (int)pid,

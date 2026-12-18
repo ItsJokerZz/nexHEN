@@ -28,7 +28,7 @@ void *shellui_worker(void *argument);
 int connection(unsigned short port, unsigned timeout_seconds = 2);
 bool transfer_setting(int fd, void *data, size_t size, bool sending);
 bool number_ipc(unsigned command, int32_t number, std::string &response,
-                int flag = -1);
+                int flag = -1, const char *text = nullptr);
 bool action_ipc(int32_t action, std::string &response, int32_t number = -1,
                 const char *text = nullptr);
 bool payload_ipc(unsigned command, const char *name, bool automatic,

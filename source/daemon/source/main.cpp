@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
@@ -187,13 +188,15 @@ static void *shellui_thread(void *) {
     }
 
     if (!ready) {
+      int error = errno;
+
       stop_fps();
 
       if (!reinject_attempt) {
         hen_log(ERROR,
-                "[ShellUI] Injection did not complete (errno=%d, %s); leaving "
+                "[ShellUI] Injection did not complete (%s); leaving "
                 "SceShellUI as it is",
-                errno, strerror(errno));
+                sce_error(error).c_str());
 
         return nullptr;
       }
@@ -641,7 +644,7 @@ static void *shellui_thread(void *) {
             ok ? "Injected into" : "Could not inject into",
             (int)shell.process_id);
 
-    if (!ok && loaded && worker_started()) {
+    if (!ok && loaded && image.base && worker_started()) {
       hen_log(WARN,
               "[ShellUI] The worker started in SceShellUI pid %d even "
               "though the injection reported a failure; keeping it",
@@ -717,6 +720,8 @@ int main() {
 
   start_zombie_reaper();
 
+  start_exit_watch();
+
 #ifdef __ORBIS__
   signal(SIGPIPE, SIG_IGN);
   signal(SIGCHLD, SIG_DFL);
@@ -752,15 +757,21 @@ int main() {
   bool inject_enabled = config_enabled("debug.inject_shellui");
   pthread_t injector;
 
-  if (inject_enabled &&
-      pthread_create(&injector, nullptr, shellui_thread, nullptr)) {
-    daemon_stopping = true;
-    ipc_close(listeners);
+  if (inject_enabled) {
+    int rc = pthread_create(&injector, nullptr, shellui_thread, nullptr);
 
-    return 1;
+    if (rc) {
+      hen_log(ERROR, "[Daemon] Could not start the ShellUI thread: %s",
+              sce_error(rc).c_str());
+      daemon_stopping = true;
+      ipc_close(listeners);
+
+      return 1;
+    }
   }
 
   start_services();
+  start_module_service();
   sync_clock_at_start();
   update_fan_control();
   mkdir(PKGS_DIR, 0755);
@@ -769,15 +780,21 @@ int main() {
   user_service_param param{};
 
   param.priority = KERNEL_PRIO_FIFO_HIGHEST;
-  sceUserServiceInitialize(&param);
-  sceNetCtlInit();
+  int rc = sceUserServiceInitialize(&param);
 
-  if (!path_exists(DAEMON_RESTART_MARKER)) {
-    for (const char *key : {"debug.dump_rnps", "debug.log_regmgr"}) {
-      if (config_enabled(key) && !toggle_config(key, 0))
-        hen_log(INFO, "[Daemon] Turned %s off for this load", key);
-    }
-  }
+  if (rc < 0 && (uint32_t)rc != 0x80960003)
+    hen_log(WARN, "[Daemon] sceUserServiceInitialize failed: %s",
+            sce_error(rc).c_str());
+
+  rc = sceNetCtlInit();
+
+  if (rc < 0)
+    hen_log(WARN, "[Daemon] sceNetCtlInit failed: %s", sce_error(rc).c_str());
+
+  if (!path_exists(DAEMON_RESTART_MARKER) &&
+      config_enabled("debug.log_regmgr") &&
+      !toggle_config("debug.log_regmgr", 0))
+    hen_log(INFO, "[Daemon] Turned debug.log_regmgr off for this load");
 
   if (config_enabled("debug.inject_shellui"))
     spawn_thread(shellui_thread);
@@ -794,6 +811,7 @@ int main() {
 
   spawn_thread(app_thread);
   spawn_thread(headset_thread);
+  spawn_thread(game_memory_thread);
 
   sleep(5);
 
