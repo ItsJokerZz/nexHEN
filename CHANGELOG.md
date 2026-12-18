@@ -21,7 +21,7 @@ along with this program; see the file COPYING. If not, see
 Every release of nexHEN, newest first. Changes apply to both consoles unless marked **PS4** or **PS5**.
 
 <details>
-<summary><strong>v1.50 (PS4 build # & PS5 build #) [NIGHTLY]</strong></summary>
+<summary><strong>v1.50 [NIGHTLY]</strong></summary>
 
 ### Cheats & Patches
 
