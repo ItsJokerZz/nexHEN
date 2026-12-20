@@ -128,9 +128,12 @@ MonoObject *show_alert_dialog(MonoObject *scene, const char *title,
   int style = kPopupStyle;
   int ok = 0;
 
-  void *create_args[] = {&style,           title_text.get(),
-                         message_text.get(), button_text.get(),
-                         negative_text.get(), nullptr,
+  void *create_args[] = {&style,
+                         title_text.get(),
+                         message_text.get(),
+                         button_text.get(),
+                         negative_text.get(),
+                         nullptr,
                          nullptr};
 
   if (dialog.get())
@@ -182,9 +185,9 @@ MonoObject *show_message_dialog(MonoObject *scene, const char *title,
       negative ? (MonoObject *)mono_string_new(Root_Domain, negative)
                : nullptr);
 
-  void *args[] = {title_text.get(),    message_text.get(),
-                  button_text.get(),   negative_text.get(),
-                  nullptr,             held_scene.get()};
+  void *args[] = {title_text.get(),  message_text.get(),
+                  button_text.get(), negative_text.get(),
+                  nullptr,           held_scene.get()};
 
   int ok = 0;
   MonoRoot dialog(invoke_managed(show, nullptr, args, &ok));
@@ -1008,7 +1011,9 @@ bool keyboard_request = false;
 uint32_t keyboard_client = 0;
 uint32_t keyboard_queue = 0;
 int keyboard_delay = 0;
+#ifdef __PROSPERO__
 int keyboard_waited = 0;
+#endif
 int keyboard_settle = 0;
 int keyboard_retries = 0;
 std::chrono::steady_clock::time_point keyboard_opened;
@@ -1265,7 +1270,9 @@ void run_keyboard_request() {
     return;
   }
 
+#ifdef __PROSPERO__
   keyboard_waited = 0;
+#endif
   keyboard_settle = 0;
   keyboard_request = false;
   close_keyboard();
@@ -1393,7 +1400,9 @@ void request_keyboard(const char *title, const std::string &initial,
   keyboard_request = true;
   keyboard_retries = 0;
   keyboard_delay = delay;
+#ifdef __PROSPERO__
   keyboard_waited = 0;
+#endif
   keyboard_settle = 0;
 }
 
