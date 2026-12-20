@@ -168,6 +168,12 @@ std::vector<plugin_binding> plugin_bindings() {
   return all;
 }
 
+bool process_scope(const std::string &scope) {
+  return !scope.empty() && scope.size() <= 32 && scope != kPluginEveryTitle &&
+         !valid_title_id(scope) &&
+         scope.find_first_of("[]?;#/\r\n") == std::string::npos;
+}
+
 const plugin_binding *plugin_for(const std::vector<plugin_binding> &all,
                                  const std::string &filename) {
   for (const plugin_binding &binding : all)
@@ -259,7 +265,8 @@ bool set_plugin_auto(const std::string &filename, const std::string &title,
       filename.find_first_of("?;#[]\r\n") != std::string::npos)
     return false;
 
-  if (scope != kPluginEveryTitle && !valid_title_id(scope))
+  if (scope != kPluginEveryTitle && !valid_title_id(scope) &&
+      !process_scope(scope))
     return false;
 
   std::vector<plugin_binding> all = plugin_bindings();

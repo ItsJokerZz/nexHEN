@@ -28,6 +28,7 @@ inline constexpr const char *kPayloadPrefix = "id_toggle_payload_";
 inline constexpr const char *kAutoPayloadPrefix = "id_toggle_auto_payload_";
 inline constexpr const char *kPluginPrefix = "id_toggle_plugin_";
 inline constexpr const char *kAutoPluginPrefix = "id_toggle_auto_plugin_";
+inline constexpr const char *kProcessPluginPrefix = "id_toggle_process_plugin_";
 inline constexpr const char *kPluginAutoPage = "id_plugin_auto_page_";
 inline constexpr const char *kPluginAutoFile = "plugin_auto_";
 inline constexpr const char *kStorageFolderLink = "id_storage_folder_";
@@ -138,6 +139,7 @@ void release_toolbox_shortcut();
 
 std::string payload_catalogue_copy();
 std::string plugin_catalogue_copy();
+std::string process_catalogue_copy();
 std::string cheat_catalogue_copy();
 std::string package_catalogue_copy();
 std::string package_queue_copy();
@@ -224,6 +226,7 @@ extern std::vector<pkg_file_ident> pkg_files;
 extern std::vector<pkg_file_ident> pkg_queue_rows;
 bool package_failed(const std::string &target);
 extern std::vector<pkg_file_ident> plugin_rule_rows;
+extern std::vector<pkg_file_ident> plugin_process_rows;
 
 void patch_bundle_strings(unsigned char *buffer, int *size_ptr,
                           int actual_size);

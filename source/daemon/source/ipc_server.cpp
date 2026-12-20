@@ -468,6 +468,9 @@ Reply catalogue(Request &request) {
   case LIST_PLUGINS:
     return ok(list_plugins());
 
+  case LIST_PROCESSES:
+    return ok(list_processes());
+
   case LIST_PKGS:
     if (refresh)
       rescan_storage();
@@ -724,7 +727,7 @@ const Command local_commands[] = {
      setting},
     {LIST, "LIST", "i|bs",
      "<0 payloads, 1 plugins, 2 packages, 3 queue, 4 cheats, 5 versions, 6 "
-     "patches> [rescan or reload] [title id for patches]",
+     "patches, 9 processes> [rescan or reload] [title id for patches]",
      catalogue, true},
     {SET_PAYLOAD, "SET_PAYLOAD", "sb|b",
      "<name> <true|false> [true to set autoload instead of running]",

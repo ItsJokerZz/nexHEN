@@ -125,6 +125,8 @@ void await_storage_scan();
 std::string describe_packages(const std::string &list);
 
 std::string list_plugins();
+std::string list_processes();
+void *process_autoload_thread(void *);
 bool set_plugin(pid_t pid, const std::string &path, bool enabled,
                 std::string &message);
 bool set_plugin_rule(const std::string &name, const std::string &title,

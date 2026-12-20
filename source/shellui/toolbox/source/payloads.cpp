@@ -220,13 +220,13 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
   }
 
   if (!count)
-    add_label(
-        doc, list,
-        automatic ? "id_no_auto_payloads_label" : "id_no_payloads_label",
-        !known            ? std::string("Payload list loading; reopen Toolbox")
-        : !folder.empty() ? "No payloads found in " + folder
-                          : std::string("No payloads found in a payloads "
-                                        "folder under /data or on a drive"));
+    add_label(doc, list,
+              automatic ? "id_no_auto_payloads_label" : "id_no_payloads_label",
+              !known ? std::string("Payload list loading; reopen Toolbox")
+              : !folder.empty()
+                  ? "No payloads found in " + folder
+                  : std::string("No payloads found in a payloads "
+                                "folder under /data or on a drive"));
 }
 
 std::string storage_folder_key(const std::string &resource) {
@@ -276,6 +276,21 @@ std::string storage_folder_xml(const std::string &key) {
 bool payload_toggle_value(const std::string &id, bool &enabled) {
   if (cheat_toggle_value(id, enabled) || patch_toggle_value(id, enabled))
     return true;
+
+  if (!id.compare(0, strlen(kProcessPluginPrefix), kProcessPluginPrefix)) {
+    const std::string key = decode_hex_id(id, kProcessPluginPrefix);
+    const size_t bar = key.find('|');
+
+    if (bar == std::string::npos)
+      return false;
+
+    const std::string name = key.substr(bar + 1);
+
+    if (!pending_payload_value(name.c_str(), false, enabled, true))
+      enabled = process_plugin_loaded(atoi(key.c_str()), name);
+
+    return true;
+  }
 
   bool rule = id.compare(0, strlen(kAutoPluginPrefix), kAutoPluginPrefix) == 0;
   bool plugin =

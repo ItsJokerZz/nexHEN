@@ -53,7 +53,8 @@ enum list_kind : int32_t {
   LIST_VERSIONS,
   LIST_PATCHES,
   LIST_PROGRESS,
-  LIST_APP_SIZE
+  LIST_APP_SIZE,
+  LIST_PROCESSES
 };
 
 enum action_kind : int32_t {

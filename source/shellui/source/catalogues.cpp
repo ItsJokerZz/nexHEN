@@ -39,6 +39,7 @@ along with this program; see the file COPYING. If not, see
 static unsigned payload_lock;
 char payload_catalogue[131072];
 static char plugin_catalogue[131072];
+static char process_catalogue[32768];
 static char package_catalogue[65536], package_queue[65536];
 static char package_request[1024];
 static unsigned package_lock, package_pending, package_refresh = 1;
@@ -176,6 +177,10 @@ std::string payload_catalogue_copy() {
 }
 
 std::string plugin_catalogue_copy() { return catalogue_copy(plugin_catalogue); }
+
+std::string process_catalogue_copy() {
+  return catalogue_copy(process_catalogue);
+}
 
 std::string cheat_catalogue_copy() { return catalogue_copy(cheat_catalogue); }
 
@@ -330,10 +335,12 @@ bool queue_patch_action(const std::string &id, const std::string &value) {
 bool queue_payload_action(const std::string &id, const std::string &value) {
   const char *launch = kPayloadPrefix, *automatic = kAutoPayloadPrefix;
   const char *plugin_prefix = kPluginPrefix, *rule_prefix = kAutoPluginPrefix;
+  const char *process_prefix = kProcessPluginPrefix;
 
+  bool process = id.compare(0, strlen(process_prefix), process_prefix) == 0;
   bool rule = id.compare(0, strlen(rule_prefix), rule_prefix) == 0;
-  bool plugin =
-      rule || id.compare(0, strlen(plugin_prefix), plugin_prefix) == 0;
+  bool plugin = process || rule ||
+                id.compare(0, strlen(plugin_prefix), plugin_prefix) == 0;
   bool autoload = rule || id.compare(0, strlen(automatic), automatic) == 0;
 
   if (!plugin && !autoload && id.compare(0, strlen(launch), launch))
@@ -341,7 +348,8 @@ bool queue_payload_action(const std::string &id, const std::string &value) {
 
   char name[256]{};
 
-  if (!decode_payload_name(id.substr(strlen(rule       ? rule_prefix
+  if (!decode_payload_name(id.substr(strlen(process    ? process_prefix
+                                            : rule     ? rule_prefix
                                             : plugin   ? plugin_prefix
                                             : autoload ? automatic
                                                        : launch)),
@@ -352,6 +360,16 @@ bool queue_payload_action(const std::string &id, const std::string &value) {
     return true;
 
   int pid = plugin && !rule ? plugin_target() : -1;
+
+  if (process) {
+    const char *bar = strchr(name, '|');
+
+    if (!bar)
+      return true;
+
+    pid = atoi(name);
+    memmove(name, bar + 1, strlen(bar));
+  }
 
   if (__atomic_exchange_n(&payload_lock, 1, __ATOMIC_ACQUIRE))
     return true;
@@ -701,15 +719,16 @@ void update_payloads() {
     const bool cheats = toolbox_action && (action == ACTION_CHEAT_DOWNLOAD ||
                                            action == ACTION_CHEAT_DOWNLOAD_ALL);
     const bool patches = toolbox_action && action == ACTION_PATCH_DOWNLOAD;
-    bool ok = toolbox_action
-                  ? action_ipc(action, response,
-                               cheats    ? (int32_t)number_setting(
-                                            SHELLUI_NUMBER_CHEAT_SOURCE)
-                               : patches ? (int32_t)number_setting(
-                                               SHELLUI_NUMBER_PATCH_SOURCE)
-                               : action == ACTION_UPDATE ? update_channel
-                                                         : -1)
-                  : payload_ipc(command, nullptr, false, false, response);
+    bool ok =
+        toolbox_action
+            ? action_ipc(
+                  action, response,
+                  cheats ? (int32_t)number_setting(SHELLUI_NUMBER_CHEAT_SOURCE)
+                  : patches
+                      ? (int32_t)number_setting(SHELLUI_NUMBER_PATCH_SOURCE)
+                  : action == ACTION_UPDATE ? update_channel
+                                            : -1)
+            : payload_ipc(command, nullptr, false, false, response);
 
     if (cheats) {
       cheat_poll = 600;
@@ -828,6 +847,15 @@ void update_payloads() {
   if (number_ipc(LIST, LIST_PLUGINS, response) &&
       !__atomic_exchange_n(&catalogue_lock, 1, __ATOMIC_ACQUIRE)) {
     memcpy(plugin_catalogue, response.c_str(), response.size() + 1);
+    __atomic_store_n(&catalogue_lock, 0, __ATOMIC_RELEASE);
+  }
+
+  response.clear();
+
+  if ((pending || asked) && number_ipc(LIST, LIST_PROCESSES, response) &&
+      response.size() < sizeof(process_catalogue) &&
+      !__atomic_exchange_n(&catalogue_lock, 1, __ATOMIC_ACQUIRE)) {
+    memcpy(process_catalogue, response.c_str(), response.size() + 1);
     __atomic_store_n(&catalogue_lock, 0, __ATOMIC_RELEASE);
   }
 

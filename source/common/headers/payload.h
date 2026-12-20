@@ -84,6 +84,8 @@ struct plugin_binding {
 
 std::vector<plugin_binding> plugin_bindings();
 
+bool process_scope(const std::string &scope);
+
 const plugin_binding *plugin_for(const std::vector<plugin_binding> &all,
                                  const std::string &filename);
 

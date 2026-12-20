@@ -130,6 +130,9 @@ std::string daemon_list(int command) {
   case LIST_PLUGINS:
     return plugin_catalogue_copy();
 
+  case LIST_PROCESSES:
+    return process_catalogue_copy();
+
   case LIST_QUEUE:
     return package_queue_copy();
 

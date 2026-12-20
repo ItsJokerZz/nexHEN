@@ -123,6 +123,7 @@ void add_storage_folder_row(XMLDocument &doc, XMLElement *list,
                             const std::string &title, size_t count,
                             const char *noun);
 void append_plugins(XMLDocument &doc, XMLElement *list);
+bool process_plugin_loaded(int pid, const std::string &name);
 
 std::vector<InstalledTitle> read_title_list(bool renamed = true);
 

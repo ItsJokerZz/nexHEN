@@ -16,5 +16,5 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <setting_list id="id_plugins" title="Plugins" detail="Load plugins into the running game" icon="plugins"/>
+  <setting_list id="id_plugins" title="Plugins" detail="Load plugins into the running game or a system process" icon="plugins"/>
 </toolbox>

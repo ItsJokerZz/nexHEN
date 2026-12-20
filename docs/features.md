@@ -83,6 +83,7 @@ nexHEN speaks the same language as the HENs you already use, so your tools keep 
 - Start or stop any payload, or load it at startup in the order you choose.
 - ELF and SELF payloads on both consoles; **PS4**: BIN and legacy ELF payloads too, such as ones built with [PS4-Kernel-SDK](https://github.com/Prefixmodz/PS4-Kernel-SDK).
 - Load or unload plugins in the running game: signed or unsigned PRX and SPRX modules, and ELF plugins started inside the game.
+- Load or unload plugins in a running system process, such as ShellUI, and autoload them whenever that process starts.
 - Autoload plugins for every title or chosen titles.
 - Finds `payloads` and `plugins` folders in `/data` and on drives, including ones left by other HENs.
 

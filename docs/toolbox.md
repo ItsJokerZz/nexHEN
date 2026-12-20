@@ -43,7 +43,8 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
   - A page for each folder with payloads: **nexHEN Payloads** (`/data/nexHEN/payloads`), **Data Payloads** (`/data/payloads`), a drive's `payloads` folder, or another HEN's or app's folder such as `/data/recompstore/payloads` or Payload Manager's `/data/pldmgr/payloads`; press a payload to start or stop it
   - **Load at Startup**: every payload, from any folder; press one to load it whenever nexHEN loads; reorder with L1 and R1
 - **Plugins**
-  - **Plugin Autoload**: pick **Every title** or an installed game, listed with its icon, then press a plugin to load it by itself when that title starts
+  - **Plugin Autoload**: pick **Every title** or an installed game, listed with its icon, then press a plugin to load it by itself when that title starts. **System Processes**, under Every title, does the same for a process such as ShellUI, loading the plugin whenever that process starts (saved in `plugins.ini` under the process name, such as `[SCESHELLUI]`; `[DEFAULT]` plugins never load into processes)
+  - **Running Processes**: the system processes that are running, such as ShellUI, with how many plugins each has loaded; open one and press a plugin to load or unload it in that process
   - A page for each folder with plugins, such as **nexHEN Plugins** (`/data/nexHEN/plugins`) or `/data/GoldHEN/plugins`; with a game running, press a plugin to load or unload it. ELF plugins stay loaded until the game closes
 - **Cheats & Patches**: the cheats for the running game; press one to turn it on or off, switch cheat files with L1 and R1
   - **Download Cheats**: shown while a game is running; the latest cheats for that game, saved in a folder for the Cheat Source, such as `/data/nexHEN/cheats/GoldHEN`. Cheats already in any other `cheats` folder, such as `/data/GoldHEN/cheats`, are read too

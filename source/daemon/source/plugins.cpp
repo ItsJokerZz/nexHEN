@@ -36,6 +36,7 @@ using namespace plugin_detail;
 
 static constexpr size_t plugin_limit = 64;
 static constexpr long game_settle_seconds = 10;
+static constexpr long process_settle_seconds = 30;
 static constexpr unsigned plugin_load_timeout_ms = 14000;
 
 #ifdef __ORBIS__
@@ -232,6 +233,10 @@ static std::string sandbox_view(const std::string &path) {
   return path;
 }
 
+static std::string system_view(const std::string &path) {
+  return path.starts_with("/data/") ? "/user" + path : path;
+}
+
 static bool game_plugin_loaded(const process_info &process,
                                const std::string &path, bool elf) {
 #ifdef __ORBIS__
@@ -396,9 +401,8 @@ std::string abi_spoof::path_for(const std::string &path,
       return path;
 
     const uint8_t *end = image.data + std::min<size_t>(image.size, 0x1000);
-    const uint8_t *found =
-        std::search((const uint8_t *)image.data, end, magic,
-                    magic + sizeof(magic));
+    const uint8_t *found = std::search((const uint8_t *)image.data, end, magic,
+                                       magic + sizeof(magic));
 
     if (end - found < (ptrdiff_t)sizeof(Elf64_Ehdr))
       return path;
@@ -439,7 +443,8 @@ std::string abi_spoof::path_for(const std::string &path,
 
   const std::string copy = spoof_path(path);
   FILE *file = fopen(copy.c_str(), "wb");
-  bool written = file && fwrite(data.data(), 1, data.size(), file) == data.size();
+  bool written =
+      file && fwrite(data.data(), 1, data.size(), file) == data.size();
 
   if (file) {
     written = fflush(file) == 0 && fsync(fileno(file)) == 0 && written;
@@ -532,11 +537,16 @@ static bool switch_game_plugin(const process_info &process,
     }
 
     make_plugin_executable(path);
-    plugin_visible(process, path);
+
+    const bool system = process.tid.starts_with("NPXS");
+
+    if (!system)
+      plugin_visible(process, path);
 
     abi_spoof spoof;
+    const std::string spoofed = spoof.path_for(path, process.tid);
     const std::string inside =
-        sandbox_view(spoof.path_for(path, process.tid));
+        system ? system_view(spoofed) : sandbox_view(spoofed);
     const PluginCall call =
         load_plugin(process.process_id, inside.c_str(), plugin_load_timeout_ms);
 
@@ -747,12 +757,235 @@ std::string list_plugins() {
   return printer.CStr();
 }
 
+static std::vector<int32_t> kernel_thread_ids(pid_t pid) {
+  std::vector<int32_t> tids;
+  uint64_t proc = pid > 0 ? kernel_get_proc(pid) : 0;
+  uint64_t thread = 0;
+
+  if (!proc || kernel_copyout(proc + 0x10, &thread, sizeof(thread)))
+    return tids;
+
+  while (thread && tids.size() < 4096) {
+    int32_t tid = 0;
+
+    if (kernel_copyout(thread + KERNEL_OFFSET_THREAD_TD_TID, &tid,
+                       sizeof(tid)) ||
+        tid <= 0 || std::find(tids.begin(), tids.end(), tid) != tids.end() ||
+        kernel_copyout(thread + 0x10, &thread, sizeof(thread)))
+      break;
+
+    tids.push_back(tid);
+  }
+
+  return tids;
+}
+
+static std::string full_process_name(const process_info &process) {
+  struct cached {
+    pid_t pid;
+    int64_t seconds;
+    int64_t microseconds;
+    std::string name;
+  };
+
+  static std::mutex lock;
+  static std::vector<cached> cache;
+
+  if (process.name.size() < 19 || process.process_id <= 0)
+    return process.name;
+
+  {
+    std::lock_guard<std::mutex> guard(lock);
+
+    for (const cached &known : cache)
+      if (known.pid == process.process_id &&
+          known.seconds == process.start_seconds &&
+          known.microseconds == process.start_microseconds)
+        return known.name;
+  }
+
+  std::string full = process.name;
+  const std::vector<int32_t> tids = sceKernelGetThreadName
+                                        ? kernel_thread_ids(process.process_id)
+                                        : std::vector<int32_t>();
+
+  for (size_t n = 0; n < tids.size() && n < 6; n++) {
+    const size_t i = n % 2 ? tids.size() - 1 - n / 2 : n / 2;
+    char buffer[64]{};
+
+    if (sceKernelGetThreadName((uint32_t)tids[i], buffer))
+      continue;
+
+    std::string thread(buffer, strnlen(buffer, sizeof(buffer)));
+
+    if (thread.ends_with("Main") && thread.size() > 4)
+      thread.resize(thread.size() - 4);
+    else if (!thread.ends_with(".self") && !thread.ends_with(".elf") &&
+             !thread.ends_with(".sprx") && !thread.ends_with(".bin"))
+      continue;
+
+    if (thread.size() > process.name.size() &&
+        thread.starts_with(process.name)) {
+      full = std::move(thread);
+      break;
+    }
+  }
+
+  std::lock_guard<std::mutex> guard(lock);
+
+  if (cache.size() >= 256)
+    cache.clear();
+
+  cache.push_back({process.process_id, process.start_seconds,
+                   process.start_microseconds, full});
+
+  return full;
+}
+
+std::string list_processes() {
+  struct candidate {
+    std::string name;
+    std::string path;
+    bool elf;
+  };
+
+  std::vector<candidate> plugins;
+
+  for (const auto &[name, found] : plugin_catalogue()) {
+    const bool elf = elf_plugin(found);
+
+    plugins.push_back({name, load_path(found, elf), elf});
+  }
+
+  std::vector<process_info> processes = proc_list();
+
+  std::erase_if(processes, [](const process_info &process) {
+    return process.process_id <= 0 || !valid_title_id(process.tid);
+  });
+
+  for (process_info &process : processes)
+    process.name = full_process_name(process);
+  std::sort(processes.begin(), processes.end(),
+            [](const process_info &a, const process_info &b) {
+              const bool shell_a = a.name == "SceShellUI";
+              const bool shell_b = b.name == "SceShellUI";
+
+              return shell_a != shell_b ? shell_a : a.name < b.name;
+            });
+
+  tinyxml2::XMLDocument doc;
+  auto *root = doc.NewElement("processes");
+
+  doc.InsertEndChild(root);
+
+  for (const process_info &process : processes) {
+    auto *item = doc.NewElement("process");
+
+    item->SetAttribute("pid", (int)process.process_id);
+    item->SetAttribute("name", process.name.c_str());
+    item->SetAttribute("title_id", process.tid.c_str());
+
+    for (const candidate &plugin : plugins) {
+      if (!game_plugin_loaded(process, plugin.path, plugin.elf))
+        continue;
+
+      auto *loaded = doc.NewElement("plugin");
+
+      loaded->SetAttribute("name", plugin.name.c_str());
+      item->InsertEndChild(loaded);
+    }
+
+    root->InsertEndChild(item);
+  }
+
+  tinyxml2::XMLPrinter printer;
+
+  doc.Print(&printer);
+
+  return printer.CStr();
+}
+
+static bool process_settled(const process_info &process) {
+  return process.process_id > 0 &&
+         !(process.flags & (P_TRACED | P_STOPPED | P_WEXIT | P_INEXEC)) &&
+         (process.state == SRUN || process.state == SSLEEP) &&
+         time(nullptr) - process.start_seconds >= process_settle_seconds;
+}
+
+void *process_autoload_thread(void *) {
+  struct autoloaded {
+    process_info process;
+    std::string plugin;
+  };
+
+  std::vector<autoloaded> handled;
+
+  sleep(process_settle_seconds);
+
+  while (true) {
+    sleep(3);
+
+    if (rest_pending() || rest_active())
+      continue;
+
+    std::vector<std::pair<std::string, std::string>> wanted;
+
+    for (const plugin_binding &binding : plugin_bindings())
+      for (const plugin_rule &rule : binding.rules)
+        if (rule.autoload && process_scope(rule.title))
+          wanted.push_back({rule.title, base_name(binding.path)});
+
+    if (wanted.empty()) {
+      handled.clear();
+      continue;
+    }
+
+    const std::vector<process_info> processes = proc_list_light();
+
+    std::erase_if(handled, [&](const autoloaded &mark) {
+      return std::none_of(processes.begin(), processes.end(),
+                          [&](const process_info &process) {
+                            return same_instance(process, mark.process);
+                          });
+    });
+
+    for (const process_info &process : processes) {
+      const std::string scope = upper_text(full_process_name(process));
+
+      for (const auto &[title, plugin] : wanted) {
+        if (title != scope || !process_settled(process) ||
+            std::any_of(handled.begin(), handled.end(),
+                        [&](const autoloaded &mark) {
+                          return mark.plugin == plugin &&
+                                 same_instance(mark.process, process);
+                        }))
+          continue;
+
+        handled.push_back({process, plugin});
+
+        std::string message;
+        const bool loaded =
+            set_plugin(process.process_id, plugin, true, message);
+
+        hen_log(loaded ? PASS : WARN,
+                "[Plugins] Autoload %s into %s (PID %d): %s", plugin.c_str(),
+                process.name.c_str(), (int)process.process_id,
+                loaded ? "loaded" : message.c_str());
+      }
+    }
+  }
+
+  return nullptr;
+}
+
 bool set_plugin(pid_t pid, const std::string &input, bool enabled,
                 std::string &message) {
   process_info game;
+  const bool open = find_game(pid, game);
 
-  if (!find_game(pid, game)) {
-    message = "Open a game before loading plugins";
+  if (!open && (pid <= 0 || game.process_id <= 0)) {
+    message = pid > 0 ? "That process is no longer running"
+                      : "Open a game before loading plugins";
     return false;
   }
 
@@ -845,7 +1078,8 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
   }
 
   if (!set_plugin_auto(name, scope, enabled, target)) {
-    message = "Expected DEFAULT or a title ID, and a writable plugins.ini";
+    message = "Expected DEFAULT, a title ID or a process name, and a writable "
+              "plugins.ini";
     return false;
   }
 
@@ -869,8 +1103,9 @@ long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
   }
 
   if (load)
-    hen_log(call.done ? PASS : FAIL, "[Plugins] %s load %s in PID %d: %s (%s)%s%s",
-            source, path, pid, call.done ? "done" : "failed",
+    hen_log(call.done ? PASS : FAIL,
+            "[Plugins] %s load %s in PID %d: %s (%s)%s%s", source, path, pid,
+            call.done ? "done" : "failed",
             (call.done ? std::to_string(call.result) : sce_error(call.result))
                 .c_str(),
             call.failure == PluginFailure::None ? "" : ", ",
@@ -884,7 +1119,7 @@ long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
             plugin_error(call.failure, false));
 
   return call.done || call.failure == PluginFailure::Rejected ? call.result
-                                                               : -1;
+                                                              : -1;
 }
 
 #ifdef __ORBIS__
@@ -971,8 +1206,8 @@ struct module_request {
 };
 
 static bool module_service_ready() {
-  struct sigaction ignore{};
-  struct sigaction saved{};
+  struct sigaction ignore {};
+  struct sigaction saved {};
 
   ignore.sa_handler = SIG_IGN;
   sigaction(SIGSYS, &ignore, &saved);

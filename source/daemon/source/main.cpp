@@ -922,6 +922,7 @@ int main() {
 #endif
 
   start_pkg_server();
+  spawn_thread(process_autoload_thread);
 
 #ifdef __PROSPERO__
 

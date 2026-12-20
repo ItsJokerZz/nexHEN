@@ -551,8 +551,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     log_regmgr_keys = config_enabled("debug.log_regmgr");
   } else if (id == "id_config_debug_debug_notis") {
     ipc_send(SET_SETTING, {"debug.debug_notis"});
-    show_debug_notis.store(
-        config_enabled("debug.debug_notis"));
+    show_debug_notis.store(config_enabled("debug.debug_notis"));
 #endif
   } else if (id == "id_config_home_screen_show_title_ids") {
     ipc_send(SET_SETTING, {"home_screen.show_title_ids"});
@@ -573,6 +572,15 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
                 titles.end();
 
       ipc_send(SET_PLUGIN, {-1, row.file, !on, row.full_path});
+      break;
+    }
+  } else if (id.starts_with(kProcessPluginPrefix)) {
+    for (const pkg_file_ident &row : plugin_process_rows) {
+      if (row.ident != id)
+        continue;
+
+      ipc_send(SET_PLUGIN,
+               {atoi(row.full_path.c_str()), row.file, value == "1"});
       break;
     }
   } else if (id.starts_with(kPayloadPrefix) ||
@@ -742,6 +750,14 @@ int on_pre_create_detour(MonoObject *Instance, MonoObject *element) {
 
       enabled = std::find(titles.begin(), titles.end(), row.full_path) !=
                 titles.end();
+      break;
+    }
+  } else if (id.starts_with(kProcessPluginPrefix)) {
+    for (const pkg_file_ident &row : plugin_process_rows) {
+      if (row.ident != id)
+        continue;
+
+      enabled = plugin_loaded(atoi(row.full_path.c_str()), row.file.c_str());
       break;
     }
   }
