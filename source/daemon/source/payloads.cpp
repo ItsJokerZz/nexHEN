@@ -534,8 +534,8 @@ static bool switch_payload(const std::string &name, int wanted,
 
   if (!start) {
     if (pid > 0 && kill(pid, SIGKILL) && errno != ESRCH) {
-      hen_log(ERROR, "[Payload] Could not stop %s (PID %d): %s",
-              name.c_str(), (int)pid, sce_error(errno).c_str());
+      hen_log(ERROR, "[Payload] Could not stop %s (PID %d): %s", name.c_str(),
+              (int)pid, sce_error(errno).c_str());
       message = "Cannot stop payload";
       return false;
     }
@@ -638,27 +638,53 @@ bool launch_payload(const std::string &name, const std::string &requested,
   return forward_payload(name, image.data, image.size, message);
 }
 
+static constexpr const char *autoloaded_path = PAYLOAD_TMP "autoloaded.txt";
+
+static bool autoloaded_since_boot(const std::string &list,
+                                  const std::string &name) {
+  return ("\n" + list).find("\n" + name + "\n") != std::string::npos;
+}
+
+static void remember_autoload(std::string &list, const std::string &name) {
+  list += name + "\n";
+  hen_tmp_prepare();
+  write_asset(autoloaded_path, reinterpret_cast<const uint8_t *>(list.data()),
+              list.size(), false);
+}
+
 static void autoload() {
   init_payload_ini();
   await_storage_scan();
 
   const std::vector<payload_entry> entries = payload_entries();
+  std::string autoloaded = read_text_file(autoloaded_path);
 
   for (const std::string &name : sort_payloads(payload_files())) {
     if (!entry_auto(entries, name))
       continue;
+
+    if (autoloaded_since_boot(autoloaded, name)) {
+      hen_log(DEBUG,
+              "[Payload] Autoload skips %s: it was started once since "
+              "boot",
+              name.c_str());
+      continue;
+    }
 
     pid_t running = payload_pid(name, proc_list());
 
     if (running > 0) {
       hen_log(DEBUG, "[Payload] Autoload skips %s: already running as PID %d",
               name.c_str(), (int)running);
+      remember_autoload(autoloaded, name);
       continue;
     }
 
     std::string message;
 
-    if (!switch_payload(name, 1, message))
+    if (switch_payload(name, 1, message))
+      remember_autoload(autoloaded, name);
+    else
       hen_log(FAIL, "[Payload] Autoload %s failed (%s)", name.c_str(),
               message.c_str());
 

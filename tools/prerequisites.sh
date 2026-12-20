@@ -51,22 +51,7 @@ log_progress() { log_step INFO "" "$1" "$CYAN"; }
 
 DEPS="$ROOT/assets/deps"
 DEPS_HOST="${DEPS_HOST:-https://github.com}"
-PTRACE_REPO="${PTRACE_REPO:-$DEPS_HOST/ps-payload-dev/lib-ptrace.git}"
-KSTUFF_REPO="${KSTUFF_REPO:-$DEPS_HOST/ps-payload-dev/ps4-kstuff.git}"
-NINES_REPO="${NINES_REPO:-$DEPS_HOST/ps-payload-dev/NineS.git}"
-ELFLDR_REPO="${ELFLDR_REPO:-$DEPS_HOST/ps-payload-dev/elfldr-nxg.git}"
-JSON_URL="https://github.com/nlohmann/json/releases/download/v3.12.0/json.hpp"
-JSON_SHA256="aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63"
-TINYXML2_REPO="https://github.com/leethomason/tinyxml2.git"
-TINYXML2_REV="9148bdf719e997d1f474be6bcc7943881046dba1"
-XZ_REPO="https://github.com/tukaani-project/xz-embedded.git"
-XZ_REV="52f2742ffcc8e19ad8fed94c03b8b16337b28bd0"
-MINHOOK_REPO="https://github.com/TsudaKageyu/minhook.git"
-MINHOOK_REV="6c159f4e551edaff1bc00b4dd267fa53bfabca74"
-TINYAES_REPO="https://github.com/kokke/tiny-AES-c.git"
-TINYAES_REV="23856752fbd139da0b8ca6e471a13d5bcc99a08d"
-ZLIB_REPO="https://github.com/madler/zlib.git"
-ZLIB_REV="99623ef7097352da7993ba614161fd6a311e046e"
+JSON_RELEASES="https://github.com/nlohmann/json/releases"
 BINLDR_REPO="${BINLDR_REPO:-ps-payload-dev/binldr}"
 FTPSRV_REPO="${FTPSRV_REPO:-ps-payload-dev/ftpsrv-nxg}"
 KLOGSRV_REPO="${KLOGSRV_REPO:-ps-payload-dev/klogsrv-nxg}"
@@ -167,63 +152,47 @@ install_asset() {
         mv "$destination.tmp" "$destination"
 }
 
-fetch_pinned() {
-    local name="$1" repo="$2" rev="$3" check="$4"
-    local dir="$DEPS/$name" tmp
+submodule_url() {
+    git -C "$ROOT" config -f .gitmodules "submodule.$1.url" 2> /dev/null
+}
 
-    if [ -f "$dir/$check" ] && [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" = "$rev" ]; then
-        log_info "$name ${rev:0:12} is up to date"
-        return 0
-    fi
-
-    log_progress "Downloading $name ${rev:0:12}..."
-    mkdir -p "$DEPS" || return 1
-    tmp="$(mktemp -d "$DEPS/.$name.XXXXXX")" || return 1
-
-    if ! { git -C "$tmp" init --quiet &&
-           git -C "$tmp" fetch --quiet --depth 1 "$repo" "$rev" &&
-           git -C "$tmp" checkout --quiet FETCH_HEAD; }; then
-        rm -rf -- "$tmp"
-        log_error "Failed to download $name from $repo"
-        return 1
-    fi
-
-    if [ "$(git -C "$tmp" rev-parse HEAD)" != "$rev" ] || [ ! -f "$tmp/$check" ]; then
-        rm -rf -- "$tmp"
-        log_error "Unexpected content while downloading $name"
-        return 1
-    fi
-
-    rm -rf -- "$dir"
-    mv -- "$tmp" "$dir" || return 1
-    log_success "$name ${rev:0:12}"
+submodule_revision() {
+    git -C "$ROOT" ls-files -s -- "assets/deps/$1" 2> /dev/null | awk '$1 == "160000" { print $2 }'
 }
 
 fetch_json() {
-    local dir="$DEPS/json" file="$DEPS/json/json.h"
+    local dir="$DEPS/json" file="$DEPS/json/json.h" stamp="$DEPS/json/.release" current tag
 
-    if [ -f "$file" ] && [ "$(sha256sum "$file" | awk '{print $1}')" = "$JSON_SHA256" ]; then
-        log_info "nlohmann json 3.12.0 is up to date"
+    current="$(cat "$stamp" 2> /dev/null)"
+    tag="$(curl -fsSIL --connect-timeout 20 --max-time 60 -o /dev/null -w '%{url_effective}' "$JSON_RELEASES/latest" 2> /dev/null)"
+    tag="${tag##*/tag/}"
+
+    if [[ -z "$tag" || "$tag" == http* ]]; then
+        if [ -f "$file" ]; then
+            log_warn "Could not check nlohmann json for a new release; keeping ${current:-the existing copy}"
+            return 0
+        fi
+
+        log_error "Could not find the latest nlohmann json release"
+        return 1
+    fi
+
+    if [ -f "$file" ] && [ "$current" = "$tag" ]; then
+        log_info "nlohmann json $tag is up to date"
         return 0
     fi
 
-    log_progress "Downloading nlohmann json 3.12.0..."
+    log_progress "Downloading nlohmann json $tag..."
     mkdir -p "$dir" || return 1
 
-    if ! curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 -o "$file.part" "$JSON_URL"; then
+    if ! curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 -o "$file.part" "$JSON_RELEASES/download/$tag/json.hpp"; then
         rm -f "$file.part"
-        log_error "Failed to download $JSON_URL"
+        log_error "Failed to download nlohmann json $tag"
         return 1
     fi
 
-    if [ "$(sha256sum "$file.part" | awk '{print $1}')" != "$JSON_SHA256" ]; then
-        rm -f "$file.part"
-        log_error "Checksum mismatch for nlohmann json"
-        return 1
-    fi
-
-    mv -f "$file.part" "$file" || return 1
-    log_success "nlohmann json 3.12.0"
+    mv -f "$file.part" "$file" && printf '%s\n' "$tag" > "$stamp" || return 1
+    log_success "nlohmann json $tag"
 }
 
 sync_checkout() {
@@ -246,86 +215,60 @@ sync_checkout() {
     ) 9>"$lock"
 }
 
-replace_checkout() {
-    local name="$1" repo="$2" check="$3"
-    local dir="$DEPS/$name" tmp backup
-
-    tmp="$(mktemp -d "$DEPS/.$name.XXXXXX")" || return 1
-    rmdir "$tmp" || return 1
-
-    if ! git clone --quiet --depth 1 "$repo" "$tmp" || [ ! -f "$tmp/$check" ]; then
-        rm -rf -- "$tmp"
-        log_error "Failed to download a usable $name from $repo"
-        return 1
-    fi
-
-    backup="$dir.old.$$"
-
-    if ! mv -- "$dir" "$backup" || ! mv -- "$tmp" "$dir"; then
-        [ ! -d "$backup" ] || mv -- "$backup" "$dir"
-        rm -rf -- "$tmp"
-        log_error "Could not replace the $name checkout"
-        return 1
-    fi
-
-    rm -rf -- "$backup"
-}
-
 fetch_latest() {
-    local name="$1" repo="$2" check="$3" override="${4-}"
-    local dir="$DEPS/$name" head
+    local name="$1" check="$2" override="${3-}"
+    local dir="$DEPS/$name" repo head
 
     if [ -n "$override" ]; then
         log_info "Using $name from $override"
         return 0
     fi
 
-    mkdir -p "$DEPS" || return 1
+    repo="$(submodule_url "$name")"
 
-    if [ ! -d "$dir/.git" ]; then
-        if [ -f "$dir/$check" ]; then
-            log_info "Using the existing $name in $dir"
-            return 0
-        fi
+    if [ -z "$repo" ] || [ -z "$(submodule_revision "$name")" ]; then
+        log_error "assets/deps/$name is not a submodule here; clone nexHEN with git"
+        return 1
+    fi
 
+    if [ ! -e "$dir/.git" ]; then
         log_progress "Downloading $name..."
 
-        if ! git clone --quiet --depth 1 "$repo" "$dir"; then
+        if ! git -C "$ROOT" submodule update --init --force --quiet --depth 1 -- "assets/deps/$name"; then
             log_error "Failed to download $repo"
             return 1
         fi
-    else
-        head="$(git -C "$dir" rev-parse HEAD 2> /dev/null)"
+    elif [ "$(git -C "$dir" remote get-url origin 2> /dev/null)" != "$repo" ]; then
+        git -C "$ROOT" submodule sync --quiet -- "assets/deps/$name" || return 1
+    fi
 
-        if [ "$(git -C "$dir" remote get-url origin 2> /dev/null)" != "$repo" ]; then
-            log_progress "Replacing the $name checkout with $repo..."
-            replace_checkout "$name" "$repo" "$check" || return 1
-        elif ! remote_head "$repo"; then
+    head="$(git -C "$dir" rev-parse HEAD 2> /dev/null)"
+
+    if ! remote_head "$repo"; then
+        if [ ! -f "$dir/$check" ]; then
+            log_error "Could not reach $repo and no usable $name exists"
+            return 1
+        fi
+
+        log_warn "Could not check $name against $repo; keeping ${head:0:12}"
+        return 0
+    elif [ "$REMOTE_HEAD" = "$head" ] && [ -f "$dir/$check" ]; then
+        log_info "$name ${head:0:12} is up to date"
+        return 0
+    elif (( ! FORCE )) && [ -n "$(git -C "$dir" status --porcelain --untracked-files=no 2> /dev/null)" ]; then
+        log_warn "$name ${head:0:12} is behind $repo but has local changes; left as it is"
+        return 0
+    else
+        log_progress "Updating $name from $repo..."
+
+        if ! sync_checkout "$name" "$dir"; then
             if [ ! -f "$dir/$check" ]; then
-                log_error "Could not reach $repo and no usable $name exists"
+                log_error "Failed to update $name and no usable copy exists"
                 return 1
             fi
 
-            log_warn "Could not check $name against $repo; keeping ${head:0:12}"
+            log_warn "Could not update $name; keeping ${head:0:12}"
             return 0
-        elif [ "$REMOTE_HEAD" = "$head" ] && [ -f "$dir/$check" ]; then
-            log_info "$name ${head:0:12} is up to date"
-            return 0
-        elif (( ! FORCE )) && [ -n "$(git -C "$dir" status --porcelain --untracked-files=no 2> /dev/null)" ]; then
-            log_warn "$name ${head:0:12} is behind $repo but has local changes; left as it is"
-            return 0
-        else
-            log_progress "Updating $name from $repo..."
-
-            if ! sync_checkout "$name" "$dir"; then
-                if [ ! -f "$dir/$check" ]; then
-                    log_error "Failed to update $name and no usable copy exists"
-                    return 1
-                fi
-
-                log_warn "Could not update $name; keeping ${head:0:12}"
-                return 0
-            fi
         fi
     fi
 
@@ -336,7 +279,13 @@ fetch_hde() {
     local dir="$DEPS/minhook"
     local patch="$ROOT/tools/hde64.patch"
 
-    fetch_pinned minhook "$MINHOOK_REPO" "$MINHOOK_REV" src/hde/hde64.c || return 1
+    if [ -e "$dir/.git" ] && remote_head "$(submodule_url minhook)" &&
+       [ "$REMOTE_HEAD" != "$(git -C "$dir" rev-parse HEAD 2> /dev/null)" ] &&
+       git -C "$dir" apply --ignore-whitespace --reverse --check "$patch" 2> /dev/null; then
+        git -C "$dir" apply --ignore-whitespace --reverse "$patch" || return 1
+    fi
+
+    fetch_latest minhook src/hde/hde64.c || return 1
 
     if git -C "$dir" apply --ignore-whitespace --check "$patch" 2> /dev/null; then
         git -C "$dir" apply --ignore-whitespace "$patch" || {
@@ -344,13 +293,13 @@ fetch_hde() {
             return 1
         }
     elif ! git -C "$dir" apply --ignore-whitespace --reverse --check "$patch" 2> /dev/null; then
-        log_error "tools/hde64.patch no longer applies to MinHook ${MINHOOK_REV:0:12}"
+        log_error "tools/hde64.patch no longer applies to MinHook $(git -C "$dir" rev-parse --short=12 HEAD)"
         return 1
     fi
 }
 
 fetch_elfldr() {
-    fetch_latest elfldr "$ELFLDR_REPO" headers/notify.h "${ELFLDR_DIR-}" || return 1
+    fetch_latest elfldr headers/notify.h "${ELFLDR_DIR-}" || return 1
 
     if [ -n "${ELFLDR_LOCAL_DIR-}" ]; then
         log_info "Copying the local elfldr from $ELFLDR_LOCAL_DIR"
@@ -362,15 +311,15 @@ fetch_elfldr() {
 }
 
 fetch_deps() {
-    fetch_latest lib-ptrace "$PTRACE_REPO" headers/ptrace.h "${PTRACE_DIR-}" &&
-        fetch_latest ps4-kstuff "$KSTUFF_REPO" Makefile "${KSTUFF_DIR-}" &&
-        fetch_latest NineS "$NINES_REPO" headers/nineS.hpp "${NINES_DIR-}" &&
+    fetch_latest lib-ptrace headers/ptrace.h "${PTRACE_DIR-}" &&
+        fetch_latest ps4-kstuff Makefile "${KSTUFF_DIR-}" &&
+        fetch_latest NineS headers/nineS.hpp "${NINES_DIR-}" &&
         fetch_json &&
         fetch_hde &&
-        fetch_pinned tinyxml2 "$TINYXML2_REPO" "$TINYXML2_REV" tinyxml2.h &&
-        fetch_pinned tiny-aes "$TINYAES_REPO" "$TINYAES_REV" aes.c &&
-        fetch_pinned zlib "$ZLIB_REPO" "$ZLIB_REV" inflate.c &&
-        fetch_pinned xz-embedded "$XZ_REPO" "$XZ_REV" linux/lib/xz/xz_private.h &&
+        fetch_latest tinyxml2 tinyxml2.h &&
+        fetch_latest tiny-aes aes.c &&
+        fetch_latest zlib inflate.c &&
+        fetch_latest xz-embedded linux/lib/xz/xz_private.h &&
         fetch_elfldr
 }
 

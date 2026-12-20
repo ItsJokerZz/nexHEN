@@ -119,6 +119,7 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 - **PS4:** The download progress text under a progress bar fits on one line instead of wrapping onto a second.
 - **PS5:** Installing a package that updates an installed game no longer crashes nexHEN, which sent you back to the home screen and restarted nexHEN.
 - If nexHEN's background process has to be restarted, it no longer sends you back to the home screen.
+- Payloads set to load at startup now start once per boot. Sending nexHEN again, or updating it, no longer starts a second copy of a payload that replaced itself, such as BetterLAN after its own update. On PS5 that second copy could freeze ShellUI while a game was running.
 - **PS5:** Deleting the game or app you have selected on the home screen now moves the selection to the next tile. Before, the home screen kept showing the deleted title's name and buttons.
 - The overlay's RAM and VRAM totals are now the running game's own memory, such as about 11.4 GB for a PS4 game with extra memory or 12.4 GB for a PS5 game, instead of a fixed 8 GB, 10 GB or 16 GB that was not the game's memory.
 - **PS5:** Pressing X on a game in a folder now starts it right away. On some firmware, such as 4.03, it opened the game's hub instead.

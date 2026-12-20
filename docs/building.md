@@ -77,9 +77,10 @@ Every build checks its prerequisites first. Anything missing or out of date is d
 | rnps-dumper (PS5) | [ps-payload-dev/rnps-dumper](https://github.com/ps-payload-dev/rnps-dumper), built from source |
 | binldr (PS4) | [ps-payload-dev](https://github.com/ps-payload-dev/binldr), built from source |
 | kstuff-ng (PS5) | Latest [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) release |
-| nlohmann/json, TinyXML-2, XZ Embedded, MinHook, tiny-AES-c, zlib | Their upstream repos, pinned to a tested version |
+| TinyXML-2, XZ Embedded, MinHook, tiny-AES-c, zlib | Their upstream repos |
+| nlohmann/json | Its latest release |
 
-Downloaded sources go to `assets/deps/`, and the built payloads go to `assets/PS4/` and `assets/PS5/`.
+The source dependencies are git submodules in `assets/deps/`. A build downloads any that are missing, so `git submodule update --init` is optional. Every build moves each of them to its latest upstream commit, which shows up in `git status` as new commits. The built payloads go to `assets/PS4/` and `assets/PS5/`.
 
 ## Build options
 

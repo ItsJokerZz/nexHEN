@@ -66,7 +66,7 @@ jobs:
           sdk+="-$(gh release view -R ps5-payload-dev/pacbrew-repo --json tagName -q .tagName)"
           sdk+="-${{ hashFiles('.github/workflows/build.yml') }}"
           deps="$({
-            for repo in $(grep -oE 'ps-payload-dev/[A-Za-z0-9_-]+' tools/prerequisites.sh | sort -u); do
+            for repo in $(grep -ohE 'ps-payload-dev/[A-Za-z0-9_-]+' tools/prerequisites.sh .gitmodules | sort -u); do
               git ls-remote "https://github.com/$repo.git" HEAD
             done
             gh release view -R EchoStretch/kstuff-ng --json tagName -q .tagName
@@ -144,7 +144,6 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            assets/deps
             assets/${{ matrix.platform }}/*.elf
             assets/${{ matrix.platform }}/*.bin
             !assets/${{ matrix.platform }}/daemon.elf

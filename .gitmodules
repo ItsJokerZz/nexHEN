@@ -1,0 +1,37 @@
+[submodule "lib-ptrace"]
+	path = assets/deps/lib-ptrace
+	url = https://github.com/ps-payload-dev/lib-ptrace.git
+	shallow = true
+[submodule "ps4-kstuff"]
+	path = assets/deps/ps4-kstuff
+	url = https://github.com/ps-payload-dev/ps4-kstuff.git
+	shallow = true
+[submodule "NineS"]
+	path = assets/deps/NineS
+	url = https://github.com/ps-payload-dev/NineS.git
+	shallow = true
+[submodule "elfldr"]
+	path = assets/deps/elfldr
+	url = https://github.com/ps-payload-dev/elfldr-nxg.git
+	shallow = true
+[submodule "minhook"]
+	path = assets/deps/minhook
+	url = https://github.com/TsudaKageyu/minhook.git
+	shallow = true
+	ignore = dirty
+[submodule "tinyxml2"]
+	path = assets/deps/tinyxml2
+	url = https://github.com/leethomason/tinyxml2.git
+	shallow = true
+[submodule "tiny-aes"]
+	path = assets/deps/tiny-aes
+	url = https://github.com/kokke/tiny-AES-c.git
+	shallow = true
+[submodule "zlib"]
+	path = assets/deps/zlib
+	url = https://github.com/madler/zlib.git
+	shallow = true
+[submodule "xz-embedded"]
+	path = assets/deps/xz-embedded
+	url = https://github.com/tukaani-project/xz-embedded.git
+	shallow = true
