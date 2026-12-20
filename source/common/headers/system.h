@@ -109,6 +109,7 @@ bool list_dir(const std::string &path, std::vector<std::string> &names);
 std::vector<std::string> storage_folders(const char *name);
 std::vector<std::string> storage_files(const char *name, int depth);
 std::string read_text_file(const std::string &path);
+void grow_system_tmp();
 std::string sfo_text(const std::string &sfo, const char *wanted);
 std::string json_value(const std::string &json, const char *key);
 bool write_asset(const char *path, const uint8_t *data, size_t size,

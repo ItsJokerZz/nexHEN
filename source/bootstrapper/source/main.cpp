@@ -522,6 +522,7 @@ int main() {
   set_logger(log_line);
   hen_log(INFO, "[Boot] " NAME " PS4 %s build %s starting", version_name,
           build_number);
+  grow_system_tmp();
 
   if (launch_latest())
     return 0;
@@ -1003,6 +1004,7 @@ int main() {
           build_number);
 
   elfldr_raise_privileges(getpid());
+  grow_system_tmp();
 
   if (launch_latest())
     return 0;

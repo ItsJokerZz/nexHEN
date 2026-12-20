@@ -67,6 +67,114 @@ bool write_asset(const char *path, const uint8_t *data, size_t size,
   return false;
 }
 
+static bool kernel_heap_pointer(unsigned long value, unsigned long anchor) {
+  return value >> 48 == 0xffff && !(value & 7) && value >> 36 == anchor >> 36;
+}
+
+static size_t kernel_page_read(unsigned long address, void *buffer,
+                               size_t size) {
+  const size_t room = 0x1000 - (address & 0xfff);
+  const size_t count = size < room ? size : room;
+
+  return kernel_copyout(address, buffer, count) ? 0 : count;
+}
+
+static unsigned long tmpfs_mount_data(unsigned long vnode,
+                                      const struct statfs &stat,
+                                      const char *path) {
+  unsigned long fields[8] = {};
+
+  if (kernel_copyout(vnode, fields, sizeof(fields)))
+    return 0;
+
+  std::vector<uint8_t> mount(0x1000);
+  const size_t name_size = strlen(path) + 1;
+
+  for (unsigned long candidate : fields) {
+    if (!kernel_heap_pointer(candidate, vnode))
+      continue;
+
+    const size_t size = kernel_page_read(candidate, mount.data(), mount.size());
+
+    if (std::search(mount.begin(), mount.begin() + size, path,
+                    path + name_size) == mount.begin() + size)
+      continue;
+
+    for (size_t at = 0; at + sizeof(unsigned long) <= size;
+         at += sizeof(unsigned long)) {
+      unsigned long data = 0;
+      unsigned long head[3] = {};
+
+      memcpy(&data, mount.data() + at, sizeof(data));
+
+      if (!kernel_heap_pointer(data, candidate) || data == vnode ||
+          data == candidate ||
+          kernel_page_read(data, head, sizeof(head)) != sizeof(head) ||
+          head[0] != stat.f_blocks)
+        continue;
+
+      for (unsigned long field : fields)
+        if (field && field == head[2])
+          return data;
+    }
+  }
+
+  return 0;
+}
+
+void grow_system_tmp() {
+  static constexpr const char *path = "/system_tmp";
+  static constexpr uint64_t wanted_bytes = 128ull << 20;
+  static constexpr uint32_t wanted_files = 8192;
+  struct statfs before {};
+
+  if (statfs(path, &before) || strcmp(before.f_fstypename, "tmpfs") ||
+      !before.f_bsize)
+    return;
+
+  const unsigned long pages = wanted_bytes / before.f_bsize;
+
+  if (before.f_blocks >= pages)
+    return;
+
+  const int cwd = open(".", O_RDONLY);
+  unsigned long vnode = 0;
+
+  if (cwd >= 0 && !chdir(path))
+    vnode = kernel_get_proc_currdir(getpid());
+
+  if (cwd >= 0) {
+    fchdir(cwd);
+    close(cwd);
+  }
+
+  const unsigned long data = vnode ? tmpfs_mount_data(vnode, before, path) : 0;
+
+  if (!data) {
+    hen_log(WARN,
+            "[Boot] Could not find the size limit of %s; it stays at "
+            "%lu KB",
+            path, (unsigned long)(before.f_blocks * before.f_bsize >> 10));
+    return;
+  }
+
+  uint32_t files = 0;
+
+  kernel_setlong(data, pages);
+
+  if (!kernel_copyout(data + 0x18, &files, sizeof(files)) &&
+      files == before.f_files && files < wanted_files)
+    kernel_setint(data + 0x18, wanted_files);
+
+  struct statfs after {};
+
+  statfs(path, &after);
+  hen_log(INFO, "[Boot] Grew %s from %lu KB to %lu MB (%lu files)", path,
+          (unsigned long)(before.f_blocks * before.f_bsize >> 10),
+          (unsigned long)(after.f_blocks * after.f_bsize >> 20),
+          (unsigned long)after.f_files);
+}
+
 std::string read_text_file(const std::string &path) {
   std::string text;
   FILE *file = fopen(path.c_str(), "rb");
