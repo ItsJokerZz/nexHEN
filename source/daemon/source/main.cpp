@@ -297,44 +297,8 @@ static void *shellui_thread(void *) {
 
 #endif
 
-#ifdef __PROSPERO__
-
-static constexpr int SHELLUI_INJECT_ATTEMPTS = 3;
-static constexpr unsigned SHELLUI_INJECT_RETRY_DELAY = 5;
-static constexpr unsigned SHELLUI_READY_WAIT = 30;
-
-static void wait_for_drives(const std::string &tid, pid_t pid,
-                            std::string &mounted_sandbox,
-                            std::string &mounted_tid) {
-  const int DRIVE_WAIT_SECONDS = 30;
-
-  if (!config_enabled("mounts.external"))
-    return;
-
-  for (int wait = 0; wait <= DRIVE_WAIT_SECONDS && !rest_pending(); wait++) {
-    if (!drives_pending(tid))
-      return;
-
-    const std::string sandbox = mount_drives_for_app(tid);
-
-    if (!sandbox.empty()) {
-      mounted_sandbox = sandbox;
-      mounted_tid = tid;
-    }
-
-    if (!drives_pending(tid) || app_pid() != pid)
-      return;
-
-    sleep(1);
-  }
-
-  hen_log(WARN,
-          "[Mounts] Drives were not ready for %s after %d seconds; loading the "
-          "plugins anyway",
-          tid.c_str(), DRIVE_WAIT_SECONDS);
-}
-
-static void track_play_time(bool resting) {
+static void track_play_time(bool resting, const std::string &app,
+                            pid_t app_process) {
   constexpr int64_t kSaveEvery = 60000, kLongestStep = 120000;
   static std::map<std::string, play_record> records;
   static bool loaded = false;
@@ -349,8 +313,8 @@ static void track_play_time(bool resting) {
   }
 
   const int64_t now = uptime_ms();
-  const std::string tid = resting ? std::string() : app_tid();
-  const pid_t pid = resting ? -1 : app_pid();
+  const std::string tid = resting ? std::string() : app;
+  const pid_t pid = resting ? -1 : app_process;
   const bool game = played_title(tid);
 
   if (!playing.empty() && tick) {
@@ -392,6 +356,67 @@ static void track_play_time(bool resting) {
   }
 }
 
+#ifdef __ORBIS__
+static void *play_time_thread(void *) {
+  int last_app = 0;
+  process_info app;
+
+  while (!daemon_stopping) {
+    const bool resting = rest_pending();
+    const int app_id = resting ? 0 : sceSystemServiceGetAppIdOfBigApp();
+
+    if (app_id != last_app || (app_id > 0 && app.tid.empty())) {
+      app = app_id > 0 ? front_app() : process_info();
+      last_app = app_id;
+    }
+
+    track_play_time(resting, app.tid, app.process_id);
+    sleep(1);
+  }
+
+  track_play_time(true, std::string(), -1);
+
+  return nullptr;
+}
+#endif
+
+#ifdef __PROSPERO__
+
+static constexpr int SHELLUI_INJECT_ATTEMPTS = 3;
+static constexpr unsigned SHELLUI_INJECT_RETRY_DELAY = 5;
+static constexpr unsigned SHELLUI_READY_WAIT = 30;
+
+static void wait_for_drives(const std::string &tid, pid_t pid,
+                            std::string &mounted_sandbox,
+                            std::string &mounted_tid) {
+  const int DRIVE_WAIT_SECONDS = 30;
+
+  if (!config_enabled("mounts.external"))
+    return;
+
+  for (int wait = 0; wait <= DRIVE_WAIT_SECONDS && !rest_pending(); wait++) {
+    if (!drives_pending(tid))
+      return;
+
+    const std::string sandbox = mount_drives_for_app(tid);
+
+    if (!sandbox.empty()) {
+      mounted_sandbox = sandbox;
+      mounted_tid = tid;
+    }
+
+    if (!drives_pending(tid) || app_pid() != pid)
+      return;
+
+    sleep(1);
+  }
+
+  hen_log(WARN,
+          "[Mounts] Drives were not ready for %s after %d seconds; loading the "
+          "plugins anyway",
+          tid.c_str(), DRIVE_WAIT_SECONDS);
+}
+
 static void *app_thread(void *) {
   pid_t last_pid = app_pid();
   std::string mounted_sandbox;
@@ -403,14 +428,14 @@ static void *app_thread(void *) {
 
   while (true) {
     if (rest_pending()) {
-      track_play_time(true);
+      track_play_time(true, std::string(), -1);
       mounted_sandbox.clear();
       mounted_tid.clear();
       sleep(1);
       continue;
     }
 
-    track_play_time(false);
+    track_play_time(false, app_tid(), app_pid());
 
     pid_t current_pid = app_pid();
     std::string current_tid = app_tid();
@@ -862,6 +887,7 @@ int main() {
 
   start_services();
   start_module_service();
+  spawn_thread(play_time_thread);
   sync_clock_at_start();
   update_fan_control();
   mkdir(PKGS_DIR, 0755);
