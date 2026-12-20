@@ -128,7 +128,7 @@ COMMONLIBINC := $(DEPS_INC)
 
 GENERATED := $(OBJ)/generated
 PATCH_REV := $(GENERATED)/patch_rev.h
-UIFILES   := $(sort $(shell find $(SHAREDUI) -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.js' -o -name '*.inc' \)))
+UIFILES   := $(sort $(shell find $(SHAREDUI) -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.js' -o -name '*.inc' -o -name '*.xml' \)))
 UIREV     := $(shell cat $(UIFILES) | sha256sum | cut -c1-16)
 UIREVLINE := \#define NEXHEN_PATCH_REV "$(UIREV)"
 

@@ -1,0 +1,25 @@
+<!--
+Copyright (C) 2026 ItsJokerZz
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 3, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not, see
+<http://www.gnu.org/licenses/>.
+-->
+<toolbox>
+  <setting_list id="id_credits" title="About" detail="Version, credits and support" icon="about">
+    <setting_list id="id_about_credits" title="Credits" detail="The people who made nexHEN"/>
+    <setting_list id="id_about_testers" title="Testers" detail="The people who tested nexHEN"/>
+    <setting_list id="id_about_references" title="References" detail="The projects nexHEN builds on"/>
+    <setting_list id="id_qr_support" title="Support" detail="Donate, report issues, hang out"/>
+  </setting_list>
+</toolbox>

@@ -593,7 +593,10 @@ bool revive_daemon() {
     return false;
   }
 
+  touch_file(DAEMON_RESTART_MARKER);
+
   if (!send_payload(ASSETS_DIR "daemon.elf")) {
+    remove(DAEMON_RESTART_MARKER);
     hen_log(ERROR, "[IPC] Could not restart the daemon");
     return false;
   }

@@ -133,6 +133,9 @@ std::string daemon_list(int command) {
   case LIST_QUEUE:
     return package_queue_copy();
 
+  case LIST_PROGRESS:
+    return progress_catalogue_copy();
+
   default:
     return {};
   }
@@ -292,6 +295,24 @@ std::string doubled_slashes(const std::string &path) {
   return doubled;
 }
 #endif
+
+std::string title_icon_path(const std::string &title) {
+  for (const std::string &file :
+       {"/user/appmeta/" + title + "/icon0.png",
+        "/user/appmeta/external/" + title + "/icon0.png"}) {
+    if (access(file.c_str(), R_OK))
+      continue;
+
+#ifdef __ORBIS__
+    return "file://" + file;
+#endif
+#ifdef __PROSPERO__
+    return doubled_slashes(file);
+#endif
+  }
+
+  return {};
+}
 
 std::string logo_path() {
 #ifdef __ORBIS__

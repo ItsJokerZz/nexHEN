@@ -162,16 +162,8 @@ void run_shortcut() {
         return;
       }
 
-      int handle = sceKernelLoadStartModule("libSceUserService.sprx", 0,
-                                            nullptr, 0, 0, 0);
-      void *address = nullptr;
-      int found =
-          handle < 0 ? handle
-                     : sceKernelDlsym(handle, "sceUserServiceGetForegroundUser",
-                                      &address);
       int user = -1;
-      int result =
-          (!found && address) ? ((int (*)(int *))address)(&user) : found;
+      int result = foreground_user(user);
 
       if (user == -1 || result)
         hen_log(FAIL, "[Home] Cannot replay without a user id (%s)",

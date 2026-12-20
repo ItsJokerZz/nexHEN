@@ -263,6 +263,9 @@ struct SceSslData {
 };
 typedef int (*sceNetInitFn)(void);
 typedef int (*sceNetPoolCreateFn)(const char *, int, int);
+typedef int (*sceNetResolverCreateFn)(const char *, int, int);
+typedef int (*sceNetResolverStartNtoaFn)(int, const char *, uint32_t *, uint32_t, int, int);
+typedef int (*sceNetResolverDestroyFn)(int);
 typedef int (*sceSslInitFn)(size_t);
 typedef int (*sceHttpInitFn)(int, int, size_t);
 typedef int (*sceHttpCreateTemplateFn)(int, const char *, int, int);
@@ -274,6 +277,7 @@ typedef int (*sceHttpDeleteRequestFn)(int);
 typedef int (*sceHttpSendRequestFn)(int, const void *, size_t);
 typedef int (*sceHttpGetStatusCodeFn)(int, int *);
 typedef int (*sceHttpReadDataFn)(int, void *, size_t);
+typedef int (*sceHttpGetResponseContentLengthFn)(int, int *, uint64_t *);
 typedef int (*sceHttpGetAllResponseHeadersFn)(int, char **, size_t *);
 typedef int (*sceHttpParseResponseHeaderFn)(const char *, size_t, const char *,
                                             const char **, size_t *);

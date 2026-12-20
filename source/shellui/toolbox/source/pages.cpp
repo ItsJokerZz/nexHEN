@@ -616,8 +616,8 @@ void sync_footer_hints() {
     shown = page;
     plugin_retry_end = now + std::chrono::seconds(15);
 
-    if (page == "id_pkg_installer" || page == "id_manager_payloads" ||
-        page == "id_auto_payloads" || page == "id_plugins" ||
+    if (page == "id_pkg_installer" || page == "id_auto_payloads" ||
+        page == "id_plugins" ||
         !page.rfind(kPackagePagePrefix, 0) || !page.rfind(kPluginAutoPage, 0) ||
         !page.rfind(kStorageFolderPage, 0)) {
       request_storage_refresh();
@@ -870,10 +870,7 @@ static int refresh_delay = 0;
 
 static bool page_resource_for(const std::string &page, const char **file,
                               const char **root) {
-  if (page == "manager_payloads") {
-    *file = "manager_payloads.xml";
-    *root = "id_manager_payloads";
-  } else if (page == "auto_payloads") {
+  if (page == "auto_payloads") {
     *file = "auto_payloads.xml";
     *root = "id_auto_payloads";
   } else if (page == "plugins") {
@@ -1009,9 +1006,7 @@ static bool parse_page_rows(const std::string &xml, std::vector<PageRow> &rows,
 }
 
 static bool generate_page_xml(const std::string &page, std::string &xml) {
-  if (page == "manager_payloads")
-    generate_manager_payloads_xml(xml);
-  else if (page == "auto_payloads")
+  if (page == "auto_payloads")
     generate_auto_payloads_xml(xml);
   else if (page == "plugins")
     generate_plugins_xml(xml);

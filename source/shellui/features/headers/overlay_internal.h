@@ -55,7 +55,8 @@ bool fps_headset(int app);
 
 int game_vm();
 
-void write_memory(char *text, int vm, int type, unsigned choice);
+int game_memory_mb(int pid);
+void write_memory(char *text, int vm, int type, unsigned choice, int game_mb);
 
 bool cpu_load(CpuLoad &load);
 

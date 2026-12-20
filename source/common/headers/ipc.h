@@ -38,7 +38,10 @@ enum ipc_command : uint32_t {
   SET_SETTING = 3,
   SET_PAYLOAD = 4,
   SET_PLUGIN = 5,
-  LIST = 6
+  LIST = 6,
+  APP_INFO = 7,
+  PRX_LOAD = 8,
+  PRX_UNLOAD = 9
 };
 
 enum list_kind : int32_t {
@@ -48,7 +51,9 @@ enum list_kind : int32_t {
   LIST_QUEUE,
   LIST_CHEATS,
   LIST_VERSIONS,
-  LIST_PATCHES
+  LIST_PATCHES,
+  LIST_PROGRESS,
+  LIST_APP_SIZE
 };
 
 enum action_kind : int32_t {
@@ -66,6 +71,13 @@ enum action_kind : int32_t {
   ACTION_PATCH_ENABLE,
   ACTION_PATCH_DISABLE,
   ACTION_PATCH_DOWNLOAD
+};
+
+enum update_channel : int32_t { UPDATE_RELEASE, UPDATE_NIGHTLY };
+enum progress_kind : int32_t {
+  PROGRESS_FILES,
+  PROGRESS_BYTES,
+  PROGRESS_UNPACK
 };
 
 enum ipc_status : uint32_t {

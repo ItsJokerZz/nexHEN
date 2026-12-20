@@ -85,6 +85,17 @@ std::string read_text_file(const std::string &path) {
   return text;
 }
 
+std::string json_value(const std::string &json, const char *key) {
+  const std::string quoted = std::string("\"") + key + "\"";
+  size_t at = json.find(quoted);
+  size_t open =
+      at == std::string::npos ? at : json.find('"', at + quoted.size());
+  size_t close = open == std::string::npos ? open : json.find('"', open + 1);
+
+  return close == std::string::npos ? ""
+                                    : json.substr(open + 1, close - open - 1);
+}
+
 std::string sfo_text(const std::string &sfo, const char *wanted) {
   uint32_t header[5];
 
@@ -137,6 +148,29 @@ bool touch_file(const char *path) {
   close(fd);
 
   return true;
+}
+
+int lock_file(const char *path) {
+  const int fd = open(path, O_CREAT | O_RDWR, 0666);
+
+  if (fd < 0)
+    return -1;
+
+  struct flock lock {};
+
+  lock.l_type = F_WRLCK;
+  lock.l_whence = SEEK_SET;
+
+  if (fcntl(fd, F_SETLK, &lock) < 0) {
+    const int saved_errno = errno;
+
+    close(fd);
+    errno = saved_errno;
+
+    return -1;
+  }
+
+  return fd;
 }
 
 size_t fsize(const char *path) {
@@ -208,6 +242,74 @@ bool list_dir(const std::string &path, std::vector<std::string> &names) {
   closedir(dir);
 
   return true;
+}
+
+static bool is_folder(const std::string &path) {
+  struct stat st {};
+
+  return !stat(path.c_str(), &st) && S_ISDIR(st.st_mode);
+}
+
+std::vector<std::string> storage_folders(const char *name) {
+  std::vector<std::string> folders = {std::string(HEN_DIRECTORY) + name,
+                                      std::string(DATA_DIR) + name};
+  std::vector<std::string> projects;
+
+  if (list_dir(DATA_DIR, projects)) {
+    std::sort(projects.begin(), projects.end());
+
+    for (const std::string &project : projects) {
+      if (project[0] == '.' || project[0] == '$')
+        continue;
+
+      const std::string folder = std::string(DATA_DIR) + project + '/' + name;
+
+      if (std::find(folders.begin(), folders.end(), folder) == folders.end() &&
+          is_folder(folder))
+        folders.push_back(folder);
+    }
+  }
+
+  for (const char *family : {"/mnt/usb", "/mnt/ext"})
+    for (int index = 0; index < 8; index++)
+      folders.push_back(family + std::to_string(index) + '/' + name);
+
+  return folders;
+}
+
+static void collect_files(const std::string &folder, int depth,
+                          std::vector<std::string> &paths) {
+  std::vector<std::string> names;
+
+  if (!list_dir(folder, names))
+    return;
+
+  std::sort(names.begin(), names.end());
+
+  for (const std::string &name : names) {
+    if (name[0] == '.' || name[0] == '$')
+      continue;
+
+    const std::string path = folder + '/' + name;
+    struct stat st {};
+
+    if (stat(path.c_str(), &st))
+      continue;
+
+    if (S_ISREG(st.st_mode))
+      paths.push_back(path);
+    else if (S_ISDIR(st.st_mode) && depth > 0)
+      collect_files(path, depth - 1, paths);
+  }
+}
+
+std::vector<std::string> storage_files(const char *name, int depth) {
+  std::vector<std::string> paths;
+
+  for (const std::string &folder : storage_folders(name))
+    collect_files(folder, depth, paths);
+
+  return paths;
 }
 
 intptr_t find_symbol(pid_t pid, std::initializer_list<const char *> libraries,

@@ -22,6 +22,8 @@ along with this program; see the file COPYING. If not, see
 #include "overlay.h"
 #include "shellui.h"
 
+#include <functional>
+
 inline constexpr const char *kPayloadPrefix = "id_toggle_payload_";
 inline constexpr const char *kAutoPayloadPrefix = "id_toggle_auto_payload_";
 inline constexpr const char *kPluginPrefix = "id_toggle_plugin_";
@@ -47,10 +49,17 @@ inline constexpr const char *kPackageSourceFile = "pkg_source_";
 inline constexpr const char *kCheatPrefix = "id_cheat_";
 inline constexpr const char *kPatchPrefix = "id_patch_";
 inline constexpr const char *kOverlayOrderFile = "overlay_order.xml";
+inline constexpr const char *kHenDebugFile = "nexhen_debug.xml";
 inline constexpr const char *kOverlayOrderPage = "id_overlay_order_page";
 inline constexpr const char *kOverlayRowPrefix = "id_overlay_row_";
 
 std::string icon_path(const char *name);
+std::string title_icon_path(const std::string &title);
+std::map<std::string, std::string> load_title_names();
+void rename_title(const std::string &id,
+                  std::function<void()> finished = nullptr);
+bool handle_rename_uri(const std::string &uri);
+std::string rename_option_uri(const std::string &id);
 std::string logo_path();
 std::string stock_debug_xml(const std::string &stock);
 
@@ -65,6 +74,10 @@ void show_remote_play(MonoObject *scene, MonoObject *element = nullptr);
 bool debug_row_needs_notice(MonoObject *element);
 bool debug_settings_pressed(MonoObject *scene);
 bool debug_notice_accepted();
+void open_update_prompt(MonoObject *scene);
+void poll_update_prompt();
+void sync_progress_bars();
+void send_update(int32_t channel);
 const char *debug_settings_file();
 const char *debug_settings_root();
 inline constexpr const char *kDebugSettingsRoot = "id_debug_settings";
@@ -102,6 +115,7 @@ struct ToolboxRow {
 };
 
 std::string build_toolbox_xml();
+std::string hen_debug_xml();
 std::string settings_root_xml(const std::string &stock);
 bool toolbox_page_rows(const std::string &page, std::vector<ToolboxRow> &rows,
                        bool any_page = false);
@@ -114,6 +128,8 @@ int toolbox_command(const std::string &id);
 bool queue_toolbox_action(const std::string &id);
 
 void update_title_ids();
+void refresh_home_titles();
+std::string installed_title_version(const std::string &id);
 void place_title_ids();
 void remove_title_ids();
 void update_psn_tiles(bool hide);
@@ -128,6 +144,8 @@ std::string package_queue_copy();
 unsigned package_catalogue_generation();
 unsigned cheat_catalogue_generation();
 std::string patch_catalogue_copy();
+std::string progress_catalogue_copy();
+void watch_progress(bool packages);
 unsigned patch_catalogue_generation();
 void request_patch_catalogue(const std::string &tid);
 void request_catalogue_refresh();
@@ -218,7 +236,6 @@ void generate_pkg_installer_xml(std::string &xml_string);
 void generate_pkg_queue_xml(std::string &xml_string);
 void generate_payloads_menu_xml(std::string &xml_string);
 void generate_auto_payloads_xml(std::string &xml_string);
-void generate_manager_payloads_xml(std::string &xml_string);
 void generate_plugins_xml(std::string &xml_string);
 void generate_cheats_xml(std::string &xml_string, bool shortcut);
 void generate_config_xml(std::string &xml_string);
@@ -241,7 +258,7 @@ struct SliderSpec {
   int fallback;
 };
 
-extern const SliderSpec slider_items[];
+const SliderSpec *slider_items();
 extern const size_t slider_item_count;
 
 #endif

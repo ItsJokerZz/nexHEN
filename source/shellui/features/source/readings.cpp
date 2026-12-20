@@ -421,12 +421,54 @@ int game_vm() {
   return best;
 }
 
-void write_memory(char *text, int vm, int type, unsigned choice) {
+int game_memory_mb(int pid) {
+  static int state = 0;
+  static int direct[CTL_MAXNAME], flexible[CTL_MAXNAME];
+  static size_t length = 0;
+
+  if (!state) {
+    size_t direct_length = CTL_MAXNAME, flexible_length = CTL_MAXNAME;
+
+    state = !sysctlnametomib("kern.app.dmem_size_pid", direct,
+                             &direct_length) &&
+                    !sysctlnametomib("kern.app.fmem_size_pid", flexible,
+                                     &flexible_length) &&
+                    direct_length == flexible_length &&
+                    direct_length < CTL_MAXNAME
+                ? 1
+                : -1;
+    length = direct_length;
+  }
+
+  if (state < 0 || pid <= 0)
+    return 0;
+
+  uint64_t direct_size = 0, flexible_size = 0;
+  size_t size = sizeof(uint64_t);
+
+  direct[length] = pid;
+  flexible[length] = pid;
+
+  if (sysctl(direct, length + 1, &direct_size, &size, nullptr, 0) ||
+      size != sizeof(uint64_t) ||
+      sysctl(flexible, length + 1, &flexible_size, &size, nullptr, 0) ||
+      size != sizeof(uint64_t) || !flexible_size)
+    return 0;
+
+  return (int)((direct_size + flexible_size) >> 20);
+}
+
+void write_memory(char *text, int vm, int type, unsigned choice, int game_mb) {
   int total = 0;
   int free = 0;
 
   if (!page_stats(vm, type, total, free))
     return;
+
+  if (game_mb > total - free) {
+    free = game_mb - (total - free);
+    total = game_mb;
+  }
 
   double used = (total - free) / 1024.0;
   double share = (total - free) * 100.0 / total;

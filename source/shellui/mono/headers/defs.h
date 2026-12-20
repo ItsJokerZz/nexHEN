@@ -511,8 +511,8 @@ inline const char *pui_ui2 = "Sce.PlayStation.PUI.UI2";
 inline const char *pui_ui3 = "Sce.PlayStation.PUI.UI3";
 inline constexpr const char *appsystem_namespace = "Sce.Vsh.ShellUI.AppSystem";
 inline constexpr const char *Sysinfo = "SystemSoftwareVersionInfo";
-inline constexpr const char *update_confirm_text =
-    "Download and install the latest " NAME "?";
+inline constexpr const char *update_prompt_text =
+    "Download and install the latest " NAME " nightly build or release?";
 
 #ifdef __PROSPERO__
 inline const char *SettingsPage_dec = "SettingPage";
@@ -538,9 +538,6 @@ inline const char *pkg_queue_xml =
 
 inline const char *payloads_settings_xml =
     "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins.payloads.xml";
-inline const char *manager_payloads_settings_xml =
-    "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins."
-    "manager_payloads.xml";
 inline const char *auto_payloads_settings_xml =
     "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins.auto_payloads."
     "xml";

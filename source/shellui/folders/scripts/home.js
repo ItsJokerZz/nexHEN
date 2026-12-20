@@ -92,6 +92,8 @@ along with this program; see the file COPYING. If not, see
   }
 
   var folders = readFolders(g.__nexhenFolders);
+  var names = NX.titleNames();
+  var renamed = {};
   var instance = g.__nexhenInstance || 0;
   var version = g.__nexhenFoldersVersion || 0;
   var versionAtom = null;
@@ -231,8 +233,7 @@ along with this program; see the file COPYING. If not, see
     var join = base.indexOf("?") === -1 ? "?" : "&";
 
     return base + join + "nexhenFolder=" +
-           encodeURIComponent(folders[index].name) + "&nexhenTitles=" +
-           folders[index].titles.join(",");
+           encodeURIComponent(folders[index].name);
   }
 
   function folderTile(index, members, template, space) {
@@ -279,6 +280,36 @@ along with this program; see the file COPYING. If not, see
     return null;
   }
 
+  function renameTiles(list) {
+    if (!names || !list)
+      return list;
+
+    var out = [];
+
+    for (var i = 0; i < list.length; i++) {
+      var tile = list[i];
+      var name = tile && !isFolder(tile.id) && NX.has(names, tile.titleId)
+                     ? names[tile.titleId] : null;
+
+      if (name && tile.experienceName !== name) {
+        var cached = renamed[tile.id];
+
+        if (!cached || cached.from !== tile || cached.name !== name) {
+          var copy = NX.copy(tile);
+
+          copy.experienceName = name;
+          cached = renamed[tile.id] = {from: tile, name: name, tile: copy};
+        }
+
+        tile = cached.tile;
+      }
+
+      out.push(tile);
+    }
+
+    return out;
+  }
+
   function fold(source, space) {
     for (var i = 0; source && i < source.length; i++) {
       if (!source[i]) {
@@ -290,7 +321,7 @@ along with this program; see the file COPYING. If not, see
     var out;
 
     try {
-      out = foldList(source, space);
+      out = renameTiles(foldList(source, space));
     } catch (e) {
       delete foldedLists[space];
       log(space + " row could not be folded, showing it unchanged: " + e);
@@ -298,7 +329,12 @@ along with this program; see the file COPYING. If not, see
     }
 
     if (out && out.length) {
+      var before = focusLost(space, out) ? snapshotIds() : null;
+
       foldedLists[space] = out;
+
+      if (before)
+        refocusLater(before);
 
       if (space === SPACE)
         nudgeHome();
@@ -522,11 +558,11 @@ along with this program; see the file COPYING. If not, see
 
         for (var i = 0; i < args.experiences.length; i++)
           if (args.experiences[i] && args.experiences[i].id === id) {
-            debug("space focus moved to new folder " + id);
+            debug("space focus moved to " + id);
             return id;
           }
 
-        debug("new folder " + id + " is not in the experiences yet");
+        debug(id + " is not in the experiences yet");
       }
 
       var kept = args && keptFolder(args);
@@ -590,6 +626,35 @@ along with this program; see the file COPYING. If not, see
       log("space focus export could not be replaced");
 
     return true;
+  }
+
+  var refocusPending = false;
+
+  function hasTile(list, id) {
+    for (var i = 0; list && i < list.length; i++)
+      if (list[i] && list[i].id === id)
+        return true;
+
+    return false;
+  }
+
+  function focusLost(space, out) {
+    var id = lastFocus && lastFocus.item && lastFocus.item.id;
+
+    return !!id && hasTile(foldedLists[space], id) && !hasTile(out, id);
+  }
+
+  function refocusLater(before) {
+    if (refocusPending || typeof g.setTimeout !== "function")
+      return;
+
+    refocusPending = true;
+    debug("focused tile " + lastFocus.item.id + " left the row");
+
+    g.setTimeout(function () {
+      refocusPending = false;
+      refocusHub(before);
+    }, REFOCUS_DELAY);
   }
 
   function snapshotIds() {
@@ -657,25 +722,23 @@ along with this program; see the file COPYING. If not, see
         space = s;
 
     var created = createdFolder(before);
-
-    restoreSpace(space, created);
-
-    if (created)
-      return;
-
     var list = foldedLists[space];
+    var index = -1;
 
-    if (!list || !list.length)
-      return;
+    if (!created && list && list.length) {
+      index = list.findIndex(function(tile) {
+        return tile && tile.id === previous.item.id;
+      });
 
-    var index = list.findIndex(function(tile) {
-      return tile && tile.id === previous.item.id;
-    });
-    if (index < 0)
-      index = Math.max(0, Math.min(previous.index, list.length - 1));
-    var item = list[index];
+      if (index < 0)
+        index = Math.max(0, Math.min(previous.index, list.length - 1));
+    }
 
-    if (!item || (item === previous.item && index === previous.index))
+    var item = index >= 0 ? list[index] : null;
+
+    restoreSpace(space, created || (item ? {space: space, id: item.id} : null));
+
+    if (created || !item || (item === previous.item && index === previous.index))
       return;
 
     debug("focus moved from " + previous.item.id + " to " + item.id +
@@ -1690,6 +1753,8 @@ along with this program; see the file COPYING. If not, see
     var before = snapshotIds();
 
     folders = readFolders(syncSaved);
+    names = NX.titleNames();
+    renamed = {};
     tiles = {};
     version = syncNext;
     trace("sync", "applying version " + syncNext + ": " + NX.summary(folders));

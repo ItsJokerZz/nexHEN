@@ -120,6 +120,7 @@ along with this program; see the file COPYING. If not, see
   var searchPoll = null;
   var searchTagged = null;
   var folders = readFolders(g.__nexhenFolders);
+  var names = NX.titleNames();
   var view = null;
   var userSort = typeof g.__nexhenFolderSort === "string" ? g.__nexhenFolderSort : "";
   var sortApplied = "";
@@ -145,6 +146,28 @@ along with this program; see the file COPYING. If not, see
             typeof saved[f].titles.length === "number")
           out.push({name: saved[f].name, titles: saved[f].titles,
                     icon: typeof saved[f].icon === "string" ? saved[f].icon : ""});
+
+    return out;
+  }
+
+  function renameRows(rows) {
+    if (!names)
+      return rows;
+
+    var out = [];
+
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+
+      if (row && NX.has(names, row.titleId) &&
+          typeof row.titleName === "string" &&
+          row.titleName !== names[row.titleId]) {
+        row = NX.copy(row);
+        row.titleName = names[row.titleId];
+      }
+
+      out.push(row);
+    }
 
     return out;
   }
@@ -218,8 +241,7 @@ along with this program; see the file COPYING. If not, see
       return "";
 
     return HUB_BASE + space + "&nexhenFolder=" +
-           encodeURIComponent(folder.name) + "&nexhenTitles=" +
-           folder.titles.join(",");
+           encodeURIComponent(folder.name);
   }
 
   function relabeled(props, label) {
@@ -275,11 +297,19 @@ along with this program; see the file COPYING. If not, see
     if (params && typeof params.space === "string" && params.space)
       space = params.space;
 
-    var titles = params && typeof params.nexhenTitles === "string"
-                     ? params.nexhenTitles
-                     : "";
+    var name = params && typeof params.nexhenFolder === "string"
+                   ? decode(params.nexhenFolder)
+                   : "";
+    var folder = null;
 
-    if (!titles) {
+    for (var f = 0; name && f < folders.length; f++)
+      if (folders[f].name === name)
+        folder = folders[f];
+
+    if (!folder && name && active && active.key === name)
+      return;
+
+    if (!folder) {
       if (active)
         debug("folder cleared");
 
@@ -287,16 +317,13 @@ along with this program; see the file COPYING. If not, see
       return;
     }
 
-    var name = typeof params.nexhenFolder === "string"
-                   ? decode(params.nexhenFolder)
-                   : "Folder";
-    var key = name + "|" + titles;
+    var key = name;
 
     if (active && active.key === key)
       return;
 
     var wanted = {};
-    var list = decode(titles).split(",");
+    var list = folder.titles;
     var count = 0;
 
     for (var i = 0; i < list.length; i++)
@@ -307,7 +334,7 @@ along with this program; see the file COPYING. If not, see
 
     if (count !== list.length)
       debug("ignored " + (list.length - count) + " of " + list.length +
-          " id(s) in " + NX.show(titles, 300));
+          " id(s) in " + NX.show(list.join(","), 300));
 
     active = {key: key, name: name, wanted: wanted};
     sortApplied = "";
@@ -547,8 +574,7 @@ along with this program; see the file COPYING. If not, see
 
     function folderRow(index, template) {
       var hub = HUB_BASE + space + "&nexhenFolder=" +
-                encodeURIComponent(folders[index].name) + "&nexhenTitles=" +
-                folders[index].titles.join(",");
+                encodeURIComponent(folders[index].name);
       var row = NX.copy(template);
       var number = String(index + 1);
 
@@ -616,7 +642,8 @@ along with this program; see the file COPYING. If not, see
     function current(ctx, fields) {
       var mode = active ? "folder|" + active.key
                  : arranging() ? "main|" + version + "|" + space
-                 : typedSearch ? "search|" + space : null;
+                 : typedSearch ? "search|" + space
+                 : names ? "names|" + version + "|" + space : null;
 
       if (!mode) {
         trace("mode", "list left alone: no folder open, searching " +
@@ -640,6 +667,9 @@ along with this program; see the file COPYING. If not, see
 
       if (typedSearch)
         rows = rows.then(searchRows);
+
+      if (names)
+        rows = rows.then(renameRows);
 
       view = {ctx: ctx, key: key, at: Date.now(), rows: rows};
 
@@ -2154,6 +2184,7 @@ along with this program; see the file COPYING. If not, see
   g.__nexhenFoldersSync = function (saved, next) {
     version = next;
     folders = readFolders(saved);
+    names = NX.titleNames();
     view = null;
     trace("sync", "sync to version " + next + ": " + NX.summary(folders));
 

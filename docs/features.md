@@ -66,8 +66,10 @@ nexHEN speaks the same language as the HENs you already use, so your tools keep 
 
 - Title IDs on each game tile.
 - Console Info Overlay on the home screen: model, serial number, operation mode and more.
-- A game's options menu gains **★ Cheats & Patches**, **★ Delete Update** and **Go to Game Hub**.
-- **PS5**: home folders. Use **Add to New Folder** or **Add to Existing Folder** from a game's options, then **Edit**, **Rename** or **Delete Folder** from the folder's own options.
+- A game's options menu gains **★ Cheats & Patches**, **★ Rename**, **★ Delete Update** and **Go to Game Hub**.
+- Rename any game. **PS5**: the new name shows on the home screen, in the game's hub, the Game Library, folders and the game's Information page. **PS4**: it shows on the home screen, in the Library, the game's Information page and the toolbox.
+- Play time for every game, in the first row of its Information page. That page also shows the installed version, update included. **PS4**: its size is the size of the installed files.
+- **PS5**: home folders. Use **Add to New Folder** or **Add to Existing Folder** from a game's options, then **Edit**, **Rename** or **Delete Folder** from the folder's own options. Uninstalled games leave their folder by themselves.
 - **PS5**: a **Folder Default** sort in the library, and library search on firmware without a native one, keeping the stock sort and filter.
 
 ## Game overlay
@@ -112,12 +114,14 @@ Turn each one on or off in **Configuration > Services**; defaults are in [config
 | Debug Server ([gdbsrv-nxg](https://github.com/ps-payload-dev/gdbsrv-nxg)) | 2159 |
 | Discord RPC Server ([rpcsrv](https://github.com/ps-payload-dev/rpcsrv)) | 8000 |
 
+**PS5**: kstuff-ng is bundled and loaded with nexHEN. To use another kstuff build, put it at `/data/nexHEN/assets/services/kstuff.elf`.
+
 > [!IMPORTANT]
 > Each service is its own project. Report a problem with a service in that service's repository, linked above, unless you are sure nexHEN causes it; those go to the [nexHEN issues](https://github.com/ItsJokerZz/nexHEN/issues/new/choose). Never report them to John Törnblom or the ps4-payload-dev and ps5-payload-dev projects.
 
 ## System tools
 
-- Fan target.
+- Fan target, which keeps a target set by another app.
 - USB and external drives inside apps and games.
 - Close the disc player or eject the disc nexHEN was loaded from.
 - **PS5**: 120Hz output for PS4 games, on any firmware.

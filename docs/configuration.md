@@ -26,6 +26,7 @@ Everything nexHEN keeps is in `/data/nexHEN/`. The toolbox writes these files fo
 - [payloads.ini](#payloadsini)
 - [plugins.ini](#pluginsini)
 - [folders.json](#foldersjson-ps5)
+- [title_names.json](#title_namesjson)
 
 ## Folder layout
 
@@ -35,31 +36,37 @@ nexHEN/
 ├── payloads.ini    payload order and autoload
 ├── plugins.ini     plugin rules per title
 ├── folders.json    home folders (PS5)
+├── title_names.json  renamed games
+├── playtime.dat    play time per game, kept by nexHEN
 ├── payloads/       your payloads
 ├── plugins/        your plugins
 ├── pkgs/           packages for the installer
-├── cheats/         downloaded cheats
-└── patches/        downloaded game patches
+├── cheats/         downloaded cheats, in a folder per source such as GoldHEN/
+└── patches/        downloaded game patches, in a folder per source such as illusionyy/
 ```
 
 ## Where nexHEN looks for files
 
-Payloads, plugins and packages are found in several places, so you can keep them on a USB drive.
+Payloads, plugins, packages, cheats and patches are found in several places, so files kept for another HEN or app, or on a USB drive, work where they are. For each kind, nexHEN searches these folders in order, where `<kind>` is the folder name in the table:
 
-| Kind | Folders searched, in order | Files |
+1. nexHEN's own folder, `/data/nexHEN/<kind>`
+2. `/data/<kind>`
+3. the `<kind>` folder of any HEN or app in `/data`, such as `/data/GoldHEN/<kind>`, `/data/etaHEN/<kind>` or `/data/pldmgr/<kind>`
+4. `/mnt/usb#/<kind>` and `/mnt/ext#/<kind>` on each drive
+
+| Kind | Folder name | Files |
 | --- | --- | --- |
-| Payloads | `/data/nexHEN/payloads`, `/data/nexHEN/plugins`, `/data/payloads`, `payloads` on each drive | PS4: `.elf`, `.self`, `.bin` · PS5: `.elf`, `.self` |
-| Plugins | `/data/nexHEN/plugins`, `/data/plugins`, `plugins` on each drive | `.prx`, `.sprx`, `.elf`, `.self` |
-| Packages | `/data/nexHEN/pkgs`, `/data/pkgs`, the root of each drive and `pkgs` on each drive, and the disc (`/mnt/disc`) | `.pkg` |
-| Game patches | `/data/nexHEN/patches`, `/data/GoldHEN/patches/xml`, `/data/GoldHEN/patches/json`, `/data/GoldHEN/patches/yml`, `/data/user/patches/xml_orbis`, `/data/user/patches/xml_prospero` | `.xml`, `.json`, `.yml`, named by title ID or by game |
+| Payloads | `payloads`, including two levels of folders inside | PS4: `.elf`, `.self`, `.bin` · PS5: `.elf`, `.self` |
+| Plugins | `plugins` | `.prx`, `.sprx`, `.elf`, `.self` |
+| Packages | `pkgs`, plus the root of each drive and the disc (`/mnt/disc`) | `.pkg` |
+| Cheats | `cheats`, including the folders inside it | `.json`, `.shn`, `.mc4` |
+| Game patches | `patches`, including the folders inside it | `.xml`, `.json`, `.yml`, named by title ID or by game |
 
-"Each drive" means `/mnt/usb0` to `/mnt/usb7` and `/mnt/ext0` to `/mnt/ext7`. Each drive gets its own page in the Package Installer, listing packages from its root and its `pkgs` folder. `eboot.bin` is never listed as a payload, and neither is nexHEN's own `payload.bin`; any other `payload.bin` is.
-
-A `payloads` or `plugins` folder one level down in `/data` or on a drive is searched too, so `/data/GoldHEN/plugins`, `/data/etaHEN/payloads` or `/mnt/usb0/mystuff/plugins` are all found. These are found when a payload or plugin page opens, after the folders in the table. Only the files directly in each folder are listed, not its subfolders.
+"Each drive" means `/mnt/usb0` to `/mnt/usb7` and `/mnt/ext0` to `/mnt/ext7`. Packages are the only files read from the root of a drive. Each drive gets its own page in the Package Installer, listing packages from its root and its `pkgs` folder, and so does each HEN's or app's `pkgs` folder in `/data`. `eboot.bin` is never listed as a payload, and neither is nexHEN's own `payload.bin`; any other `payload.bin` is.
 
 SELF payloads are handed to the ELF Loader as they are, so it must be on to start them. **PS4:** an ELF that needs no system libraries, such as one built with [PS4-Kernel-SDK](https://github.com/Prefixmodz/PS4-Kernel-SDK), is run like a BIN payload, with its pointers fixed up for wherever it is loaded. A plugin is loaded by what is inside the file, whatever its extension: a PRX, SPRX or SELF module is loaded by the game, and an unsigned module is signed as a fake SELF for firmware 3.50 first. A plain ELF, such as one built with the payload SDK or [PS4-CleanELF](https://github.com/iprintln/PS4-CleanELF), is started inside the game and stays loaded until it closes.
 
-On PS5, payloads installed with [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) are found too, in `/data/pldmgr/payloads/repo` and `/data/pldmgr/payloads/local`. They are searched after every folder above. A payload is known by its file name, so a file in an earlier folder wins over a Payload Manager copy with the same name. Loading one at startup in nexHEN is separate from Payload Manager's own autoload; turn on only one of them for each payload, or it starts twice.
+On PS5, payloads installed with [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) are found this way too, in `/data/pldmgr/payloads`. A payload is known by its file name, so a file in an earlier folder wins over a copy with the same name. Loading one at startup in nexHEN is separate from Payload Manager's own autoload; turn on only one of them for each payload, or it starts twice.
 
 ## config.ini
 
@@ -151,17 +158,18 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `fan.target` | Fan Target in °C; `0` keeps the console's own | `0` |
+| `fan.target` | Fan Target in °C, 45 to 95 on PS4 and 50 to 95 on PS5; `0` keeps the console's own. A target another app sets is kept and saved here | `0` |
 | `fan.stock` | The console's own target, saved by nexHEN for Reset Fan Target | `0` |
 | `mounts.external` | Mount USB and External Drives | `false` |
 | `disc.close_player` | Close Disc Player on Load | `false` |
 | `disc.eject` | Eject Disc on Load | `false` |
 | `pkg.delete_after` | Not in the toolbox: delete packages after they install | `false` |
-| `cheats.source` | Cheat Source: `0` etaHEN, `1` GoldHEN, `2` OnionHEN | PS4 `1`, PS5 `0` |
-| `datetime.source` | Update Source: `0` Network, `1` Fake Date | `0` |
+| `cheats.source` | Cheat Source: `0` etaHEN, `1` GoldHEN, `2` OnionHEN, `3` shadPS4 | PS4 `1`, PS5 `0` |
+| `patches.source` | Patch Source: `0` illusionyy, `1` shadPS4 | `0` |
+| `datetime.source` | Update Source: `0` Google, `1` Fake Date, `2` NTP Pool, `3` Cloudflare, `4` Alibaba | `0` |
 | `datetime.auto` | Update at Startup: `0` Off, `1` On | `0` |
 | `video.120hz` | 120Hz for PS4 Games, PS5 only | `false` |
-| `memory.ps4_games` | Extra Memory for PS4 Games, PS5 only: gives a PS4 game more direct and flexible memory when it starts | `false` |
+| `memory.ps4_games` | Extra Memory for PS4 Games, PS5 only: gives a PS4 game all the extra direct memory the kernel allows, and more flexible memory, when it starts | `false` |
 
 ### [general.debug]
 
@@ -174,6 +182,8 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | `log_regmgr` | Log Registry Reads, PS5 only: log registry reads to the kernel log; turned off each time nexHEN loads | `false` |
 | `debug_notis` | Debug Notifications, PS5 only: `false` hides the "Debug:" notifications payloads send, from the start of every load, and writes them to the ShellUI log | `true` |
 | `debug_logs` | Debug Logs: writes detailed debug lines to the logs; turn it off to keep the logs short | `true` |
+| `nightly` | Nightly Builds: updates and the update check use the latest build of the nightly branch instead of the latest release; set by the choice in **Update nexHEN** | `false` |
+| `auto_update` | Auto Update: the first time nexHEN loads after a boot, a newer build of the chosen channel is downloaded and installed; `false` only shows a notification | `true` |
 
 ### [general.home_screen]
 
@@ -248,4 +258,17 @@ Home folders, written by the toolbox when you add, edit, rename or delete a fold
 | `titles` | Title IDs inside the folder, in order |
 | `icon` | Always saved empty; nexHEN picks the folder icon itself |
 
-Up to 16 folders with up to 64 titles each. A folder with no name or no valid title is skipped.
+Up to 16 folders with up to 64 titles each. A folder with no name or no valid title is skipped. A title that is uninstalled is taken out of its folder, and a folder left with no titles is deleted.
+
+## title_names.json
+
+Game names set with **★ Rename** in a game's options menu, by title ID. Renaming a game back to its original name, or to nothing, removes its entry.
+
+```json
+{
+  "CUSA00744": "Minecraft",
+  "PPSA01234": "My Racing Game"
+}
+```
+
+A name can be up to 128 bytes. **PS5:** the new name shows everywhere the system shows the game's name. **PS4:** it shows in the toolbox; home screen tiles keep the original name.

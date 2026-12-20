@@ -94,7 +94,7 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
   cheat_enabled_ids.clear();
 
   if (!running) {
-    list->SetAttribute("initial_focus_to", "id_config_cheats_source");
+    list->SetAttribute("initial_focus_to", "id_dl_all_cheats");
     return;
   }
 #endif

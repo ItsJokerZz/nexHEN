@@ -44,6 +44,7 @@ constexpr const char *tester_lines[] = {
 constexpr const char *reference_lines[] = {
     "etaHEN (+ its forks)   PS4-HEN   Orbis Toolbox",
     "kstuff   NineS   OpenOrbis", "PS4/PS5 Payload SDK   elfldr   StubMaker",
+    "ps-patch-system   PS-Game-Patch (illusionyy)",
     "MinHook   nlohmann/json   TinyXML-2",
     "tiny-AES-c   XZ Embedded   psdevwiki.com"};
 

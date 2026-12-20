@@ -244,7 +244,8 @@ static bool game_plugin_loaded(const process_info &process,
   }
 #endif
 
-  return !elf && plugin_loaded(process.process_id, path.c_str());
+  return !elf && (plugin_loaded(process.process_id, path.c_str()) ||
+                  plugin_loaded(process.process_id, spoof_path(path).c_str()));
 }
 
 static bool inject_game_elf(const process_info &process,
@@ -294,8 +295,10 @@ void log_plugin_call(const char *action, const std::string &path, pid_t pid,
                      const PluginCall &call) {
   const std::string detail =
       call.entered ? "plugin_load returned " + std::to_string(call.result)
-      : call.done  ? std::string("it has no plugin_load to run")
-                   : sce_error(call.result);
+      : call.done && call.failure != PluginFailure::None
+          ? std::string("plugin_load did not return")
+      : call.done ? std::string("it has no plugin_load to run")
+                  : sce_error(call.result);
 
   hen_log(call.done ? PASS : FAIL, "[Plugins] %s %s in PID %d: %s, %s%s%s",
           action, path.c_str(), pid, call.done ? "done" : "failed",
@@ -355,6 +358,111 @@ void make_plugin_executable(const std::string &path) {
             "[Plugins] %s had mode %04o; added the execute bits the "
             "system needs to load it",
             path.c_str(), (unsigned)(info.st_mode & 07777));
+}
+
+std::string spoof_path(const std::string &path) {
+  const size_t slash = path.rfind('/');
+  const size_t dot = path.rfind('.');
+  const size_t cut =
+      dot != std::string::npos && (slash == std::string::npos || dot > slash)
+          ? dot
+          : path.size();
+
+  return path.substr(0, cut) + "_spoof" + path.substr(cut);
+}
+
+static int spoofed_abi(const std::string &tid, uint8_t abi) {
+  if (tid.starts_with("PPSA"))
+    return abi < 2 ? 3 : -1;
+
+  if (tid.starts_with("CUSA"))
+    return abi == 2 ? 3 : -1;
+
+  return -1;
+}
+
+std::string abi_spoof::path_for(const std::string &path,
+                                const std::string &tid) {
+  static const uint8_t magic[] = {0x7f, 'E', 'L', 'F'};
+  std::string data;
+  size_t elf = 0;
+  uint8_t abi = 0;
+  int target = -1;
+
+  {
+    MappedFile image(path, 0);
+
+    if (!image.data)
+      return path;
+
+    const uint8_t *end = image.data + std::min<size_t>(image.size, 0x1000);
+    const uint8_t *found =
+        std::search((const uint8_t *)image.data, end, magic,
+                    magic + sizeof(magic));
+
+    if (end - found < (ptrdiff_t)sizeof(Elf64_Ehdr))
+      return path;
+
+    elf = found - image.data;
+    abi = image.data[elf + EI_ABIVERSION];
+    target = spoofed_abi(tid, abi);
+
+    if (target < 0)
+      return path;
+
+    data.assign((const char *)image.data, image.size);
+  }
+
+  Elf64_Ehdr header{};
+
+  memcpy(&header, data.data() + elf, sizeof(header));
+  data[elf + EI_ABIVERSION] = (char)target;
+
+  if (abi < 2 && header.e_phentsize >= sizeof(Elf64_Phdr)) {
+    for (unsigned i = 0; i < header.e_phnum; i++) {
+      const size_t at = elf + header.e_phoff + (size_t)i * header.e_phentsize;
+      Elf64_Phdr segment{};
+
+      if (at + sizeof(segment) > data.size())
+        break;
+
+      memcpy(&segment, data.data() + at, sizeof(segment));
+
+      if (segment.p_type != PT_LOAD || !(segment.p_flags & PF_X) ||
+          !(segment.p_flags & PF_R))
+        continue;
+
+      segment.p_flags &= ~PF_R;
+      memcpy(&data[at], &segment, sizeof(segment));
+    }
+  }
+
+  const std::string copy = spoof_path(path);
+  FILE *file = fopen(copy.c_str(), "wb");
+  bool written = file && fwrite(data.data(), 1, data.size(), file) == data.size();
+
+  if (file) {
+    written = fflush(file) == 0 && fsync(fileno(file)) == 0 && written;
+    written = fclose(file) == 0 && written;
+  }
+
+  if (!written || chmod(copy.c_str(), 0777)) {
+    hen_log(WARN, "[Plugins] Could not write %s: %s; loading %s as it is",
+            copy.c_str(), sce_error(errno).c_str(), path.c_str());
+    remove(copy.c_str());
+    return path;
+  }
+
+  made.push_back(copy);
+  hen_log(INFO, "[Plugins] %s has ABI %u; loading %s as ABI %d for %s",
+          path.c_str(), (unsigned)abi, copy.c_str(), target, tid.c_str());
+
+  return copy;
+}
+
+abi_spoof::~abi_spoof() {
+  for (const std::string &copy : made)
+    remove(copy.c_str());
 }
 
 static std::string plugin_header_text(const std::string &path) {
@@ -426,7 +534,9 @@ static bool switch_game_plugin(const process_info &process,
     make_plugin_executable(path);
     plugin_visible(process, path);
 
-    const std::string inside = sandbox_view(path);
+    abi_spoof spoof;
+    const std::string inside =
+        sandbox_view(spoof.path_for(path, process.tid));
     const PluginCall call =
         load_plugin(process.process_id, inside.c_str(), plugin_load_timeout_ms);
 
@@ -451,7 +561,9 @@ static bool switch_game_plugin(const process_info &process,
     return call.done;
   }
 
-  const PluginCall call = unload_plugin(process.process_id, path.c_str());
+  const std::string loaded =
+      plugin_loaded(process.process_id, path.c_str()) ? path : spoof_path(path);
+  const PluginCall call = unload_plugin(process.process_id, loaded.c_str());
 
   log_plugin_call("unload", path, process.process_id, call);
   message = call.done ? "0" : plugin_error(call.failure, false);
@@ -745,6 +857,36 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
   return true;
 }
 
+long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
+                 const char *source) {
+  PluginCall call{};
+
+  {
+    std::lock_guard<std::mutex> lock(switching);
+
+    call = load ? load_module(pid, path, plugin_load_timeout_ms)
+                : unload_module(pid, handle);
+  }
+
+  if (load)
+    hen_log(call.done ? PASS : FAIL, "[Plugins] %s load %s in PID %d: %s (%s)%s%s",
+            source, path, pid, call.done ? "done" : "failed",
+            (call.done ? std::to_string(call.result) : sce_error(call.result))
+                .c_str(),
+            call.failure == PluginFailure::None ? "" : ", ",
+            plugin_error(call.failure, true));
+  else
+    hen_log(call.done ? PASS : FAIL,
+            "[Plugins] %s unload handle 0x%x in PID %d: %s (%s)%s%s", source,
+            (unsigned)handle, pid, call.done ? "done" : "failed",
+            sce_error(call.result).c_str(),
+            call.failure == PluginFailure::None ? "" : ", ",
+            plugin_error(call.failure, false));
+
+  return call.done || call.failure == PluginFailure::Rejected ? call.result
+                                                               : -1;
+}
+
 #ifdef __ORBIS__
 
 void autoload_plugins() {
@@ -864,38 +1006,9 @@ static void *module_service(void *) {
 
     request.path[sizeof(request.path) - 1] = 0;
 
-    const bool load = request.kind == 6;
-    PluginCall call{};
-
-    {
-      std::lock_guard<std::mutex> lock(switching);
-
-      call = load ? load_module(request.pid, request.path,
-                                plugin_load_timeout_ms)
-                  : unload_module(request.pid,
-                                  static_cast<uint32_t>(request.handle));
-    }
-
-    if (load)
-      hen_log(call.done ? PASS : FAIL,
-              "[Plugins] Syscall 500 load %s in PID %d: %s (%s)%s%s",
-              request.path, request.pid, call.done ? "done" : "failed",
-              (call.done ? std::to_string(call.result)
-                         : sce_error(call.result))
-                  .c_str(),
-              call.failure == PluginFailure::None ? "" : ", ",
-              plugin_error(call.failure, true));
-    else
-      hen_log(call.done ? PASS : FAIL,
-              "[Plugins] Syscall 500 unload handle 0x%x in PID %d: %s "
-              "(%s)%s%s",
-              (unsigned)request.handle, request.pid,
-              call.done ? "done" : "failed", sce_error(call.result).c_str(),
-              call.failure == PluginFailure::None ? "" : ", ",
-              plugin_error(call.failure, false));
-
     const long result =
-        call.done || call.failure == PluginFailure::Rejected ? call.result : -1;
+        module_call(request.kind == 6, request.pid, request.path,
+                    static_cast<uint32_t>(request.handle), "Syscall 500");
 
     syscall(500, module_reply, result);
   }

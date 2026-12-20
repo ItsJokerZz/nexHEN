@@ -46,7 +46,6 @@ constexpr LinkedPage linked_pages[] = {
     {"id_pkg_installer", "pkg_installer.xml"},
     {"id_pkg_queue", "pkg_queue.xml"},
     {"id_payloads", "payloads.xml"},
-    {"id_manager_payloads", "manager_payloads.xml"},
     {"id_auto_payloads", "auto_payloads.xml"},
     {"id_plugins", "plugins.xml"},
     {"id_cheats", "cheats.xml"},
@@ -150,9 +149,6 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
   if (!strcmp(item.id, "id_services"))
     element->SetAttribute("initial_focus_to", "id_config_services_elfldr");
 
-  if (!strcmp(item.id, "id_button_update_toolbox"))
-    set_confirm(element, update_confirm_text);
-
   if (!strcmp(item.id, "id_dl_all_cheats"))
     set_confirm(element, "Download every cheat? This can take a while, and "
                          "it keeps going in the background.");
@@ -192,10 +188,8 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
   if (!strcmp(page, "id_plugins"))
     append_plugins(doc, list);
 
-  if (!strcmp(page, "id_cheats")) {
-    append_item(doc, list, item_for("id_patches"), list_value);
+  if (!strcmp(page, "id_cheats"))
     append_cheats(doc, list);
-  }
 
   if (!strcmp(page, "id_patches"))
     append_patches(doc, list);
@@ -203,9 +197,8 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
   if (!strcmp(page, "id_pkg_queue"))
     append_queue(doc, list);
 
-  if (!strcmp(page, "id_auto_payloads") || !strcmp(page, "id_manager_payloads"))
-    append_payloads(doc, list, !strcmp(page, "id_auto_payloads"),
-                    !strcmp(page, "id_manager_payloads"));
+  if (!strcmp(page, "id_auto_payloads"))
+    append_payloads(doc, list, true);
 
 #ifdef __PROSPERO__
   const char *tracked = !strcmp(page, "id_config")                  ? "root"
@@ -214,15 +207,15 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
                                                                     : nullptr;
 #endif
 
-  for (const ToolboxItem &item : toolbox_items) {
-    if (strcmp(page, item.parent) || !strcmp(item.id, "id_patches"))
+  for (const ToolboxItem &item : toolbox_items()) {
+    if (strcmp(page, item.parent))
       continue;
 
-    if (!strcmp(item.id, "id_manager_payloads"))
+    if (item.when && strcmp(item.when, game_running() ? "game" : "no_game"))
+      continue;
+
+    if (!strcmp(item.id, "id_auto_payloads"))
       append_payload_folders(doc, list);
-
-    if (!strcmp(item.id, "id_manager_payloads") && !has_manager_payloads())
-      continue;
 
     if (!strcmp(item.id, "id_nexhen_debug_settings") &&
         number_setting(SHELLUI_NUMBER_DEBUG_MENU) == SHELLUI_DEBUG_MENU_OFF)
@@ -251,13 +244,24 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
 }
 
 void add_hen_debug_section(XMLDocument &doc, XMLElement *list) {
+  const ToolboxItem &item = item_for("id_debug");
+
+#ifdef __ORBIS__
+  XMLElement *section = add_row(doc, list, "link", item.id, item.title,
+                                item_detail(item), nullptr);
+
+  section->SetAttribute("file", kHenDebugFile);
+#endif
+#ifdef __PROSPERO__
   int list_value = 0;
 
-  append_item(doc, list, item_for("id_debug"), list_value);
+  append_item(doc, list, item, list_value);
 
   XMLElement *section = list->LastChildElement();
 
   section->SetAttribute("icon", logo_path().c_str());
+#endif
+
   list->InsertFirstChild(section);
 }
 
@@ -352,11 +356,23 @@ std::string build_toolbox_xml() {
   return print_settings_doc(doc);
 }
 
+std::string hen_debug_xml() {
+  XMLDocument doc;
+  const ToolboxItem &item = item_for("id_debug");
+  XMLElement *list = begin_settings_doc(doc, item.id, item.title);
+
+  list->SetAttribute("icon", LOGO_URI);
+
+  append_page(doc, list, item.id);
+
+  return print_settings_doc(doc);
+}
+
 bool toolbox_page_rows(const std::string &page, std::vector<ToolboxRow> &rows,
                        bool any_page) {
   static constexpr const char *dynamic[] = {
-      "id_manager_payloads", "id_auto_payloads", "id_plugins", "id_cheats",
-      "id_pkg_installer",    "id_pkg_queue",     "id_patches"};
+      "id_auto_payloads", "id_plugins",   "id_cheats",
+      "id_pkg_installer", "id_pkg_queue", "id_patches"};
 
   const size_t source = strlen(kPackagePagePrefix);
   std::string xml;
@@ -497,11 +513,6 @@ void generate_payloads_menu_xml(std::string &xml_string) {
 void generate_auto_payloads_xml(std::string &xml_string) {
   build_page(xml_string, "id_auto_payloads", "id_auto_payloads",
              item_for("id_auto_payloads").title);
-}
-
-void generate_manager_payloads_xml(std::string &xml_string) {
-  build_page(xml_string, "id_manager_payloads", "id_manager_payloads",
-             item_for("id_manager_payloads").title);
 }
 
 void generate_plugins_xml(std::string &xml_string) {

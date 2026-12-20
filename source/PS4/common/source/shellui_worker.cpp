@@ -23,6 +23,8 @@ along with this program; see the file COPYING. If not, see
 #include <string.h>
 #include <unistd.h>
 
+#include <vector>
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/mman.h>
@@ -422,25 +424,26 @@ void worker_flush_logs(void) {
 
 static_assert(sizeof(struct shellui_context) <= 0x400,
               "bootstrap context overlaps thr_param");
-static_assert(SHELLUI_FEATURE_OFFSET +
-                      SHELLUI_FEATURE_MAX * sizeof(struct shellui_feature) <=
-                  0x4000,
-              "feature records overlap the bootstrap stack");
 
-static int read_features(pid_t pid, uintptr_t address,
-                         const struct shellui_context *c,
-                         struct shellui_feature *features) {
+static int read_features(pid_t pid, const struct shellui_context *c,
+                         std::vector<struct shellui_feature> &features) {
+  features.clear();
+
   if (!c->feature_version && !c->feature_count)
     return 0;
 
   if (c->feature_version != SHELLUI_FEATURE_VERSION ||
-      c->feature_count > SHELLUI_FEATURE_MAX) {
+      c->feature_count > c->feature_capacity ||
+      (c->feature_count && !c->features)) {
     errno = EINVAL;
     return -1;
   }
 
-  if (pt_copyout(pid, address + SHELLUI_FEATURE_OFFSET, features,
-                 c->feature_count * sizeof(*features)))
+  features.resize(c->feature_count);
+
+  if (c->feature_count &&
+      pt_copyout(pid, c->features, features.data(),
+                 c->feature_count * sizeof(struct shellui_feature)))
     return -1;
 
   for (unsigned i = 0; i < c->feature_count; ++i) {
@@ -460,18 +463,17 @@ static int read_features(pid_t pid, uintptr_t address,
   return 0;
 }
 
-static int write_feature(pid_t pid, uintptr_t address, unsigned index,
+static int write_feature(pid_t pid, const struct shellui_context *c,
+                         unsigned index,
                          const struct shellui_feature *feature) {
-  return pt_copyin(pid, feature,
-                   address + SHELLUI_FEATURE_OFFSET + index * sizeof(*feature),
+  return pt_copyin(pid, feature, c->features + index * sizeof(*feature),
                    sizeof(*feature));
 }
 
-static int restore_features(pid_t pid, uintptr_t address,
-                            const struct shellui_context *c) {
-  struct shellui_feature features[SHELLUI_FEATURE_MAX] = {};
+static int restore_features(pid_t pid, const struct shellui_context *c) {
+  std::vector<struct shellui_feature> features;
 
-  if (read_features(pid, address, c, features))
+  if (read_features(pid, c, features))
     return -1;
 
   for (unsigned i = c->feature_count; i-- > 0;) {
@@ -484,18 +486,17 @@ static int restore_features(pid_t pid, uintptr_t address,
 
     if ((f->kind == 1 ? restore_detour(pid, &f->code.hook)
                       : restore_patch(pid, &f->code.patch)) ||
-        write_feature(pid, address, i, f))
+        write_feature(pid, c, i, f))
       return -1;
   }
 
   return 0;
 }
 
-static int release_features(pid_t pid, uintptr_t address,
-                            const struct shellui_context *c) {
-  struct shellui_feature features[SHELLUI_FEATURE_MAX] = {};
+static int release_features(pid_t pid, const struct shellui_context *c) {
+  std::vector<struct shellui_feature> features;
 
-  if (read_features(pid, address, c, features))
+  if (read_features(pid, c, features))
     return -1;
 
   for (unsigned i = 0; i < c->feature_count; ++i) {
@@ -508,18 +509,17 @@ static int release_features(pid_t pid, uintptr_t address,
       continue;
     }
 
-    if (release_detour(pid, &f->code.hook) || write_feature(pid, address, i, f))
+    if (release_detour(pid, &f->code.hook) || write_feature(pid, c, i, f))
       return -1;
   }
 
   return 0;
 }
 
-static int install_features(pid_t pid, uintptr_t address,
-                            const struct shellui_context *c) {
-  struct shellui_feature features[SHELLUI_FEATURE_MAX] = {};
+static int install_features(pid_t pid, const struct shellui_context *c) {
+  std::vector<struct shellui_feature> features;
 
-  if (read_features(pid, address, c, features))
+  if (read_features(pid, c, features))
     return -1;
 
   for (unsigned i = 0; i < c->feature_count; ++i) {
@@ -532,12 +532,12 @@ static int install_features(pid_t pid, uintptr_t address,
                  sce_error(errno).c_str());
 
       if (f->kind == 1 && f->code.hook.trampoline)
-        write_feature(pid, address, i, f);
+        write_feature(pid, c, i, f);
 
       return -1;
     }
 
-    if (write_feature(pid, address, i, f))
+    if (write_feature(pid, c, i, f))
       return -1;
   }
 
@@ -549,7 +549,7 @@ static int install_features(pid_t pid, uintptr_t address,
     else
       f->code.patch.installed = 1;
 
-    if (write_feature(pid, address, i, f))
+    if (write_feature(pid, c, i, f))
       return -1;
 
     if (f->kind == 1)
@@ -586,9 +586,9 @@ static int ui_threads_clear(pid_t pid, uintptr_t address,
   if (c->ui_active)
     return ui_wait("a UI callback is running", 0);
 
-  struct shellui_feature features[SHELLUI_FEATURE_MAX] = {};
+  std::vector<struct shellui_feature> features;
 
-  if (read_features(pid, address, c, features))
+  if (read_features(pid, c, features))
     return ui_wait("feature records unreadable", 0);
 
   uintptr_t proc = kernel_get_proc(pid), td = 0;
@@ -709,14 +709,14 @@ static int install_ui_hook(pid_t pid, uintptr_t address,
       error = pt_copyin(pid, c, address, sizeof(*c));
 
       if (!error)
-        error = install_features(pid, address, c);
+        error = install_features(pid, c);
 
       if (!error)
         error = commit_detour(pid, &hook);
     }
 
     if (error) {
-      if (hook.installed || restore_features(pid, address, c)) {
+      if (hook.installed || restore_features(pid, c)) {
         LOG_PUTS("[Mono] Hook write/restore failed; retaining callback memory");
         detach_shell(pid);
         return -1;
@@ -729,7 +729,7 @@ static int install_ui_hook(pid_t pid, uintptr_t address,
       pt_copyin(pid, &disabled,
                 address + offsetof(struct shellui_context, ui_installed), 4);
       release_detour(pid, &hook);
-      release_features(pid, address, c);
+      release_features(pid, c);
       c->ui_trampoline = hook.trampoline;
       pt_copyin(pid, &c->ui_trampoline,
                 address + offsetof(struct shellui_context, ui_trampoline), 8);
@@ -1140,7 +1140,7 @@ int worker_stop(pid_t pid, uintptr_t address) {
 
       struct detour_hook hook = ui_detour(&context);
 
-      if (restore_features(pid, address, &context)) {
+      if (restore_features(pid, &context)) {
         hen_log(ERROR,
                 "[Unload] Could not restore the %u hooks and patches: %s",
                 context.feature_count, sce_error(errno).c_str());
@@ -1183,7 +1183,7 @@ int worker_stop(pid_t pid, uintptr_t address) {
     int bootstrap_gone = thread_gone(bootstrap, bootstrap_error);
 
     if (worker_gone && bootstrap_gone) {
-      error = release_features(pid, address, &context);
+      error = release_features(pid, &context);
 
       if (!error)
         error = context.ui_trampoline
@@ -1192,6 +1192,11 @@ int worker_stop(pid_t pid, uintptr_t address) {
 
       if (!error)
         error = pt_munmap(pid, context.image, context.image_size);
+
+      if (!error && context.features)
+        error = pt_munmap(pid, context.features,
+                          context.feature_capacity *
+                              sizeof(struct shellui_feature));
 
       if (!error)
         error = pt_munmap(pid, address, context.context_size);

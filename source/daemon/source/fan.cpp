@@ -88,11 +88,20 @@ static bool control(int requested, unsigned &target, unsigned &stock,
     return false;
   }
 
+  static unsigned applied;
   unsigned saved = (unsigned)config_number(settings, "fan.target", 0);
+  unsigned live = current[FAN_TARGET_BYTE];
+  bool outside =
+      requested < 0 && applied && live != applied && live != FAN_TARGET_STOCK;
 
   target = requested >= 0        ? (unsigned)requested
+           : outside             ? live
            : valid_target(saved) ? saved
-                                 : current[FAN_TARGET_BYTE];
+                                 : live;
+
+  if (outside)
+    hen_log(INFO, "[Fan] Something else set the fan target to %u C, keeping it",
+            live);
 
   bool changed = current[FAN_TARGET_BYTE] != target;
 
@@ -118,6 +127,7 @@ static bool control(int requested, unsigned &target, unsigned &stock,
     return false;
   }
 
+  applied = target;
   close(fd);
 
   return true;
@@ -137,7 +147,8 @@ static bool read_fan_setting(bool original, unsigned &value,
 
 bool set_fan_target(unsigned requested, std::string &error) {
   if (!valid_target(requested)) {
-    error = "Fan target must be 50-95 C";
+    error = "Fan target must be " + std::to_string(FAN_TARGET_MIN) + "-" +
+            std::to_string(FAN_TARGET_MAX) + " C";
     return false;
   }
 

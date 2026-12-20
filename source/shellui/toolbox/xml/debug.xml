@@ -1,0 +1,34 @@
+<!--
+Copyright (C) 2026 ItsJokerZz
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 3, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not, see
+<http://www.gnu.org/licenses/>.
+-->
+<toolbox>
+  <link id="id_nexhen_debug_settings" title="Debug Settings" detail="The console's own debug settings" icon="wrench">
+    <setting_list id="id_debug" title="{NAME}" detail="Application and {NAME} controls" icon="wrench">
+      <button id="id_close_app" title="Close Running App" detail="Closes the foreground application through ShellCore" icon="close"/>
+      <button id="id_restart_shellui" title="Reload ShellUI" detail="Reloads the {NAME} ShellUI worker" icon="refresh" console="ps4"/>
+      <button id="id_restart_shellui" title="Reload ShellUI" detail="Restarts ShellUI and loads {NAME} into it again" icon="refresh" console="ps5"/>
+      <button id="id_restart_daemon" title="Restart Daemon" detail="Restarts {NAME} while keeping service payloads running" icon="sync"/>
+      <toggle_switch id="id_config_debug_inject_shellui" title="Load into ShellUI" detail="Off leaves ShellUI stock from the next load, without this toolbox"/>
+      <toggle_switch id="id_config_debug_debug_logs" title="Debug Logs" detail="Writes detailed debug lines to the logs"/>
+      <toggle_switch id="id_config_debug_nightly" title="Nightly Builds" detail="Updates install the latest nightly build instead of the latest release"/>
+      <toggle_switch id="id_config_debug_auto_update" title="Auto Update" detail="Installs a newer {NAME} the first time it loads after a boot"/>
+      <button id="id_dump_rnps" title="Dump System UI Bundles" detail="Decrypts every system UI bundle to {RNPS_DUMP_DIR}" icon="download" console="ps5"/>
+      <toggle_switch id="id_config_debug_log_regmgr" title="Log Registry Reads" detail="Logs every registry key ShellUI reads" console="ps5"/>
+      <toggle_switch id="id_config_debug_debug_notis" title="Debug Notifications" detail="Shows the debug notifications payloads send" console="ps5"/>
+    </setting_list>
+  </link>
+</toolbox>

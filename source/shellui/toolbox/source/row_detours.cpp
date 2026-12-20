@@ -131,6 +131,19 @@ void settings_press_detour(MonoObject *instance, MonoObject *element,
       return;
     }
 
+    if (id == "id_button_update_toolbox") {
+      MonoRoot manager(
+          app_singleton("Sce.Vsh.ShellUI.Settings.Core", "UIManager"));
+      MonoRoot scene(manager.get() ? get_property_object(
+                                         mono_object_get_class(manager.get()),
+                                         manager.get(), "CurrentScene")
+                                   : nullptr);
+
+      open_update_prompt(scene.get());
+
+      return;
+    }
+
     if (id == "id_remote_play") {
       MonoRoot manager(
           app_singleton("Sce.Vsh.ShellUI.Settings.Core", "UIManager"));
@@ -328,6 +341,10 @@ static unsigned list_choice(const std::string &value) {
   return value.empty() ? 0u : (unsigned)std::atoi(value.c_str());
 }
 
+void send_update(int32_t channel) {
+  ipc_send(ACTION, {(int32_t)ACTION_UPDATE, channel});
+}
+
 MonoObject *current_setting_page() {
   MonoClass *klass = settings_class("UIManager");
 
@@ -422,7 +439,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     if (folder_draft_commit())
       close_folder_pages(editing ? 1 : 2);
   } else if (id == "id_button_update_toolbox") {
-    ipc_send(ACTION, {(int32_t)ACTION_UPDATE});
+    open_update_prompt(current_setting_page());
   } else if (id == "id_datetime_update") {
     ipc_send(ACTION, {(int32_t)ACTION_SYNC_CLOCK});
   } else if (id == "id_dl_cheats") {
@@ -436,7 +453,9 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     if (!ipc_send(ACTION, {(int32_t)ACTION_CHEAT_DOWNLOAD_ALL, source}))
       notify("The cheat download could not start");
   } else if (id == "id_dl_patches") {
-    if (!ipc_send(ACTION, {(int32_t)ACTION_PATCH_DOWNLOAD}))
+    int32_t source = (int32_t)number_setting(SHELLUI_NUMBER_PATCH_SOURCE);
+
+    if (!ipc_send(ACTION, {(int32_t)ACTION_PATCH_DOWNLOAD, source}))
       notify("The patch download could not start");
   } else if (id.starts_with(kPatchPrefix)) {
     const std::string request = patch_request(id);
@@ -512,6 +531,10 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     ipc_send(SET_SETTING, {"mounts.external"});
   } else if (id == "id_config_debug_debug_logs") {
     ipc_send(SET_SETTING, {"debug.debug_logs"});
+  } else if (id == "id_config_debug_nightly") {
+    ipc_send(SET_SETTING, {"debug.nightly"});
+  } else if (id == "id_config_debug_auto_update") {
+    ipc_send(SET_SETTING, {"debug.auto_update"});
   } else if (id == "id_config_debug_inject_shellui") {
     ipc_send(SET_SETTING, {"debug.inject_shellui"});
 #ifdef __PROSPERO__
@@ -680,6 +703,10 @@ int on_pre_create_detour(MonoObject *Instance, MonoObject *element) {
     enabled = config_enabled("mounts.external");
   else if (id == "id_config_debug_debug_logs")
     enabled = config_enabled("debug.debug_logs");
+  else if (id == "id_config_debug_nightly")
+    enabled = config_enabled("debug.nightly");
+  else if (id == "id_config_debug_auto_update")
+    enabled = config_enabled("debug.auto_update");
   else if (id == "id_config_debug_inject_shellui")
     enabled = config_enabled("debug.inject_shellui");
 #ifdef __PROSPERO__

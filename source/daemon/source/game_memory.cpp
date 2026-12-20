@@ -30,7 +30,6 @@ along with this program; see the file COPYING. If not, see
 
 namespace {
 
-constexpr uint64_t kExtraMemory = 5632ULL << 20;
 constexpr uint64_t kSafeExtra = 3ULL << 30;
 constexpr uint64_t kAppPointerGap = 0x60d8;
 constexpr uint64_t kBackingGap = 0x28;
@@ -51,13 +50,18 @@ constexpr useconds_t kTitlePollUs = 5000;
 constexpr int64_t kTitleWaitMs = 10000;
 constexpr int64_t kProcScanMs = 25;
 constexpr int64_t kRiseSlackUs = 500000;
-constexpr uint64_t kExtraFlexible = 128ULL << 20;
+constexpr uint64_t kFlexibleShift = 256ULL << 20;
+constexpr uint64_t kFlexibleField = 0xa8;
 constexpr uint64_t kFlexibleSlack = 16ULL << 20;
 constexpr uint64_t kFlexibleMin = 16ULL << 20;
 constexpr uint64_t kFlexibleAligned = 0x3fff;
 constexpr int64_t kFlexibleWaitMs = 10000;
 constexpr useconds_t kFlexiblePollUs = 50000;
 constexpr int64_t kRestartCheckMs = 1000;
+constexpr int64_t kCreateSettleMs = 300;
+constexpr size_t kFlexibleCandidates = 1024;
+constexpr int kFlexibleChecks = 5;
+constexpr int64_t kFlexibleHoldMs = 8000;
 
 struct extended_block {
   uint64_t size;
@@ -69,6 +73,7 @@ struct app_budget {
 };
 
 std::map<std::string, uint64_t> stock_areas;
+std::atomic<bool> flexible_busy{false};
 
 bool read_kernel_page(uint64_t va, uint8_t *page) {
   unsigned long pa = 0, len = 0;
@@ -298,7 +303,7 @@ std::string launching_title(const extended_block &block,
 }
 
 uint64_t wanted_extra() {
-  return config_enabled("memory.ps4_games") ? kExtraMemory : 0;
+  return config_enabled("memory.ps4_games") ? kTotalMax : 0;
 }
 
 std::string size_text(uint64_t bytes) {
@@ -323,7 +328,9 @@ bool read_app_budget(const extended_block &block, app_budget &budget) {
 
   if (kernel_copyout(pointer, &budget.record, sizeof(budget.record)) ||
       kernel_copyout(pointer - kBackingGap, &backing, sizeof(backing)) ||
-      budget.record < kHeapStart || budget.record >= kHeapEnd ||
+      ((budget.record < kHeapStart || budget.record >= kHeapEnd) &&
+       (budget.record < KERNEL_ADDRESS_DMAP_BASE ||
+        budget.record >= KERNEL_ADDRESS_DMAP_BASE + kDmapSpan)) ||
       (budget.record & 7) ||
       kernel_copyout(budget.record, fields, sizeof(fields)))
     return false;
@@ -354,7 +361,7 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
     return 0;
   }
 
-  uint64_t extra = std::min(wanted, kSafeExtra);
+  uint64_t extra = std::min(wanted, kSafeExtra), shifted = 0;
 
   if (read_app_budget(block, budget) && !budget.area) {
     const auto known = stock_areas.find(tid);
@@ -372,6 +379,31 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
             (unsigned long long)(stock >> 20),
             known != stock_areas.end() ? "measured" : "estimated",
             (unsigned long long)(room >> 20));
+
+    const uint64_t flexible = budget.flexible + kFlexibleShift;
+    uint64_t check = 0;
+
+    if (extra > kFlexibleShift && budget.flexible &&
+        !(budget.flexible & kFlexibleAligned)) {
+      if (!kernel_copyin(&flexible, budget.record + kFlexibleField,
+                         sizeof(flexible)) &&
+          !kernel_copyout(budget.record + kFlexibleField, &check,
+                          sizeof(check)) &&
+          check == flexible) {
+        shifted = kFlexibleShift;
+        extra -= shifted;
+        hen_log(INFO,
+                "[Memory] %s: flexible memory size raised from %llu to %llu "
+                "MiB",
+                tid.c_str(), (unsigned long long)(budget.flexible >> 20),
+                (unsigned long long)(flexible >> 20));
+      } else {
+        kernel_copyin(&budget.flexible, budget.record + kFlexibleField,
+                      sizeof(budget.flexible));
+        hen_log(WARN, "[Memory] %s: could not raise the flexible memory size",
+                tid.c_str());
+      }
+    }
   } else {
     hen_log(WARN,
             "[Memory] %s: the game's memory record was not found, so it gets "
@@ -386,15 +418,19 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
 
   if (kernel_copyin(&extra, block.size, sizeof(extra)) ||
       kernel_copyout(block.size, &size, sizeof(size)) || size != extra) {
+    if (shifted)
+      kernel_copyin(&budget.flexible, budget.record + kFlexibleField,
+                    sizeof(budget.flexible));
+
     hen_log(ERROR, "[Memory] %s: could not raise the extended memory size",
             tid.c_str());
     return 0;
   }
 
-  hen_log(INFO, "[Memory] %s: added %llu MiB of direct memory (%s asked)",
+  hen_log(INFO, "[Memory] %s: added %llu MiB of direct memory (%s)",
           tid.c_str(), (unsigned long long)(extra >> 20),
-          size_text(wanted).c_str());
-  return extra;
+          size_text(extra).c_str());
+  return extra + shifted;
 }
 
 void learn_stock_area(const extended_block &block, const std::string &tid,
@@ -475,16 +511,28 @@ bool flexible_slot(const uint64_t *q, uint64_t configured, uint64_t most) {
          q[2] - q[3] <= most + kFlexibleSlack;
 }
 
-uint64_t find_flexible_slot(uint64_t configured, uint64_t most) {
+bool slot_matches(uint64_t va, flexible_mib &mib, int pid,
+                  uint64_t configured) {
+  uint64_t q[4], before = 0, after = 0;
+
+  return flexible_read(mib.avail, mib.length, pid, before) &&
+         !kernel_copyout(va - 0x10, q, sizeof(q)) &&
+         flexible_read(mib.avail, mib.length, pid, after) && before == after &&
+         flexible_slot(q, configured, before) && q[2] - q[3] == before;
+}
+
+uint64_t find_flexible_slot(flexible_mib &mib, int pid, uint64_t configured,
+                            uint64_t most) {
   static uint64_t cached = 0;
   static uint8_t page[kPage];
   const uint64_t end = kernel_data_end();
+  std::vector<uint64_t> candidates;
   uint64_t q[4], found = 0;
-  int matches = 0;
+  size_t matches = 0;
 
-  if (cached && !kernel_copyout(cached - 0x10, q, sizeof(q)) &&
-      flexible_slot(q, configured, most))
-    return cached;
+  for (int check = 0; cached && check < kFlexibleChecks; ++check)
+    if (slot_matches(cached, mib, pid, configured))
+      return cached;
 
   for (uint64_t va = KERNEL_ADDRESS_DATA_BASE; va < end; va += kPage) {
     if (!read_kernel_page(va, page))
@@ -493,21 +541,45 @@ uint64_t find_flexible_slot(uint64_t configured, uint64_t most) {
     for (unsigned at = 0x10; at + 0x10 <= kPage; at += 0x10) {
       memcpy(q, page + at - 0x10, sizeof(q));
 
-      if (flexible_slot(q, configured, most) && !matches++)
-        found = va + at;
+      if (flexible_slot(q, configured, most) &&
+          candidates.size() < kFlexibleCandidates)
+        candidates.push_back(va + at);
     }
+  }
+
+  for (int check = 0; check < kFlexibleChecks; ++check) {
+    matches = 0;
+
+    for (const uint64_t va : candidates)
+      if (slot_matches(va, mib, pid, configured) && !matches++)
+        found = va;
+
+    if (matches == 1)
+      break;
+
+    usleep(kFlexiblePollUs);
   }
 
   if (matches != 1) {
     hen_log(WARN,
-            "[Memory] Found %d places that look like the game's flexible "
-            "memory limit, so it is left alone",
-            matches);
+            "[Memory] Found %zu places that hold exactly the game's free "
+            "flexible memory (%zu by shape), so it is left alone",
+            matches, candidates.size());
     return 0;
   }
 
   cached = found;
   return found;
+}
+
+struct busy_scope {
+  busy_scope() { flexible_busy = true; }
+  ~busy_scope() { flexible_busy = false; }
+};
+
+void settle_after_create(const extended_block &block, int64_t rose) {
+  while (uptime_ms() - rose < kCreateSettleMs && read_refs(block))
+    usleep(kPollUs);
 }
 
 int add_flexible(const extended_block &block, const std::string &tid,
@@ -539,7 +611,8 @@ int add_flexible(const extended_block &block, const std::string &tid,
     return pid;
   }
 
-  const uint64_t limit_va = find_flexible_slot(configured, avail);
+  busy_scope busy;
+  const uint64_t limit_va = find_flexible_slot(mib, pid, configured, avail);
   uint64_t q[4], before = 0, after = 0;
 
   if (!limit_va || kernel_copyout(limit_va - 0x10, q, sizeof(q)) ||
@@ -547,7 +620,7 @@ int add_flexible(const extended_block &block, const std::string &tid,
       !flexible_slot(q, configured, before))
     return pid;
 
-  const uint64_t extra = std::min(kExtraFlexible, configured - q[2]);
+  const uint64_t extra = configured - q[2];
   const uint64_t old_limit = q[2];
   const uint64_t new_limit = old_limit + extra;
 
@@ -574,6 +647,21 @@ int add_flexible(const extended_block &block, const std::string &tid,
           limit_va - KERNEL_ADDRESS_DATA_BASE);
   return pid;
 }
+}
+
+void wait_game_flexible(pid_t pid) {
+  const int64_t started = uptime_ms();
+
+  if (!flexible_busy)
+    return;
+
+  while (flexible_busy && uptime_ms() - started < kFlexibleHoldMs)
+    usleep(kPollUs);
+
+  hen_log(DEBUG,
+          "[Memory] PID %d waited %lld ms at its entry for its flexible "
+          "memory",
+          pid, (long long)(uptime_ms() - started));
 }
 
 void *game_memory_thread(void *) {
@@ -649,9 +737,12 @@ void *game_memory_thread(void *) {
         idle = game_sandboxes();
         game_process = -1;
       } else if (!last) {
+        const int64_t rose = uptime_ms();
         const std::string tid = launching_title(block, idle);
 
         if (tid.starts_with("CUSA")) {
+          settle_after_create(block, rose);
+
           const uint64_t extra = add_memory(block, tid);
 
           game = tid;

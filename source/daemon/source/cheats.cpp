@@ -63,27 +63,40 @@ struct cheat_file {
   int master = -1;
 };
 
+struct cheat_index {
+  const char *index;
+  const char *directory;
+  const char *extension;
+};
+
+static const cheat_index hen_indexes[] = {
+    {"json.txt", "json", ".json"},
+    {"mc4.txt", "mc4", ".mc4"},
+    {"shn.txt", "shn", ".shn"},
+};
+
+static const cheat_index shadps4_indexes[] = {
+    {"CHEATS_JSON.txt", "CHEATS", ".json"},
+};
+
 static const struct {
   const char *name;
   const char *repo;
   const char *folder;
+  const cheat_index *indexes;
+  size_t index_count;
 } cheat_repos[] = {
-    {"etaHEN", "etaHEN/PS5_Cheats", ""},
-    {"GoldHEN", "GoldHEN/GoldHEN_Cheat_Repository", ""},
-    {"OnionHEN", "TeeKay87/HEN-Cheats-Collection", "cheats/"},
+    {"etaHEN", "etaHEN/PS5_Cheats", "", hen_indexes, std::size(hen_indexes)},
+    {"GoldHEN", "GoldHEN/GoldHEN_Cheat_Repository", "", hen_indexes,
+     std::size(hen_indexes)},
+    {"OnionHEN", "TeeKay87/HEN-Cheats-Collection", "cheats/", hen_indexes,
+     std::size(hen_indexes)},
+    {"shadPS4", "shadps4-emu/ps4_cheats", "", shadps4_indexes,
+     std::size(shadps4_indexes)},
 };
 
 static_assert(std::size(cheat_repos) == SHELLUI_CHEAT_SOURCES,
               "Cheat sources must match the toolbox list");
-
-static const struct {
-  const char *index;
-  const char *directory;
-} cheat_indexes[] = {
-    {"json.txt", "json"},
-    {"mc4.txt", "mc4"},
-    {"shn.txt", "shn"},
-};
 
 static std::atomic<bool> download_running{false};
 static int download_source = 0;
@@ -466,13 +479,7 @@ std::string installed_version(const std::string &tid, const char *base) {
   if (!app.empty() || !master.empty())
     return version_parts(app) < version_parts(master) ? master : app;
 
-  std::string json = read_text_file(meta + "param.json");
-  size_t at = json.find("\"contentVersion\"");
-  size_t open = at == std::string::npos ? at : json.find('"', at + 16);
-  size_t close = open == std::string::npos ? open : json.find('"', open + 1);
-
-  return close == std::string::npos ? ""
-                                    : json.substr(open + 1, close - open - 1);
+  return json_value(read_text_file(meta + "param.json"), "contentVersion");
 }
 
 std::string title_versions() {
@@ -495,6 +502,32 @@ std::string title_versions() {
   }
 
   return versions.dump(-1, ' ', true);
+}
+
+static uint64_t file_bytes(const std::string &path) {
+  struct stat info {};
+
+  return stat(path.c_str(), &info) ? 0 : (uint64_t)info.st_size;
+}
+
+std::string installed_size(const std::string &tid) {
+  uint64_t total = 0;
+
+  for (const char *root : {"/user/", "/mnt/ext0/user/", "/mnt/ext1/user/"}) {
+    const std::string base = root;
+    const std::string addcont = base + "addcont/" + tid + "/";
+    std::vector<std::string> dlcs;
+
+    total += file_bytes(base + "app/" + tid + "/app.pkg");
+    total += file_bytes(base + "patch/" + tid + "/patch.pkg");
+
+    list_dir(addcont, dlcs);
+
+    for (const std::string &dlc : dlcs)
+      total += file_bytes(addcont + dlc + "/ac.pkg");
+  }
+
+  return std::to_string(total);
 }
 
 static bool usable_version(const std::string &name, const std::string &tid,
@@ -567,10 +600,6 @@ static bool usable_executable(const std::string &name, const std::string &tid,
          strcasecmp(made_for.c_str(), running.c_str()) == 0;
 }
 
-static constexpr const char *cheat_folders[] = {
-    CHEATS_DIRECTORY, "/data/GoldHEN/cheats/", "/data/GoldHEN/cheats/json/",
-    "/data/GoldHEN/cheats/shn/", "/data/GoldHEN/cheats/mc4/"};
-
 int reload_cheats() {
   std::lock_guard<std::mutex> guard(cheat_lock);
 
@@ -585,19 +614,12 @@ int reload_cheats() {
 
   std::map<std::string, std::string> paths;
 
-  for (const char *folder : cheat_folders) {
-    std::vector<std::string> listed;
-
-    if (!list_dir(folder, listed))
-      continue;
-
-    for (const std::string &name : listed)
-      paths.emplace(name, std::string(folder) + name);
-  }
+  for (const std::string &path : storage_files("cheats", 1))
+    paths.emplace(path.substr(path.rfind('/') + 1), path);
 
   if (paths.empty()) {
-    hen_log(WARN, "[Cheats] No cheat files in %s or /data/GoldHEN/cheats",
-            CHEATS_DIRECTORY);
+    hen_log(WARN, "[Cheats] No cheat files in any cheats folder under " DATA_DIR
+                  " or on a drive");
     return 0;
   }
 
@@ -1171,14 +1193,16 @@ std::string cheat_list_status() {
   return list_loaded();
 }
 
-static int fetch_from(const std::string &raw, const std::string &tid,
+static int fetch_from(const std::string &raw, int repo, const std::string &tid,
                       bool everything) {
   Downloader downloader;
   int taken = 0;
   int reached = 0;
   int misses = 0;
+  std::vector<std::pair<std::string, std::string>> files;
 
-  for (const auto &source : cheat_indexes) {
+  for (size_t i = 0; i < cheat_repos[repo].index_count; ++i) {
+    const cheat_index &source = cheat_repos[repo].indexes[i];
     std::string text;
 
     if (!downloader.fetch_text((raw + source.index).c_str(), text)) {
@@ -1205,37 +1229,92 @@ static int fetch_from(const std::string &raw, const std::string &tid,
       if (!console_cheat(name) || name.find('/') != std::string::npos)
         continue;
 
-      if (everything
-              ? file_extension(name) != std::string(".") + source.directory
-              : !matches_title(name, tid))
+      if (everything ? file_extension(name) != source.extension
+                     : !matches_title(name, tid))
         continue;
 
-      std::string url = raw + source.directory + "/" + name;
-      std::string target = std::string(CHEATS_DIRECTORY) + name;
+      files.emplace_back(raw + source.directory + "/" + name,
+                         std::string(CHEATS_DIRECTORY) +
+                             cheat_repos[repo].name + "/" + name);
+    }
+  }
 
-      if (downloader.fetch(url.c_str(), target.c_str())) {
-        misses = 0;
-        ++taken;
-      } else if (++misses >= 20) {
-        hen_log(ERROR, "[Cheats] Giving up after %d failures in a row", misses);
-        return taken;
-      }
+  for (size_t i = 0; i < files.size(); ++i) {
+    set_progress(i, files.size());
+
+    if (downloader.fetch(files[i].first.c_str(), files[i].second.c_str())) {
+      misses = 0;
+
+      if (++taken % 500 == 0 && everything)
+        notify("Downloaded %d cheat files so far; still downloading", taken);
+    } else if (++misses >= 20) {
+      hen_log(ERROR, "[Cheats] Giving up after %d failures in a row", misses);
+      return taken;
     }
   }
 
   return reached ? taken : -1;
 }
 
-static int fetch_cheats(const char *repo, const char *folder,
-                        const std::string &tid, bool everything) {
+static int fetch_cheat_archive(int repo) {
+  const std::string url = std::string("https://github.com/") +
+                          cheat_repos[repo].repo + "/archive/HEAD.zip";
+  const std::string zip_path = std::string(CHEATS_DIRECTORY) + "cheats.zip";
+  const std::string target =
+      std::string(CHEATS_DIRECTORY) + cheat_repos[repo].name + "/";
+  Downloader downloader;
+
+  expect_entries(github_archive_entries(url));
+
+  if (!downloader.fetch(url.c_str(), zip_path.c_str())) {
+    unlink(zip_path.c_str());
+    hen_log(ERROR, "[Cheats] Could not download %s", url.c_str());
+    return -1;
+  }
+
+  const std::string zip = read_text_file(zip_path);
+  int written = 0;
+
+  unlink(zip_path.c_str());
+
+  const int seen = each_zip_entry(
+      zip, [&](const std::string &entry, const std::string &data) {
+        const std::string path = entry.substr(entry.find('/') + 1);
+
+        for (size_t i = 0; i < cheat_repos[repo].index_count; ++i) {
+          const cheat_index &source = cheat_repos[repo].indexes[i];
+          const std::string folder =
+              std::string(cheat_repos[repo].folder) + source.directory + "/";
+          const std::string name =
+              path.substr(std::min(folder.size(), path.size()));
+
+          if (path.compare(0, folder.size(), folder) || name.empty() ||
+              name.find('/') != std::string::npos || !console_cheat(name) ||
+              file_extension(name) != source.extension)
+            continue;
+
+          if (write_asset((target + name).c_str(), (const uint8_t *)data.data(),
+                          data.size(), false))
+            ++written;
+        }
+      });
+
+  hen_log(seen < 0 ? ERROR : INFO, "[Cheats] %s archive: %d of %d entries kept",
+          cheat_repos[repo].name, written, seen);
+
+  return seen < 0 ? -1 : written;
+}
+
+static int fetch_cheats(int repo, const std::string &tid, bool everything) {
   const std::string hosts[] = {
-      std::string("https://raw.githubusercontent.com/") + repo + "/HEAD/" +
-          folder,
-      std::string("https://cdn.jsdelivr.net/gh/") + repo + "@HEAD/" + folder,
+      std::string("https://raw.githubusercontent.com/") +
+          cheat_repos[repo].repo + "/HEAD/" + cheat_repos[repo].folder,
+      std::string("https://cdn.jsdelivr.net/gh/") + cheat_repos[repo].repo +
+          "@HEAD/" + cheat_repos[repo].folder,
   };
 
   for (const std::string &host : hosts) {
-    int taken = fetch_from(host, tid, everything);
+    int taken = fetch_from(host, repo, tid, everything);
 
     if (taken >= 0)
       return taken;
@@ -1254,9 +1333,7 @@ static void *cheat_download_thread(void *) {
 
   if (everything) {
     tid = "every title";
-    notify("Is downloading every %s cheat; this takes a few "
-           "minutes",
-           name);
+    notify("Is downloading every %s cheat", name);
   } else if (no_game(tid)) {
     hen_log(WARN, "[Cheats] Download from %s needs a running game", name);
     notify("Needs a game running to find its cheats");
@@ -1265,9 +1342,22 @@ static void *cheat_download_thread(void *) {
   }
 
   mkdir(HEN_DIRECTORY "cheats", 0777);
+  mkdir((std::string(CHEATS_DIRECTORY) + name).c_str(), 0777);
 
-  int taken = fetch_cheats(cheat_repos[source].repo, cheat_repos[source].folder,
-                           tid, everything);
+  int taken = -1;
+
+  if (everything) {
+    begin_progress(SHELLUI_ROW_ALL_CHEATS, true);
+    taken = fetch_cheat_archive(source);
+    end_progress();
+  }
+
+  if (taken <= 0) {
+    begin_progress(everything ? SHELLUI_ROW_ALL_CHEATS : SHELLUI_ROW_CHEATS,
+                   false);
+    taken = fetch_cheats(source, tid, everything);
+    end_progress();
+  }
 
   if (taken > 0) {
     int usable = reload_cheats();
@@ -1299,8 +1389,10 @@ bool download_cheats(int source, const std::string &title_id, bool everything) {
   if (source < 0 || source >= (int)std::size(cheat_repos))
     return false;
 
-  if (download_running.exchange(true))
+  if (download_running.exchange(true)) {
+    notify("A cheat download is already running; wait for it to finish");
     return true;
+  }
 
   download_source = source;
   download_title = title_id;

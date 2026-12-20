@@ -31,11 +31,12 @@ extern unsigned pad_event_hook;
 extern unsigned home_pending;
 extern unsigned settings_press_hook, settings_create_hook;
 extern unsigned option_quit_hook, option_build_hook, option_add_hook;
+extern unsigned title_name_hook, content_items_hook, info_value_hook;
 extern unsigned menu_add_hook, menu_insert_hook;
 extern unsigned power_terminate_hook;
 extern unsigned offline_panel_hook, library_focus_hook, library_area_hook,
-    library_add_hook, quick_menu_items_hook, home_where_hook, home_where_old_hook,
-    settings_row_hook, home_reorder_hook;
+    library_add_hook, quick_menu_items_hook, home_where_hook,
+    home_where_old_hook, settings_row_hook, home_reorder_hook;
 extern void (*option_add)(MonoObject *, MonoString *, uint64_t, uint64_t,
                           MonoString *, MonoString *);
 
@@ -46,6 +47,9 @@ uint64_t pad_event_detour(uint64_t event, uint64_t b, uint64_t c, uint64_t d,
                           uint64_t e, uint64_t f);
 uint64_t option_quit_detour(MonoObject *factory, MonoString *title);
 uint64_t option_build_detour(MonoObject *factory);
+MonoString *title_name_detour(MonoObject *item);
+void content_items_detour(MonoObject *scene);
+void info_value_detour(MonoObject *scene, int type, MonoString *value);
 MonoObject *option_add_detour(MonoObject *factory, MonoString *label,
                               uint64_t first, uint64_t second,
                               MonoString *title, MonoString *uri);

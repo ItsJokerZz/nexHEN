@@ -486,6 +486,9 @@ Reply catalogue(Request &request) {
   case LIST_VERSIONS:
     return ok(title_versions());
 
+  case LIST_PROGRESS:
+    return ok(progress_status());
+
   case LIST_PATCHES: {
     std::string tid = request.has(2) && request.args[2].type == ARG_STRING
                           ? request.text(2)
@@ -496,9 +499,20 @@ Reply catalogue(Request &request) {
 
     return ok(patch_list_status(tid));
   }
+
+  case LIST_APP_SIZE: {
+    std::string tid = request.has(2) && request.args[2].type == ARG_STRING
+                          ? request.text(2)
+                          : std::string();
+
+    if (tid.size() != 9)
+      return fail("Expected a title ID");
+
+    return ok(installed_size(tid));
+  }
   }
 
-  return fail("Expected a list kind from 0 to 6");
+  return fail("Expected a list kind from 0 to 7");
 }
 
 bool number_arg(const Request &request, size_t index, int32_t &number) {
@@ -552,7 +566,13 @@ Reply action(Request &request) {
     return restart(true);
 
   case ACTION_UPDATE:
-    return done(start_update(std::string(), message), message);
+    if (number_arg(request, 1, value))
+      toggle_config("debug.nightly", value == UPDATE_NIGHTLY);
+
+    return done(start_update(config_enabled("debug.nightly") ? NIGHTLY_URL
+                                                             : std::string(),
+                             message),
+                message);
 
   case ACTION_SYNC_CLOCK:
     return clock_sync();
@@ -605,8 +625,11 @@ Reply action(Request &request) {
                : fail("That patch was not found");
 
   case ACTION_PATCH_DOWNLOAD:
-    return download_patches() ? ok("started")
-                              : fail("The patch download could not start");
+    if (!number_arg(request, 1, value))
+      return fail("Expected a patch source");
+
+    return download_patches(value) ? ok("started")
+                                   : fail("The patch download could not start");
 
   case ACTION_PKG_QUEUE_REMOVE:
     if (!request.has(1))
@@ -632,9 +655,64 @@ Reply app_rejail(Request &) {
   return ok();
 }
 
+Reply app_details(Request &request) {
+  std::string tid;
+
+  if (!text_arg(request, 0, tid) || tid.size() != 9)
+    return fail("Expected a title id");
+
+  for (const char *base : {"", "external/"}) {
+    const std::string meta =
+        "/system_data/priv/appmeta/" + std::string(base) + tid + "/";
+    std::string content =
+        sfo_text(read_text_file(meta + "param.sfo"), "CONTENT_ID");
+
+    if (content.empty())
+      content = json_value(read_text_file(meta + "param.json"), "contentId");
+
+    const std::string version = installed_version(tid, base);
+
+    if (!content.empty() || !version.empty())
+      return ok(content + "\n" + version);
+  }
+
+  return fail("That title is not installed");
+}
+
+Reply prx_call(Request &request, bool load) {
+  std::string name;
+  std::string path;
+  int32_t handle = 0;
+
+  if (!text_arg(request, 0, name) ||
+      (load ? !text_arg(request, 1, path)
+            : !request.has(1) || request.args[1].type != ARG_INT))
+    return fail(load ? "Expected a process name and a module path"
+                     : "Expected a process name and a module handle");
+
+  if (!load)
+    handle = request.args[1].number;
+
+  const pid_t pid = find_proc_by_name(name.c_str());
+
+  if (pid <= 0)
+    return fail("No process named " + name);
+
+  return ok(std::to_string(
+      module_call(load, pid, path.c_str(), (uint32_t)handle, "IPC")));
+}
+
+Reply prx_load(Request &request) { return prx_call(request, true); }
+
+Reply prx_unload(Request &request) { return prx_call(request, false); }
+
 const Command network_commands[] = {
     {UNJAIL_APP, "UNJAIL_APP", "", "", app_unjail},
     {REJAIL_APP, "REJAIL_APP", "", "", app_rejail},
+    {APP_INFO, "APP_INFO", "s", "<title id>", app_details},
+    {PRX_LOAD, "PRX_LOAD", "ss", "<process name> <module path>", prx_load},
+    {PRX_UNLOAD, "PRX_UNLOAD", "si", "<process name> <module handle>",
+     prx_unload},
     {EXIT_APP, "EXIT_APP", "", "", app_exit},
     {INSTALL_PKG, "INSTALL_PKG", "s", "<package, folder of packages, or url>",
      package_install},

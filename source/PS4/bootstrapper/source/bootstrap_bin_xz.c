@@ -25,7 +25,9 @@ along with this program; see the file COPYING. If not, see
 #include "packed_elf.c"
 #include "packed_loader.c"
 
-#define SCRATCH_SIZE 0x80000
+#define STREAM_DICT 0x400000
+#define STREAM_CHUNK 0x10000
+#define SCRATCH_SIZE (STREAM_DICT + 0x80000)
 #define LOADER_ATTEMPTS 100
 
 #define ELFX_SYS_write 4
@@ -187,41 +189,106 @@ static long elfx_connect_loader(void) {
   return fd;
 }
 
-static int elfx_send_elf(long fd, const unsigned char *elf,
-                         unsigned long size) {
+static int send_all(long fd, const unsigned char *data, unsigned long size) {
   unsigned long sent = 0;
 
   while (sent < size) {
-    long count =
-        elfx_sys(ELFX_SYS_sendto, fd, (long)(elf + sent), size - sent, 0, 0, 0);
+    long count = elfx_sys(ELFX_SYS_sendto, fd, (long)(data + sent), size - sent,
+                          0, 0, 0);
 
-    if (count <= 0) {
-      elfx_sys(ELFX_SYS_close, fd, 0, 0, 0, 0, 0);
-      klog_value(STUB_TAG "elfldr send failed, bytes sent ", sent);
+    if (count <= 0)
       return -1;
-    }
 
     sent += (unsigned long)count;
   }
 
-  elfx_sys(ELFX_SYS_shutdown, fd, 1, 0, 0, 0, 0);
-  elfx_sys(ELFX_SYS_close, fd, 0, 0, 0, 0, 0);
+  return 0;
+}
+
+static const char stub_flag[] = "NEXHEN_STUB_LOADER=0";
+
+static unsigned long flag_advance(unsigned long matched, unsigned char c) {
+  for (unsigned long k = matched + 1; k > 0; k--) {
+    if ((unsigned char)stub_flag[k - 1] == c &&
+        !memcmp(stub_flag, stub_flag + matched + 1 - k, k - 1))
+      return k;
+  }
 
   return 0;
 }
 
-static void mark_stub_loader(unsigned char *elf, unsigned long size) {
-  static const char flag[] = "NEXHEN_STUB_LOADER=0";
-  const unsigned long length = sizeof(flag) - 1;
+static int stream_elf(long fd, int stub_loader) {
+  const unsigned long flag_length = sizeof(stub_flag) - 1;
+  unsigned long total = 0;
+  unsigned long matched = 0;
+  int marked = !stub_loader;
+  int failed = 0;
+  struct xz_buf buf;
+  struct xz_dec *dec;
+  unsigned char *chunk;
+  enum xz_ret ret;
 
-  for (unsigned long i = 0; i + length <= size; i++) {
-    if (elf[i] == 'N' && !memcmp(elf + i, flag, length)) {
-      elf[i + length - 1] = '1';
-      return;
-    }
+  arena_used = 0;
+  xz_crc32_init();
+  dec = xz_dec_init(XZ_PREALLOC, STREAM_DICT);
+  chunk = malloc(STREAM_CHUNK);
+
+  if (!dec || !chunk) {
+    elfx_klog(STUB_TAG "cannot set up the stream decoder\n");
+    elfx_sys(ELFX_SYS_close, fd, 0, 0, 0, 0, 0);
+    return -1;
   }
 
-  elfx_klog(STUB_TAG "loader flag not found in the image\n");
+  buf.in = packed_elf;
+  buf.in_pos = 0;
+  buf.in_size = packed_elf_size;
+  buf.out = chunk;
+  buf.out_size = STREAM_CHUNK;
+
+  do {
+    buf.out_pos = 0;
+    ret = xz_dec_run(dec, &buf);
+
+    for (unsigned long i = 0; !marked && i < buf.out_pos; i++) {
+      matched = flag_advance(matched, chunk[i]);
+
+      if (matched == flag_length) {
+        chunk[i] = '1';
+        marked = 1;
+      }
+    }
+
+    if (send_all(fd, chunk, buf.out_pos)) {
+      failed = 1;
+      break;
+    }
+
+    total += buf.out_pos;
+  } while (ret == XZ_OK);
+
+  xz_dec_end(dec);
+  elfx_sys(ELFX_SYS_shutdown, fd, 1, 0, 0, 0, 0);
+  elfx_sys(ELFX_SYS_close, fd, 0, 0, 0, 0, 0);
+
+  if (failed) {
+    klog_value(STUB_TAG "elfldr send failed, bytes sent ", total);
+    return -1;
+  }
+
+  if (ret != XZ_STREAM_END) {
+    klog_value(STUB_TAG "unpack failed, code ", (unsigned int)ret);
+    return (int)ret;
+  }
+
+  if (!marked)
+    elfx_klog(STUB_TAG "loader flag not found in the image\n");
+
+  if (total != unpacked_elf_size) {
+    klog_value(STUB_TAG "unpacked size mismatch ", total);
+    return -2;
+  }
+
+  return 0;
 }
 
 static long start_loader(void) {
@@ -338,54 +405,41 @@ static void elfx_save_image(void) {
 }
 
 __attribute__((section(".text._start"))) int _start(void) {
-  elfx_save_image();
+  unsigned char *scratch;
+  int stub_loader = 0;
+  int result = -1;
+  long fd;
 
-  unsigned long out_size = ELFX_ROUND_PG(unpacked_elf_size);
-  unsigned char *scratch =
-      elfx_map(SCRATCH_SIZE, ELFX_PROT_READ | ELFX_PROT_WRITE);
-  unsigned char *elf = elfx_map(out_size, ELFX_PROT_READ | ELFX_PROT_WRITE);
-  int result = -3;
+  scratch = elfx_map(SCRATCH_SIZE, ELFX_PROT_READ | ELFX_PROT_WRITE);
 
-  long fd = -1;
-
-  if (scratch && elf) {
-    arena = scratch;
-    arena_size = SCRATCH_SIZE;
-    arena_used = 0;
-
-    result = unpack(packed_elf, packed_elf_size, elf, unpacked_elf_size);
-
-    if (result) {
-      klog_value(STUB_TAG "unpack failed, code ", (unsigned int)result);
-    } else {
-      fd = elfx_connect_loader();
-
-      if (fd < 0) {
-        fd = start_loader();
-
-        if (fd >= 0)
-          mark_stub_loader(elf, unpacked_elf_size);
-      }
-
-      if (fd < 0) {
-        elfx_klog(STUB_TAG "cannot reach the ELF loader on port 9021\n");
-        result = -1;
-      } else {
-        result = elfx_send_elf(fd, elf, unpacked_elf_size);
-
-        if (!result)
-          elfx_klog(STUB_TAG "handed to the loader\n");
-      }
-    }
-  } else {
+  if (!scratch) {
     elfx_klog(STUB_TAG "cannot map the unpack buffers\n");
+    elfx_save_image();
+    return -3;
   }
 
-  if (elf)
-    elfx_sys(ELFX_SYS_munmap, (long)elf, (long)out_size, 0, 0, 0, 0);
+  arena = scratch;
+  arena_size = SCRATCH_SIZE;
+  arena_used = 0;
 
-  if (scratch)
-    elfx_sys(ELFX_SYS_munmap, (long)scratch, SCRATCH_SIZE, 0, 0, 0, 0);
+  fd = elfx_connect_loader();
+
+  if (fd < 0) {
+    fd = start_loader();
+    stub_loader = fd >= 0;
+  }
+
+  if (fd < 0) {
+    elfx_klog(STUB_TAG "cannot reach the ELF loader on port 9021\n");
+  } else {
+    result = stream_elf(fd, stub_loader);
+
+    if (!result)
+      elfx_klog(STUB_TAG "handed to the loader\n");
+  }
+
+  elfx_sys(ELFX_SYS_munmap, (long)scratch, SCRATCH_SIZE, 0, 0, 0, 0);
+  elfx_save_image();
 
   return result;
 }

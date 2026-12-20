@@ -102,11 +102,15 @@ void block_updates();
 
 bool path_exists(const char *path);
 bool touch_file(const char *path);
+int lock_file(const char *path);
 size_t fsize(const char *path);
 uint64_t fnv_hash(const void *data, size_t size);
 bool list_dir(const std::string &path, std::vector<std::string> &names);
+std::vector<std::string> storage_folders(const char *name);
+std::vector<std::string> storage_files(const char *name, int depth);
 std::string read_text_file(const std::string &path);
 std::string sfo_text(const std::string &sfo, const char *wanted);
+std::string json_value(const std::string &json, const char *key);
 bool write_asset(const char *path, const uint8_t *data, size_t size,
                  bool durable = true);
 

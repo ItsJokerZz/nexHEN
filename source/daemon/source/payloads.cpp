@@ -39,8 +39,6 @@ static const std::vector<std::string> &payload_directories() {
     for (std::string &folder : list)
       folder += '/';
 
-    list.insert(list.begin() + 1, PLUGIN_DIR);
-
     return list;
   }();
 

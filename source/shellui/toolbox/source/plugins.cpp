@@ -181,6 +181,13 @@ void append_autoload_titles(XMLDocument &doc, XMLElement *list) {
 
     row->SetAttribute("file", (kPluginAutoFile + key + ".xml").c_str());
     row->SetAttribute("target_id", (kPluginAutoPage + key).c_str());
+
+    if (scope != kPluginEveryTitle) {
+      const std::string icon = title_icon_path(scope);
+
+      if (!icon.empty())
+        row->SetAttribute("icon", icon.c_str());
+    }
   };
 
   add_title(kPluginEveryTitle, "Every title, including ones installed later");
@@ -338,8 +345,10 @@ void append_plugin_folder(XMLDocument &doc, XMLElement *list,
               "No plugins found in " + folder);
 }
 
-std::vector<InstalledTitle> read_title_list() {
+std::vector<InstalledTitle> read_title_list(bool renamed) {
   std::vector<InstalledTitle> titles;
+  const std::map<std::string, std::string> names =
+      renamed ? load_title_names() : std::map<std::string, std::string>();
   XMLDocument catalogue;
 
 #ifdef __ORBIS__
@@ -358,8 +367,14 @@ std::vector<InstalledTitle> read_title_list() {
     const char *id = entry->Attribute("id");
     const char *name = entry->Attribute("name");
 
-    if (id && valid_title_id(id))
-      titles.push_back({id, name ? name : ""});
+    if (!id || !valid_title_id(id))
+      continue;
+
+    auto custom = names.find(id);
+
+    titles.push_back({id, custom != names.end() ? custom->second
+                          : name                ? name
+                                                : ""});
   }
 
   return titles;

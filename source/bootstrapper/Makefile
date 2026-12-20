@@ -200,7 +200,7 @@ ifeq ($(PLATFORM),PS4)
 BIN_STUB_OBJ := $(OBJ)/stub-bin
 BIN_PACK     := $(GEN)/packed_elf.c
 BIN_LOADER   := $(GEN)/packed_loader.c
-BIN_FLAGS    := -fPIC -Oz -mstackrealign -ffreestanding -fno-builtin -fno-stack-protector -DXZ_DEC_SINGLE -DXZ_DEC_X86 $(addprefix -I,$(XZ_INC)) -I$(HDR) -I$(SHAREDINC)
+BIN_FLAGS    := -fPIC -Oz -mstackrealign -ffreestanding -fno-builtin -fno-stack-protector -DXZ_DEC_SINGLE -DXZ_DEC_PREALLOC -DXZ_DEC_X86 $(addprefix -I,$(XZ_INC)) -I$(HDR) -I$(SHAREDINC)
 BIN_OBJS     := $(BIN_STUB_OBJ)/bootstrap_bin_xz.o $(addprefix $(BIN_STUB_OBJ)/,xz_crc32.o xz_dec_stream.o xz_dec_lzma2.o xz_dec_bcj.o)
 
 all: $(PAYLOAD) $(NEXHEN_ELF)
@@ -220,7 +220,7 @@ $(BIN_STUB_OBJ)/bootstrap_bin_xz.o: $(STUB)/source/bootstrap_bin_xz.c ../common/
 	@mkdir -p $(BIN_STUB_OBJ)
 	$(CC) $(BIN_FLAGS) -DHEN_VERSION='"$(HEN_VERSION)"' -DHEN_BUILD='"$(HEN_BUILD)"' -Wall -Werror -I$(GEN) -c $< -o $@
 
-$(BIN_STUB_OBJ)/%.o: $(XZ_SRC)/%.c $(XZ_CONFIG)/xz_config.h
+$(BIN_STUB_OBJ)/%.o: $(XZ_SRC)/%.c $(XZ_CONFIG)/xz_config.h Makefile
 	@mkdir -p $(BIN_STUB_OBJ)
 	$(CC) $(BIN_FLAGS) -c $< -o $@
 

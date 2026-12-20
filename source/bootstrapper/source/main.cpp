@@ -67,7 +67,6 @@ static void stop_updated_service(const char *filename) {
     if (pid <= 0)
       return;
 
-    toggle_config(std::string("services.") + service.key, true);
     hen_log(INFO,
             "[Boot] %s was updated; stopping the running copy (pid %d) so "
             "the new one starts",
@@ -524,7 +523,6 @@ int main() {
   hen_log(INFO, "[Boot] " NAME " PS4 %s build %s starting", version_name,
           build_number);
 
-
   if (launch_latest())
     return 0;
 
@@ -618,29 +616,6 @@ DECLARE_ASSET(kstuff_ng_elf)
 
 DECLARE_ASSET(icons_pack)
 
-static int acquire_bootstrap_lock() {
-  const int fd = open(SYS_TMP "bootstrap.lock", O_CREAT | O_RDWR, 0666);
-
-  if (fd < 0)
-    return -1;
-
-  struct flock lock {};
-
-  lock.l_type = F_WRLCK;
-  lock.l_whence = SEEK_SET;
-
-  if (fcntl(fd, F_SETLK, &lock) < 0) {
-    const int saved_errno = errno;
-
-    close(fd);
-    errno = saved_errno;
-
-    return -1;
-  }
-
-  return fd;
-}
-
 static bool remount_fs(const char *dev, const char *path) {
   iovec iov[] = {BUILD_IOVEC("fstype"),    BUILD_IOVEC("exfatfs"),
                  BUILD_IOVEC("fspath"),    BUILD_IOVEC(path),
@@ -682,6 +657,26 @@ static service_image service_asset(int id) {
   }
 }
 
+static void stop_disabled_service(const service_definition &service,
+                                  const std::string &config) {
+  const pid_t pid = find_proc_by_name(service.file);
+
+  hen_log(INFO,
+          "[Boot] %s is off in the config; stopping the running %s (pid %d)",
+          config.c_str(), service.file, (int)pid);
+
+  for (int sig : {SIGTERM, SIGKILL}) {
+    if (kill(pid, sig) && errno == ESRCH)
+      return;
+
+    if (wait_for(2000, 100,
+                 [&] { return find_proc_by_name(service.file) != pid; }))
+      return;
+  }
+
+  hen_log(WARN, "[Boot] %s (pid %d) did not exit", service.file, (int)pid);
+}
+
 static pid_t own_loader() {
   const std::string text = read_text_file(LOADER_PID_FILE);
 
@@ -718,9 +713,15 @@ static bool start_service(const service_definition &service) {
     if (previous > 0)
       hen_log(INFO, "[Boot] Replacing the running ELF Loader (pid %d)",
               (int)previous);
-  } else if (find_proc_by_name(service.file) > 0 ||
-             (service.port > 0 && port_open(service.port))) {
-    toggle_config(config, true);
+  } else if (find_proc_by_name(service.file) > 0) {
+    if (config_enabled(config))
+      return true;
+
+    stop_disabled_service(service, config);
+    return true;
+  } else if (service.port > 0 && port_open(service.port)) {
+    hen_log(INFO, "[Boot] Port %d is in use by something else; %s is skipped",
+            service.port, service.file);
     return true;
   }
 
@@ -801,19 +802,27 @@ static bool kstuff_supports(uint32_t fw) {
 
 static void load_kstuff() {
   uint32_t firmware = kernel_get_fw_version() >> 16;
+  std::vector<uint8_t> custom;
 
-  if (!kstuff_supports(firmware)) {
+  if (read_payload(SERVICES_DIR "kstuff.elf", custom) &&
+      is_elf_header(custom.data(), custom.size())) {
+    hen_log(INFO, "[Boot] Firmware %x.%02x, using %s", firmware >> 8,
+            firmware & 0xff, SERVICES_DIR "kstuff.elf");
+
+    if (!run_payload("kstuff.elf", 0, SERVICES_DIR "kstuff.elf", nullptr, 0))
+      hen_log(ERROR, "[Kstuff] kstuff.elf could not be started");
+  } else if (!kstuff_supports(firmware)) {
     hen_log(ERROR, "[Boot] Firmware %x.%02x is not supported by kstuff-ng",
             firmware >> 8, firmware & 0xff);
     return;
+  } else {
+    hen_log(INFO, "[Boot] Firmware %x.%02x, using kstuff-ng", firmware >> 8,
+            firmware & 0xff);
+
+    if (!run_payload("kstuff-ng.elf", 0, ASSETS_DIR "kstuff-ng.elf",
+                     kstuff_ng_elf_start, kstuff_ng_elf_size))
+      hen_log(ERROR, "[Kstuff] kstuff-ng.elf could not be started");
   }
-
-  hen_log(INFO, "[Boot] Firmware %x.%02x, using kstuff-ng", firmware >> 8,
-          firmware & 0xff);
-
-  if (!run_payload("kstuff-ng.elf", 0, ASSETS_DIR "kstuff-ng.elf",
-                   kstuff_ng_elf_start, kstuff_ng_elf_size))
-    hen_log(ERROR, "[Kstuff] kstuff-ng.elf could not be started");
 
   for (int i = 1; i <= 10; ++i) {
     sleep(1);
@@ -825,7 +834,7 @@ static void load_kstuff() {
   }
 
   hen_log(ERROR, "[Boot] Kernel patches are not active 10 seconds after "
-                 "kstuff-ng was started");
+                 "kstuff was started");
 }
 
 static const struct {
@@ -993,13 +1002,12 @@ int main() {
   hen_log(INFO, "[Boot] " NAME " PS5 %s build %s starting", version_name,
           build_number);
 
-
   elfldr_raise_privileges(getpid());
 
   if (launch_latest())
     return 0;
 
-  if (acquire_bootstrap_lock() < 0) {
+  if (lock_file(SYS_TMP "bootstrap.lock") < 0) {
     if (errno == EACCES || errno == EAGAIN)
       hen_log(INFO,
               "[Boot] Another bootstrapper is active; skipping duplicate load");

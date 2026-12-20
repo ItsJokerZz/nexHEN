@@ -34,7 +34,28 @@ constexpr int kCard = 512;
 constexpr int kPad = 12;
 constexpr int kGap = 8;
 constexpr int kCell = (kCard - 2 * kPad - kGap) / 2;
-constexpr uint32_t kCardVersion = 6;
+constexpr uint32_t kCardVersion = 7;
+constexpr int kShadeStep = 32;
+constexpr uint8_t kCardAlpha = 187;
+constexpr uint8_t kCardShade[17][17] = {
+    {17, 16, 14, 13, 13, 13, 13, 13, 14, 15, 16, 18, 20, 21, 23, 25, 26},
+    {17, 15, 13, 12, 11, 11, 11, 11, 12, 13, 14, 16, 18, 20, 21, 23, 24},
+    {17, 15, 13, 11, 10, 9, 9, 9, 10, 11, 12, 14, 16, 18, 20, 22, 23},
+    {17, 15, 13, 11, 9, 8, 7, 7, 8, 9, 10, 11, 13, 15, 18, 20, 21},
+    {17, 15, 13, 11, 9, 8, 6, 6, 5, 6, 7, 9, 11, 13, 16, 18, 20},
+    {18, 16, 14, 12, 10, 8, 6, 5, 4, 4, 5, 7, 9, 11, 13, 16, 18},
+    {19, 17, 15, 12, 10, 8, 6, 4, 3, 3, 4, 6, 7, 9, 12, 14, 16},
+    {20, 18, 16, 14, 11, 9, 7, 5, 3, 2, 3, 4, 6, 8, 10, 13, 15},
+    {22, 20, 17, 15, 13, 11, 8, 7, 5, 4, 3, 4, 5, 7, 9, 11, 14},
+    {23, 21, 19, 17, 15, 12, 10, 8, 5, 5, 4, 4, 5, 7, 8, 10, 13},
+    {25, 23, 21, 19, 17, 14, 12, 10, 9, 7, 6, 6, 6, 7, 8, 10, 12},
+    {26, 24, 22, 21, 19, 16, 14, 12, 11, 9, 8, 8, 7, 8, 9, 10, 12},
+    {27, 26, 24, 23, 21, 19, 17, 15, 13, 11, 10, 9, 9, 9, 10, 11, 12},
+    {27, 26, 25, 24, 23, 21, 19, 17, 15, 14, 12, 11, 11, 11, 11, 12, 13},
+    {27, 27, 27, 26, 24, 22, 21, 19, 18, 16, 15, 14, 13, 13, 13, 13, 14},
+    {27, 27, 27, 27, 26, 24, 23, 21, 20, 19, 17, 16, 15, 15, 15, 15, 16},
+    {27, 27, 27, 27, 27, 26, 25, 23, 22, 21, 19, 18, 17, 17, 16, 16, 17},
+};
 constexpr int kGlyphCanvas = 64;
 constexpr int kGlyphBox = 52;
 constexpr int kGlyphWidth = 96;
@@ -597,7 +618,7 @@ std::string encode_png(const std::vector<uint8_t> &rgba, int size) {
     raw.push_back(1);
 
     for (int x = 0; x < size; x++)
-      for (int c = 0; c < 3; c++) {
+      for (int c = 0; c < 4; c++) {
         int now = rgba[((size_t)y * size + x) * 4 + c];
         int left = x ? rgba[((size_t)y * size + x - 1) * 4 + c] : 0;
 
@@ -621,7 +642,7 @@ std::string encode_png(const std::vector<uint8_t> &rgba, int size) {
   put32(header, size);
   put32(header, size);
   header.push_back(8);
-  header.push_back(2);
+  header.push_back(6);
   header.push_back(0);
   header.push_back(0);
   header.push_back(0);
@@ -635,6 +656,38 @@ std::string encode_png(const std::vector<uint8_t> &rgba, int size) {
   chunk(out, "IEND", "");
 
   return out;
+}
+
+void blend(uint8_t *dst, const float *color, float alpha) {
+  float under = dst[3] * (255.0f - alpha) / 255.0f;
+  float total = alpha + under;
+
+  if (total <= 0.0f)
+    return;
+
+  for (int c = 0; c < 3; c++)
+    dst[c] = (uint8_t)((color[c] * alpha + dst[c] * under) / total + 0.5f);
+
+  dst[3] = (uint8_t)(total + 0.5f);
+}
+
+void shade(std::vector<uint8_t> &card) {
+  for (int y = 0; y < kCard; y++)
+    for (int x = 0; x < kCard; x++) {
+      float fx = (float)x / kShadeStep, fy = (float)y / kShadeStep;
+      int x0 = std::min((int)fx, 15), y0 = std::min((int)fy, 15);
+      float wx = fx - x0, wy = fy - y0;
+      float value = kCardShade[y0][x0] * (1 - wx) * (1 - wy) +
+                    kCardShade[y0][x0 + 1] * wx * (1 - wy) +
+                    kCardShade[y0 + 1][x0] * (1 - wx) * wy +
+                    kCardShade[y0 + 1][x0 + 1] * wx * wy;
+      uint8_t *dst = card.data() + ((size_t)y * kCard + x) * 4;
+
+      dst[0] = (uint8_t)(value + 0.5f);
+      dst[1] = (uint8_t)(value + 2.5f);
+      dst[2] = (uint8_t)(value + 6.5f);
+      dst[3] = kCardAlpha;
+    }
 }
 
 void enlarge(std::vector<uint8_t> &card, const Image &image, int left, int top,
@@ -672,14 +725,12 @@ void enlarge(std::vector<uint8_t> &card, const Image &image, int left, int top,
       uint8_t *dst = card.data() + ((size_t)(top + y) * kCard + left + x) * 4;
       float alpha = std::clamp((sum[3] - 127.5f) * gain + 127.5f, 0.0f, 255.0f);
 
-      if (sum[3] > 0.0f)
-        for (int c = 0; c < 3; c++)
-          dst[c] =
-              (uint8_t)((sum[c] / sum[3] * alpha + dst[c] * (255.0f - alpha)) /
-                            255.0f +
-                        0.5f);
+      if (sum[3] > 0.0f) {
+        const float color[3] = {sum[0] / sum[3], sum[1] / sum[3],
+                                sum[2] / sum[3]};
 
-      dst[3] = 255;
+        blend(dst, color, alpha);
+      }
     }
   }
 }
@@ -712,12 +763,10 @@ void paint(std::vector<uint8_t> &card, const Image &image, int left, int top,
         }
 
       uint8_t *dst = card.data() + ((size_t)(top + y) * kCard + left + x) * 4;
-      unsigned alpha = sum[3] / n;
+      const float color[3] = {(float)sum[0] / n, (float)sum[1] / n,
+                              (float)sum[2] / n};
 
-      for (int c = 0; c < 3; c++)
-        dst[c] = (uint8_t)((sum[c] / n * alpha + dst[c] * (255 - alpha)) / 255);
-
-      dst[3] = 255;
+      blend(dst, color, (float)sum[3] / n);
     }
   }
 }
@@ -763,12 +812,7 @@ std::string folder_icon(const std::vector<std::string> &titles) {
 
   std::vector<uint8_t> card((size_t)kCard * kCard * 4);
 
-  for (size_t i = 0; i < card.size(); i += 4) {
-    card[i] = 38;
-    card[i + 1] = 40;
-    card[i + 2] = 48;
-    card[i + 3] = 255;
-  }
+  shade(card);
 
   int placed = 0;
 

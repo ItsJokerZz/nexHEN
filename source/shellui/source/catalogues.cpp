@@ -69,6 +69,8 @@ static struct CheatRequest {
 static unsigned cheat_lock;
 
 static char patch_catalogue[32768];
+static char progress_catalogue[4096];
+static int progress_watch, package_watch;
 static char patch_wanted[16];
 static unsigned patch_generation, patch_refresh, patch_poll;
 
@@ -100,6 +102,13 @@ static bool decode_payload_name(const std::string &encoded, char (&name)[256]) {
   }
 
   return true;
+}
+
+static int32_t update_channel = UPDATE_RELEASE;
+
+void send_update(int32_t channel) {
+  update_channel = channel;
+  queue_toolbox_action("id_button_update_toolbox");
 }
 
 bool queue_toolbox_action(const std::string &id) {
@@ -233,6 +242,17 @@ bool queue_cheat_action(const std::string &id, const std::string &value) {
 }
 
 std::string patch_catalogue_copy() { return catalogue_copy(patch_catalogue); }
+
+std::string progress_catalogue_copy() {
+  return catalogue_copy(progress_catalogue);
+}
+
+void watch_progress(bool packages) {
+  __atomic_store_n(&progress_watch, 20, __ATOMIC_RELEASE);
+
+  if (packages)
+    __atomic_store_n(&package_watch, 20, __ATOMIC_RELEASE);
+}
 
 unsigned patch_catalogue_generation() {
   return __atomic_load_n(&patch_generation, __ATOMIC_ACQUIRE);
@@ -628,7 +648,25 @@ void update_payloads() {
     return;
   }
 
-  static unsigned package_ticks;
+  static unsigned package_ticks, progress_ticks;
+
+  if (__atomic_load_n(&progress_watch, __ATOMIC_ACQUIRE) > 0) {
+    const bool expired =
+        __atomic_sub_fetch(&progress_watch, 1, __ATOMIC_ACQ_REL) <= 0;
+    const bool poll = !expired && !(progress_ticks++ % 10);
+    std::string response;
+
+    if ((expired || (poll && number_ipc(LIST, LIST_PROGRESS, response, -1))) &&
+        response.size() < sizeof(progress_catalogue) &&
+        !__atomic_exchange_n(&catalogue_lock, 1, __ATOMIC_ACQUIRE)) {
+      memcpy(progress_catalogue, response.c_str(), response.size() + 1);
+      __atomic_store_n(&catalogue_lock, 0, __ATOMIC_RELEASE);
+    }
+  }
+
+  if (__atomic_load_n(&package_watch, __ATOMIC_ACQUIRE) > 0 &&
+      !(__atomic_sub_fetch(&package_watch, 1, __ATOMIC_ACQ_REL) % 10))
+    __atomic_store_n(&package_refresh, 1, __ATOMIC_RELEASE);
 
   if (__atomic_exchange_n(&package_refresh, 0, __ATOMIC_ACQ_REL) ||
       !(package_ticks++ % 100)) {
@@ -662,11 +700,15 @@ void update_payloads() {
     const bool toolbox_action = command == ACTION;
     const bool cheats = toolbox_action && (action == ACTION_CHEAT_DOWNLOAD ||
                                            action == ACTION_CHEAT_DOWNLOAD_ALL);
+    const bool patches = toolbox_action && action == ACTION_PATCH_DOWNLOAD;
     bool ok = toolbox_action
                   ? action_ipc(action, response,
-                               cheats ? (int32_t)number_setting(
+                               cheats    ? (int32_t)number_setting(
                                             SHELLUI_NUMBER_CHEAT_SOURCE)
-                                      : -1)
+                               : patches ? (int32_t)number_setting(
+                                               SHELLUI_NUMBER_PATCH_SOURCE)
+                               : action == ACTION_UPDATE ? update_channel
+                                                         : -1)
                   : payload_ipc(command, nullptr, false, false, response);
 
     if (cheats) {
@@ -674,7 +716,7 @@ void update_payloads() {
       __atomic_store_n(&cheat_refresh, 1, __ATOMIC_RELEASE);
     }
 
-    if (toolbox_action && action == ACTION_PATCH_DOWNLOAD)
+    if (patches)
       patch_poll = 600;
 
     if (toolbox_action && action == ACTION_PKG_QUEUE_REMOVE)

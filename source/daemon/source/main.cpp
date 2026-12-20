@@ -22,6 +22,7 @@ along with this program; see the file COPYING. If not, see
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
+#include "playtime.h"
 #include "process.h"
 #include "sdk_defs.h"
 #include "shellui.h"
@@ -90,6 +91,8 @@ static constexpr unsigned SHELLUI_REINJECT_WAIT = 5;
 
 static constexpr long SHELLUI_CRASH_WINDOW = 30;
 static constexpr long SHELLUI_SETTLE_SECONDS = 10;
+static constexpr int daemon_lock_tries = 30;
+static constexpr useconds_t daemon_lock_step_us = 100000;
 
 static process_info shell_process() {
   pid_t pid = find_proc_by_name("SceShellUI");
@@ -331,6 +334,64 @@ static void wait_for_drives(const std::string &tid, pid_t pid,
           tid.c_str(), DRIVE_WAIT_SECONDS);
 }
 
+static void track_play_time(bool resting) {
+  constexpr int64_t kSaveEvery = 60000, kLongestStep = 120000;
+  static std::map<std::string, play_record> records;
+  static bool loaded = false;
+  static std::string playing;
+  static pid_t playing_pid = -1, session_pid = -1;
+  static int64_t tick = 0, carry = 0, saved = 0;
+  static bool dirty = false;
+
+  if (!loaded) {
+    records = load_play_time();
+    loaded = true;
+  }
+
+  const int64_t now = uptime_ms();
+  const std::string tid = resting ? std::string() : app_tid();
+  const pid_t pid = resting ? -1 : app_pid();
+  const bool game = played_title(tid);
+
+  if (!playing.empty() && tick) {
+    const int64_t step = now - tick + carry;
+
+    if (step > 0 && step <= kLongestStep + carry) {
+      records[playing].seconds += (uint64_t)(step / 1000);
+      carry = step % 1000;
+      dirty = true;
+    }
+  }
+
+  const bool ended =
+      !playing.empty() && (!game || tid != playing || pid != playing_pid);
+
+  if (game && (tid != playing || pid != playing_pid))
+    carry = 0;
+
+  if (game && pid != session_pid) {
+    records[tid].sessions++;
+    session_pid = pid;
+    dirty = true;
+  }
+
+  if (game)
+    records[tid].last = time(nullptr);
+
+  playing = game ? tid : std::string();
+  playing_pid = game ? pid : -1;
+  tick = now;
+
+  if (dirty && (ended || now - saved >= kSaveEvery)) {
+    if (save_play_time(records))
+      dirty = false;
+    else
+      hen_log(WARN, "[PlayTime] Could not save " PLAY_TIME_FILE);
+
+    saved = now;
+  }
+}
+
 static void *app_thread(void *) {
   pid_t last_pid = app_pid();
   std::string mounted_sandbox;
@@ -342,11 +403,14 @@ static void *app_thread(void *) {
 
   while (true) {
     if (rest_pending()) {
+      track_play_time(true);
       mounted_sandbox.clear();
       mounted_tid.clear();
       sleep(1);
       continue;
     }
+
+    track_play_time(false);
 
     pid_t current_pid = app_pid();
     std::string current_tid = app_tid();
@@ -434,6 +498,12 @@ static void *app_thread(void *) {
             continue;
           }
 
+          if (plugin_loaded(current_pid, binding.path.c_str()) ||
+              plugin_loaded(current_pid, spoof_path(binding.path).c_str())) {
+            loaded++;
+            continue;
+          }
+
           if (!drives_waited) {
             drives_waited = true;
             wait_for_drives(tid, current_pid, mounted_sandbox, mounted_tid);
@@ -462,10 +532,11 @@ static void *app_thread(void *) {
 
           make_plugin_executable(binding.path);
 
-          const PluginCall call =
-              load_plugin(current_pid, binding.path.c_str());
+          abi_spoof spoof;
+          const std::string path = spoof.path_for(binding.path, tid);
+          const PluginCall call = load_plugin(current_pid, path.c_str());
 
-          log_plugin_call("load", binding.path, current_pid, call);
+          log_plugin_call("load", path, current_pid, call);
 
           if (call.done)
             loaded++;
@@ -575,10 +646,14 @@ static void *shellui_thread(void *) {
   process_info announced = restarted ? shell_process() : process_info{};
   long injected_at = 0;
   bool first = !restarted;
+  bool rested = false;
   int failures = 0;
 
   while (true) {
     const process_info shell = shell_process();
+
+    if (rest_active())
+      rested = true;
 
     if (shell.process_id <= 0 || same_instance(shell, injected)) {
       sleep(1);
@@ -599,7 +674,8 @@ static void *shellui_thread(void *) {
                 (int)injected.process_id, (int)shell.process_id, lived,
                 requested ? ", requested" : "");
 
-        if (!requested && injected_at && lived < SHELLUI_CRASH_WINDOW) {
+        if (!requested && !rested && injected_at &&
+            lived < SHELLUI_CRASH_WINDOW) {
           hen_log(ERROR,
                   "[ShellUI] SceShellUI did not survive injection; leaving it "
                   "stock until the next load");
@@ -669,6 +745,7 @@ static void *shellui_thread(void *) {
 
     injected = shell;
     injected_at = uptime_ms() / 1000;
+    rested = false;
     sleep(1);
   }
 
@@ -708,6 +785,19 @@ int main() {
 #ifdef __ORBIS__
   hen_log_init("daemon");
 #endif
+
+  int lock = lock_file(DAEMON_LOCK);
+
+  for (int tries = 0; lock < 0 && tries < daemon_lock_tries; ++tries) {
+    usleep(daemon_lock_step_us);
+    lock = lock_file(DAEMON_LOCK);
+  }
+
+  if (lock < 0) {
+    hen_log(WARN, "[Daemon] %s build %s: another daemon holds %s; exiting",
+            version_name, build_number, DAEMON_LOCK);
+    return 0;
+  }
 
   hen_log(INFO, "[Daemon] %s build %s starting; IPC ports %d and %d (local)",
           version_name, build_number, PORT, LOCAL_PORT);

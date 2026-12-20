@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "errors.h"
 #include "log.h"
+#include "process.h"
 #include "sdk_defs.h"
 #include "shellui.h"
 #include "system.h"
@@ -704,12 +705,14 @@ unsigned fit_text_size(unsigned wanted, uint64_t options, float screen_height) {
 void sample_overlay(time_t now) {
   static int last_app = 0;
   static time_t started = 0;
+  static pid_t game_process = 0;
 
   int app = running_app();
 
   if (app != last_app) {
     last_app = app;
     started = now;
+    game_process = app > 0 ? front_app().process_id : 0;
   }
 
   uint64_t options = overlay_settings().options;
@@ -761,16 +764,20 @@ void sample_overlay(time_t now) {
       snprintf(next.value[kAverage], kReadingSize, "%.0f%%", load.average);
   }
 
-  int vm = 0;
+  int vm = 0, game_mb = 0;
 
-  if (options & (SHELLUI_OPTION_RAM | SHELLUI_OPTION_VRAM))
+  if (options & (SHELLUI_OPTION_RAM | SHELLUI_OPTION_VRAM)) {
     vm = game_vm();
+    game_mb = game_memory_mb(game_process);
+  }
 
   if (options & SHELLUI_OPTION_RAM)
-    write_memory(next.value[kRam], vm, 1, overlay_ram_choice(options));
+    write_memory(next.value[kRam], vm, 1, overlay_ram_choice(options),
+                 game_mb);
 
   if (options & SHELLUI_OPTION_VRAM)
-    write_memory(next.value[kVram], vm, 2, overlay_vram_choice(options));
+    write_memory(next.value[kVram], vm, 2, overlay_vram_choice(options),
+                 game_mb);
 
   if (options & SHELLUI_OPTION_IP) {
     std::string address = net_text(NET_CTL_INFO_IP_ADDRESS);

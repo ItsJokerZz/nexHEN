@@ -78,6 +78,31 @@ static void gate_patch(code_patch &patch, unsigned gate) {
   memcpy(patch.replacement, code, sizeof(code));
 }
 
+static shellui_feature *claim_feature() {
+  if (api->feature_count == api->feature_capacity) {
+    uint32_t capacity = api->feature_capacity ? api->feature_capacity * 2 : 64;
+    size_t bytes = capacity * sizeof(shellui_feature);
+    void *table = mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+    if (table == MAP_FAILED) {
+      hen_log(ERROR, "[Mono] No memory for %u feature hook(s): %s", capacity,
+              sce_error(errno).c_str());
+      return nullptr;
+    }
+
+    if (api->features) {
+      memcpy(table, features(), api->feature_count * sizeof(shellui_feature));
+      munmap(features(), api->feature_capacity * sizeof(shellui_feature));
+    }
+
+    api->features = (uintptr_t)table;
+    api->feature_capacity = capacity;
+  }
+
+  return &features()[api->feature_count++];
+}
+
 static bool add_debug_export(const char *symbol, unsigned gate) {
   void *address = nullptr;
   int result = sceKernelDlsym(0x2001, symbol, &address);
@@ -86,10 +111,12 @@ static bool add_debug_export(const char *symbol, unsigned gate) {
     hen_log(DEBUG, "[DebugSettings] sceKernelDlsym(%s) failed: %s", symbol,
             sce_error(result).c_str());
 
-  if (result || !address || api->feature_count == SHELLUI_FEATURE_MAX)
+  shellui_feature *claimed = result || !address ? nullptr : claim_feature();
+
+  if (!claimed)
     return false;
 
-  auto &feature = features()[api->feature_count++];
+  auto &feature = *claimed;
 
   feature = {};
   feature.kind = 2;
@@ -104,15 +131,20 @@ bool add_feature(MonoImage *image, const char *space, const char *klass,
                  unsigned *index) {
   uintptr_t address = get_address_of_method(image, space, klass, method, argc);
 
-  if (!address || api->feature_count == SHELLUI_FEATURE_MAX)
+  if (!address)
     return false;
 
   for (unsigned i = 0; i < api->feature_count; ++i)
     if (features()[i].code.patch.original.address == address)
       return false;
 
-  unsigned slot = api->feature_count++;
-  auto &feature = features()[slot];
+  shellui_feature *claimed = claim_feature();
+
+  if (!claimed)
+    return false;
+
+  unsigned slot = api->feature_count - 1;
+  auto &feature = *claimed;
 
   feature = {};
   feature.kind = callback ? 1 : 2;
@@ -332,6 +364,24 @@ static bool queue_toolbox_hooks(MonoImage *corlib) {
 
   if (!option_quit || !option_build)
     hen_log(WARN, "[Cheats] Options menu entry is incomplete or unavailable");
+
+  if (!add_feature(AppSystem_img, "Sce.Vsh.ShellUI.Library",
+                   "AppBrowseItemMethodExteneder", "GetTitleName", 1,
+                   (void *)&title_name_detour, &title_name_hook))
+    hen_log(WARN, "[Rename] GetTitleName unavailable; home tiles keep their "
+                  "own names");
+
+  if (!add_feature(AppSystem_img, "Sce.Vsh.ShellUI.ContentInformation",
+                   "ContentInfoScene", "createContentItems", 0,
+                   (void *)&content_items_detour, &content_items_hook))
+    hen_log(WARN, "[PlayTime] ContentInfoScene.createContentItems "
+                  "unavailable; the Information page has no play time");
+
+  if (!add_feature(AppSystem_img, "Sce.Vsh.ShellUI.ContentInformation",
+                   "ContentInfoScene", "updateInfoItemValue", 2,
+                   (void *)&info_value_detour, &info_value_hook))
+    hen_log(WARN, "[Info] ContentInfoScene.updateInfoItemValue unavailable; "
+                  "the Information page keeps the system's size");
 
   if (option_add && !add_feature(AppSystem_img, "Sce.Vsh.ShellUI.Library",
                                  "OptionMenuFactory", "Add", 5,

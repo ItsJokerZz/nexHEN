@@ -90,52 +90,8 @@ static std::string trimmed_folder(std::string folder) {
 
 enum StorageKind { storage_packages, storage_payloads, storage_plugins };
 
-std::vector<std::string> storage_folders(const char *name) {
-  std::vector<std::string> folders = {std::string(HEN_DIRECTORY) + name,
-                                      std::string(DATA_DIR) + name};
-
-  for (const char *family : {"/mnt/usb", "/mnt/ext"})
-    for (int index = 0; index < 8; index++)
-      folders.push_back(family + std::to_string(index) + '/' + name);
-
-  return folders;
-}
-
-static std::vector<std::string> nested_storage_folders(const char *name) {
-  std::vector<std::string> folders = storage_folders(name);
-  std::vector<std::string> roots = {trimmed_folder(DATA_DIR)};
-
-  for (const char *family : {"/mnt/usb", "/mnt/ext"})
-    for (int index = 0; index < 8; index++)
-      roots.push_back(family + std::to_string(index));
-
-  for (const std::string &root : roots) {
-    DIR *dir = opendir(root.c_str());
-
-    if (!dir)
-      continue;
-
-    while (dirent *entry = readdir(dir)) {
-      if (entry->d_name[0] == '.' || entry->d_name[0] == '$' ||
-          (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN))
-        continue;
-
-      const std::string folder = root + '/' + entry->d_name + '/' + name;
-      struct stat st {};
-
-      if (std::find(folders.begin(), folders.end(), folder) == folders.end() &&
-          !stat(folder.c_str(), &st) && S_ISDIR(st.st_mode))
-        folders.push_back(folder);
-    }
-
-    closedir(dir);
-  }
-
-  return folders;
-}
-
 static void walk_storage(const std::string &folder, StorageKind kind,
-                         StorageWalk &walk) {
+                         StorageWalk &walk, int depth) {
   DIR *dir = opendir(folder.c_str());
 
   if (!dir)
@@ -167,7 +123,12 @@ static void walk_storage(const std::string &folder, StorageKind kind,
       if (lstat(path.c_str(), &st))
         continue;
 
-      type = S_ISREG(st.st_mode) ? DT_REG : 0;
+      type = S_ISREG(st.st_mode) ? DT_REG : S_ISDIR(st.st_mode) ? DT_DIR : 0;
+    }
+
+    if (type == DT_DIR && depth > 0) {
+      walk_storage(path, kind, walk, depth - 1);
+      continue;
     }
 
     if (type != DT_REG)
@@ -202,24 +163,6 @@ static void walk_storage(const std::string &folder, StorageKind kind,
 
   closedir(dir);
 }
-
-#ifdef __PROSPERO__
-
-static void walk_payload_manager(StorageWalk &walk) {
-  for (const char *kind : {"repo", "local"}) {
-    const std::string root = std::string(PAYLOAD_MANAGER_DIR) + kind + '/';
-    std::vector<std::string> slots;
-
-    if (!list_dir(root, slots))
-      continue;
-
-    for (const std::string &slot : slots)
-      if (!slot.empty() && slot[0] != '.')
-        walk_storage(root + slot, storage_payloads, walk);
-  }
-}
-
-#endif
 
 static size_t drop_missing(StorageFiles &files) {
   size_t dropped = 0;
@@ -263,23 +206,19 @@ void rescan_storage(bool limited) {
                    limited ? uptime_ms() + storage_rescan_ms : 0};
 
   for (const std::string &folder : storage_folders("pkgs"))
-    walk_storage(folder, storage_packages, walk);
+    walk_storage(folder, storage_packages, walk, 0);
 
   for (const char *family : {"/mnt/usb", "/mnt/ext"})
     for (int index = 0; index < 8; index++)
-      walk_storage(family + std::to_string(index), storage_packages, walk);
+      walk_storage(family + std::to_string(index), storage_packages, walk, 0);
 
-  walk_storage("/mnt/disc", storage_packages, walk);
+  walk_storage("/mnt/disc", storage_packages, walk, 0);
 
-  for (const std::string &folder : nested_storage_folders("payloads"))
-    walk_storage(folder, storage_payloads, walk);
+  for (const std::string &folder : storage_folders("payloads"))
+    walk_storage(folder, storage_payloads, walk, 2);
 
-#ifdef __PROSPERO__
-  walk_payload_manager(walk);
-#endif
-
-  for (const std::string &folder : nested_storage_folders("plugins"))
-    walk_storage(folder, storage_plugins, walk);
+  for (const std::string &folder : storage_folders("plugins"))
+    walk_storage(folder, storage_plugins, walk, 0);
 
   bool changed = dropped || !walk.complete;
 
@@ -381,7 +320,7 @@ std::string find_packages() {
 
   StorageWalk walk{live, storage_entry_budget, 0};
 
-  walk_storage(own, storage_packages, walk);
+  walk_storage(own, storage_packages, walk, 0);
 
   std::string result;
 
@@ -400,7 +339,10 @@ std::string find_packages() {
 }
 
 static constexpr uint32_t pkg_magic = 0x7f434e54;
+static constexpr uint32_t pkg_wrapper_magic = 0x7f464948;
 static constexpr uint32_t pkg_sfo_entry = 0x1000;
+static constexpr uint32_t pkg_json_entry = 0x2000;
+static constexpr size_t pkg_wrapper_header = 0x100;
 static constexpr size_t pkg_entry_size = 32;
 static constexpr size_t pkg_entry_limit = 8192;
 static constexpr size_t pkg_sfo_limit = 4 * 1024 * 1024;
@@ -419,10 +361,44 @@ static bool read_at(int fd, void *out, size_t size, off_t offset) {
   return pread(fd, out, size, offset) == (ssize_t)size;
 }
 
-static std::string package_sfo(int fd) {
+static bool package_base(int fd, off_t &base) {
+  uint8_t header[pkg_wrapper_header];
+
+  if (!read_at(fd, header, sizeof(header), 0))
+    return false;
+
+  base = 0;
+
+  if (big32(header) == pkg_magic)
+    return true;
+
+  if (big32(header) != pkg_wrapper_magic)
+    return false;
+
+  for (size_t at = 0x10; at + sizeof(uint64_t) <= sizeof(header);
+       at += sizeof(uint64_t)) {
+    uint64_t offset;
+    uint8_t magic[4];
+
+    memcpy(&offset, header + at, sizeof(offset));
+
+    if (offset && !(offset & 0xffff) && offset < (1ull << 48) &&
+        read_at(fd, magic, sizeof(magic), (off_t)offset) &&
+        big32(magic) == pkg_magic) {
+      base = (off_t)offset;
+      return true;
+    }
+  }
+
+  return false;
+}
+
+static std::string package_entry(int fd, uint32_t wanted) {
+  off_t base;
   uint8_t header[0x20];
 
-  if (!read_at(fd, header, sizeof(header), 0) || big32(header) != pkg_magic)
+  if (!package_base(fd, base) ||
+      !read_at(fd, header, sizeof(header), base))
     return "";
 
   uint32_t count = big32(header + 0x10);
@@ -433,13 +409,13 @@ static std::string package_sfo(int fd) {
 
   std::vector<uint8_t> entries(count * pkg_entry_size);
 
-  if (!read_at(fd, entries.data(), entries.size(), table))
+  if (!read_at(fd, entries.data(), entries.size(), base + table))
     return "";
 
   for (uint32_t i = 0; i < count; i++) {
     const uint8_t *entry = entries.data() + i * pkg_entry_size;
 
-    if (big32(entry) != pkg_sfo_entry)
+    if (big32(entry) != wanted)
       continue;
 
     uint32_t offset = big32(entry + 0x10);
@@ -448,12 +424,26 @@ static std::string package_sfo(int fd) {
     if (!size || size > pkg_sfo_limit)
       return "";
 
-    std::string sfo(size, '\0');
+    std::string data(size, '\0');
 
-    return read_at(fd, sfo.data(), size, offset) ? sfo : "";
+    return read_at(fd, data.data(), size, base + offset) ? data : "";
   }
 
   return "";
+}
+
+static std::string read_package_entry(const std::string &path,
+                                      uint32_t wanted) {
+  int fd = open(path.c_str(), O_RDONLY);
+
+  if (fd < 0)
+    return "";
+
+  std::string data = package_entry(fd, wanted);
+
+  close(fd);
+
+  return data;
 }
 
 static std::string printable(std::string text) {
@@ -468,23 +458,45 @@ static std::string printable(std::string text) {
 }
 
 std::string read_package_sfo(const std::string &path) {
-  int fd = open(path.c_str(), O_RDONLY);
+  return read_package_entry(path, pkg_sfo_entry);
+}
 
-  if (fd < 0)
+static std::string package_json_title(const std::string &param) {
+  size_t names = param.find("\"localizedParameters\"");
+
+  if (names == std::string::npos)
     return "";
 
-  std::string sfo = package_sfo(fd);
+  const std::string language =
+      "\"" + json_value(param.substr(names), "defaultLanguage") + "\"";
+  size_t block = names;
 
-  close(fd);
+  for (size_t at = param.find(language, names); at != std::string::npos;
+       at = param.find(language, at + 1)) {
+    size_t next = param.find_first_not_of(" \t\r\n", at + language.size());
 
-  return sfo;
+    if (next != std::string::npos && param[next] == ':') {
+      block = at;
+      break;
+    }
+  }
+
+  return json_value(param.substr(block), "titleName");
 }
 
 static std::string read_package_info(const std::string &path) {
   std::string sfo = read_package_sfo(path);
 
   if (sfo.empty()) {
-    hen_log(WARN, "[Storage] No readable param.sfo in %s", path.c_str());
+    std::string param = read_package_entry(path, pkg_json_entry);
+
+    if (!param.empty())
+      return printable(json_value(param, "titleId")) + '\t' +
+             printable(json_value(param, "contentVersion")) + '\t' +
+             printable(package_json_title(param));
+
+    hen_log(WARN, "[Storage] No readable param.sfo or param.json in %s",
+            path.c_str());
     return "\t\t";
   }
 

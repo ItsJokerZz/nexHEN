@@ -268,7 +268,7 @@ static int slider_config_value(const SliderSpec &spec) {
 
 size_t slider_spec_index(const std::string &id) {
   for (size_t i = 0; i < slider_item_count; i++)
-    if (id == slider_items[i].id)
+    if (id == slider_items()[i].id)
       return i;
 
   return SIZE_MAX;
@@ -294,7 +294,8 @@ void focus_slider(size_t index) {
   MonoObject *widget = slider_widget(index);
 
   if (!widget) {
-    hen_log(FAIL, "[Slider] %s has no widget to focus", slider_items[index].id);
+    hen_log(FAIL, "[Slider] %s has no widget to focus",
+            slider_items()[index].id);
     return;
   }
 
@@ -403,7 +404,7 @@ static void save_slider(size_t index) {
   if (slider_written[index] == value)
     return;
 
-  ipc_send(SET_SETTING, {slider_items[index].config, (int32_t)value});
+  ipc_send(SET_SETTING, {slider_items()[index].config, (int32_t)value});
 
   slider_written[index] = value;
 }
@@ -498,7 +499,7 @@ void save_sliders() {
 }
 
 void spawn_slider(MonoObject *page, size_t index, int row_index) {
-  const SliderSpec &spec = slider_items[index];
+  const SliderSpec &spec = slider_items()[index];
 
   MonoClass *scene_class = find_property_class(page, "RootWidget");
 

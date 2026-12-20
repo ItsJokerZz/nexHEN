@@ -29,20 +29,20 @@ along with this program; see the file COPYING. If not, see
 #include "funcs.h"
 #include "helpers.h"
 #include "overlay.h"
+#include "shellui_hooks.h"
 #include "toolbox_internal.h"
+#include "ui.h"
+#include "utilities.h"
 
 #ifdef __PROSPERO__
 std::vector<pkg_file_ident> pkg_files;
 std::vector<pkg_file_ident> pkg_queue_rows;
 #endif
 
-static std::map<std::string, size_t> package_pages;
+static std::map<std::string, size_t> &package_pages() {
+  static std::map<std::string, size_t> pages;
 
-namespace {
-std::string file_name(const std::string &path) {
-  std::string name = path.substr(path.find_last_of('/') + 1);
-
-  return name.empty() ? path : name;
+  return pages;
 }
 
 std::string human_size(size_t bytes) {
@@ -65,6 +65,13 @@ std::string human_size(size_t bytes) {
            units[unit]);
 
   return out;
+}
+
+namespace {
+std::string file_name(const std::string &path) {
+  std::string name = path.substr(path.find_last_of('/') + 1);
+
+  return name.empty() ? path : name;
 }
 
 #ifdef __PROSPERO__
@@ -261,14 +268,18 @@ struct PackageSource {
 std::vector<PackageSource> package_sources() {
   std::vector<PackageSource> sources;
 
-  for (const char *folder : {PKGS_DIR, DATA_DIR "pkgs"}) {
-    std::string root = folder;
+  for (const std::string &root : storage_folders("pkgs")) {
+    if (!root.starts_with(DATA_DIR))
+      continue;
 
-    while (root.size() > 1 && root.back() == '/')
-      root.pop_back();
+    const std::string project = root.substr(
+        strlen(DATA_DIR), root.size() - strlen(DATA_DIR) - strlen("/pkgs"));
+    const char *key = sources.empty()       ? "hen"
+                      : sources.size() == 1 ? "data"
+                                            : "";
 
-    sources.push_back(
-        {sources.empty() ? "hen" : "data", display_dir(root), root, "folder"});
+    sources.push_back({*key ? key : hex_id("d", project),
+                       *key ? display_dir(root) : project, root, "folder"});
   }
 
   for (const char *family : {"usb", "ext"})
@@ -313,7 +324,7 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
   const std::vector<QueueEntry> queue = package_queue();
   const std::vector<PackageFile> files = source_files(source, package_files());
   const size_t pages = (files.size() + kMaxRows - 1) / kMaxRows;
-  size_t &page = package_pages[source.key];
+  size_t &page = package_pages()[source.key];
   size_t count = 0;
 
   if (page >= pages)
@@ -415,6 +426,51 @@ void append_packages(XMLDocument &doc, XMLElement *list) {
     add_label(doc, list, "id_no_pkgs_label", "No packages found on any drive");
 
   add_label(doc, list, "id_pkg_upload_hint", package_upload_hint());
+}
+
+std::vector<std::string> package_row_ids() {
+  std::vector<std::string> ids;
+
+#ifdef __ORBIS__
+  for (uint32_t handle : package_elements) {
+    MonoRoot element(handle_target(handle));
+
+    if (element.get())
+      ids.push_back(get_property_value(element.get(), "Id"));
+  }
+#endif
+#ifdef __PROSPERO__
+  for (const auto *rows : {&pkg_files, &pkg_queue_rows})
+    for (const pkg_file_ident &row : *rows)
+      ids.push_back(row.ident);
+#endif
+
+  return ids;
+}
+
+std::vector<row_progress> package_progress() {
+  std::vector<row_progress> rows;
+
+  for (const QueueEntry &entry : package_queue()) {
+    if (entry.state != "installing" && entry.state != "uploading")
+      continue;
+
+    const float fraction = std::min(entry.percent, 100u) / 100.0f;
+    const std::string text = package_status_text(entry);
+
+#ifdef __ORBIS__
+    for (const char *prefix : {kPackagePrefix, kQueuePrefix})
+      rows.push_back({row_id(prefix, entry.target, 0), fraction, text});
+#endif
+#ifdef __PROSPERO__
+    for (const auto *list : {&pkg_files, &pkg_queue_rows})
+      for (const pkg_file_ident &row : *list)
+        if (row.full_path == entry.target)
+          rows.push_back({row.ident, fraction, text});
+#endif
+  }
+
+  return rows;
 }
 
 bool package_failed(const std::string &target) {
@@ -521,7 +577,7 @@ bool turn_package_page(const std::string &id) {
 
   const std::string key =
       id.substr(strlen(next ? kPackageNextPrefix : kPackagePreviousPrefix));
-  size_t &page = package_pages[key];
+  size_t &page = package_pages()[key];
 
   if (next)
     page++;

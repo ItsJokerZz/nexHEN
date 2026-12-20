@@ -246,7 +246,9 @@ static int appinst_status(const std::string &content_id,
                           std::string &status_out, double *pct,
                           std::string *err, uint32_t *err_code,
                           uint64_t *done, uint64_t *total) {
-  SceAppInstallStatusInstalled st{};
+  alignas(16) uint8_t room[4096] = {};
+  SceAppInstallStatusInstalled &st =
+      *reinterpret_cast<SceAppInstallStatusInstalled *>(room);
 
   int ret;
 

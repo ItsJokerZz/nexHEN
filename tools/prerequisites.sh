@@ -55,18 +55,18 @@ PTRACE_REPO="${PTRACE_REPO:-$DEPS_HOST/ps-payload-dev/lib-ptrace.git}"
 KSTUFF_REPO="${KSTUFF_REPO:-$DEPS_HOST/ps-payload-dev/ps4-kstuff.git}"
 NINES_REPO="${NINES_REPO:-$DEPS_HOST/ps-payload-dev/NineS.git}"
 ELFLDR_REPO="${ELFLDR_REPO:-$DEPS_HOST/ps-payload-dev/elfldr-nxg.git}"
-JSON_URL="https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp"
-JSON_SHA256="9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6"
+JSON_URL="https://github.com/nlohmann/json/releases/download/v3.12.0/json.hpp"
+JSON_SHA256="aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63"
 TINYXML2_REPO="https://github.com/leethomason/tinyxml2.git"
 TINYXML2_REV="9148bdf719e997d1f474be6bcc7943881046dba1"
 XZ_REPO="https://github.com/tukaani-project/xz-embedded.git"
-XZ_REV="ae63ae3a36ed01724674e8f3d750dc47bf125410"
+XZ_REV="52f2742ffcc8e19ad8fed94c03b8b16337b28bd0"
 MINHOOK_REPO="https://github.com/TsudaKageyu/minhook.git"
-MINHOOK_REV="8af6b4acae5a9388fd742b56fa79ece89d96f823"
+MINHOOK_REV="6c159f4e551edaff1bc00b4dd267fa53bfabca74"
 TINYAES_REPO="https://github.com/kokke/tiny-AES-c.git"
 TINYAES_REV="23856752fbd139da0b8ca6e471a13d5bcc99a08d"
 ZLIB_REPO="https://github.com/madler/zlib.git"
-ZLIB_REV="da607da739fa6047df13e66a2af6b8bec7c2a498"
+ZLIB_REV="99623ef7097352da7993ba614161fd6a311e046e"
 BINLDR_REPO="${BINLDR_REPO:-ps-payload-dev/binldr}"
 FTPSRV_REPO="${FTPSRV_REPO:-ps-payload-dev/ftpsrv-nxg}"
 KLOGSRV_REPO="${KLOGSRV_REPO:-ps-payload-dev/klogsrv-nxg}"
@@ -203,11 +203,11 @@ fetch_json() {
     local dir="$DEPS/json" file="$DEPS/json/json.h"
 
     if [ -f "$file" ] && [ "$(sha256sum "$file" | awk '{print $1}')" = "$JSON_SHA256" ]; then
-        log_info "nlohmann json 3.11.3 is up to date"
+        log_info "nlohmann json 3.12.0 is up to date"
         return 0
     fi
 
-    log_progress "Downloading nlohmann json 3.11.3..."
+    log_progress "Downloading nlohmann json 3.12.0..."
     mkdir -p "$dir" || return 1
 
     if ! curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 -o "$file.part" "$JSON_URL"; then
@@ -223,7 +223,7 @@ fetch_json() {
     fi
 
     mv -f "$file.part" "$file" || return 1
-    log_success "nlohmann json 3.11.3"
+    log_success "nlohmann json 3.12.0"
 }
 
 sync_checkout() {

@@ -21,6 +21,7 @@ along with this program; see the file COPYING. If not, see
 #include "globals.h"
 #include "log.h"
 #include "process.h"
+#include "shellui.h"
 #include "system.h"
 #include "system_includes.h"
 
@@ -33,11 +34,24 @@ along with this program; see the file COPYING. If not, see
 #include <mutex>
 #include <pthread.h>
 
-#define PATCH_ZIP_URL                                                          \
-  "https://github.com/illusionyy/PS-Game-Patch/releases/latest/download/"      \
-  "patch1.zip"
-
 namespace {
+
+const struct {
+  const char *name, *url, *folder;
+  bool by_title;
+} patch_sources[] = {
+    {"illusionyy",
+     "https://github.com/illusionyy/PS-Game-Patch/releases/latest/download/"
+     "patch1.zip",
+     "illusionyy/", true},
+    {"shadPS4", "https://github.com/shadps4-emu/ps4_cheats/archive/HEAD.zip",
+     "shadPS4/", false},
+};
+
+static_assert(std::size(patch_sources) == SHELLUI_PATCH_SOURCES,
+              "Patch sources must match the toolbox list");
+
+int download_source = 0;
 
 using json = nlohmann::json;
 
@@ -56,13 +70,6 @@ struct patch_target {
   uintptr_t base;
   size_t size;
 };
-
-const char *const patch_folders[] = {PATCHES_DIRECTORY,
-                                     DATA_DIR "GoldHEN/patches/xml/",
-                                     DATA_DIR "GoldHEN/patches/json/",
-                                     DATA_DIR "GoldHEN/patches/yml/",
-                                     DATA_DIR "user/patches/xml_orbis/",
-                                     DATA_DIR "user/patches/xml_prospero/"};
 
 std::mutex patch_lock;
 std::map<std::string, std::string> enabled_patches;
@@ -427,30 +434,22 @@ std::vector<game_patch> game_patches(const std::string &tid) {
   if (!valid_title_id(tid))
     return patches;
 
-  for (const char *folder : patch_folders) {
-    std::vector<std::string> names;
+  for (const std::string &path : storage_files("patches", 1)) {
+    const std::string name = path.substr(path.rfind('/') + 1);
+    const size_t dot = name.rfind('.');
+    const std::string stem = name.substr(0, dot);
+    const std::string ext =
+        dot == std::string::npos ? "" : lower(name.substr(dot + 1));
 
-    if (!list_dir(folder, names))
+    if (ext != "xml" && ext != "json" && ext != "yml" && ext != "yaml")
       continue;
 
-    std::sort(names.begin(), names.end());
+    const bool named = lower(stem) == lower(tid);
 
-    for (const std::string &name : names) {
-      const size_t dot = name.rfind('.');
-      const std::string stem = name.substr(0, dot);
-      const std::string ext =
-          dot == std::string::npos ? "" : lower(name.substr(dot + 1));
+    if (!named && valid_title_id(stem))
+      continue;
 
-      if (ext != "xml" && ext != "json" && ext != "yml" && ext != "yaml")
-        continue;
-
-      const bool named = lower(stem) == lower(tid);
-
-      if (!named && valid_title_id(stem))
-        continue;
-
-      read_patch_file(folder + name, ext, tid, named, patches);
-    }
+    read_patch_file(path, ext, tid, named, patches);
   }
 
   return patches;
@@ -818,8 +817,10 @@ const char *apply_line(const patch_target &target, const game_patch &patch,
              : "the game's memory could not be written";
 }
 
-bool zip_entry(const std::string &zip, size_t header, std::string &name,
-               std::string &data) {
+}
+
+static bool zip_entry(const std::string &zip, size_t header, std::string &name,
+                      std::string &data) {
   auto u16 = [&](size_t at) {
     return (uint32_t)(uint8_t)zip[at] | (uint32_t)(uint8_t)zip[at + 1] << 8;
   };
@@ -869,7 +870,9 @@ bool zip_entry(const std::string &zip, size_t header, std::string &name,
   return result == Z_STREAM_END && stream.total_out == size;
 }
 
-int unpack_patches(const std::string &zip) {
+int each_zip_entry(
+    const std::string &zip,
+    const std::function<void(const std::string &, const std::string &)> &visit) {
   auto u16 = [&](size_t at) {
     return (uint32_t)(uint8_t)zip[at] | (uint32_t)(uint8_t)zip[at + 1] << 8;
   };
@@ -883,14 +886,9 @@ int unpack_patches(const std::string &zip) {
   if (end == std::string::npos)
     return -1;
 
-  static const char *const folders[] = {"patches/xml_orbis/",
-#ifdef __PROSPERO__
-                                        "patches/xml_prospero/"
-#endif
-  };
   const uint32_t count = u16(end + 10);
   size_t header = u32(end + 16);
-  int written = 0;
+  int seen = 0;
 
   for (uint32_t i = 0; i < count; ++i) {
     std::string name, data;
@@ -902,51 +900,124 @@ int unpack_patches(const std::string &zip) {
         header + 46 + u16(header + 28) + u16(header + 30) + u16(header + 32);
 
     if (zip_entry(zip, header, name, data)) {
-      for (const char *folder : folders) {
-        const size_t length = strlen(folder);
-        const std::string file = name.substr(std::min(length, name.size()));
-
-        if (name.compare(0, length, folder) || file.size() != 13 ||
-            !valid_title_id(file.substr(0, 9)) || file.substr(9) != ".xml")
-          continue;
-
-        const std::string path = PATCHES_DIRECTORY + file;
-
-        if (write_asset(path.c_str(), (const uint8_t *)data.data(), data.size(),
-                        false))
-          ++written;
-      }
+      visit(name, data);
+      ++seen;
     }
 
+    unpack_progress(i + 1, count);
     header = next;
   }
 
-  return written;
+  return seen;
+}
+
+namespace {
+int unpack_patches(const std::string &zip, int source) {
+  static const char *const folders[] = {"patches/xml_orbis/",
+#ifdef __PROSPERO__
+                                        "patches/xml_prospero/"
+#endif
+  };
+  static const char *const game_folders[] = {"PATCHES/"};
+  const bool by_title = patch_sources[source].by_title;
+  const char *const *prefixes = by_title ? folders : game_folders;
+  const size_t prefix_count =
+      by_title ? std::size(folders) : std::size(game_folders);
+  const std::string target =
+      std::string(PATCHES_DIRECTORY) + patch_sources[source].folder;
+  int written = 0;
+
+  const int seen = each_zip_entry(zip, [&](const std::string &entry,
+                                           const std::string &data) {
+    std::string name = entry;
+
+    if (!by_title)
+      name.erase(0, name.find('/') + 1);
+
+    for (size_t f = 0; f < prefix_count; ++f) {
+      const char *folder = prefixes[f];
+      const size_t length = strlen(folder);
+      const std::string file = name.substr(std::min(length, name.size()));
+
+      if (name.compare(0, length, folder) || file.size() < 5 ||
+          file.find('/') != std::string::npos ||
+          lower(file.substr(file.size() - 4)) != ".xml" ||
+          (by_title &&
+           (file.size() != 13 || !valid_title_id(file.substr(0, 9)))))
+        continue;
+
+      const std::string path = target + file;
+
+      if (write_asset(path.c_str(), (const uint8_t *)data.data(), data.size(),
+                      false))
+        ++written;
+    }
+  });
+
+  return seen < 0 ? -1 : written;
+}
+
+void clear_patch_folder(const std::string &folder) {
+  DIR *dir = opendir(folder.c_str());
+
+  if (!dir)
+    return;
+
+  while (const dirent *entry = readdir(dir))
+    if (entry->d_type == DT_REG)
+      unlink((folder + entry->d_name).c_str());
+
+  closedir(dir);
 }
 
 void *patch_download_thread(void *) {
-  notify("Is downloading game patches");
+  const int source = download_source;
+  const char *name = patch_sources[source].name;
+
+  notify("Is downloading game patches from %s", name);
 
   mkdir(PATCHES_DIRECTORY, 0777);
 
-  const std::string zip_path = PATCHES_DIRECTORY "patch1.zip";
+  const std::string zip_path = PATCHES_DIRECTORY "patches.zip";
+  const std::string folder =
+      std::string(PATCHES_DIRECTORY) + patch_sources[source].folder;
   Downloader downloader;
   int written = -1;
 
-  if (downloader.fetch(PATCH_ZIP_URL, zip_path.c_str())) {
-    written = unpack_patches(read_text_file(zip_path));
+  begin_progress(SHELLUI_ROW_PATCHES, true);
+  expect_entries(github_archive_entries(patch_sources[source].url));
+
+  const bool fetched =
+      downloader.fetch(patch_sources[source].url, zip_path.c_str());
+
+  if (fetched) {
+    const std::string zip = read_text_file(zip_path);
+
     unlink(zip_path.c_str());
+
+    if (zip.size() >= 22) {
+      clear_patch_folder(folder);
+      mkdir(folder.c_str(), 0777);
+      written = unpack_patches(zip, source);
+    }
   }
 
-  if (written > 0)
-    notify("Downloaded patches for %d game(s)", written);
+  end_progress();
+
+  if (written > 0) {
+    for (const auto &other : patch_sources)
+      if (&other != &patch_sources[source])
+        clear_patch_folder(std::string(PATCHES_DIRECTORY) + other.folder);
+
+    notify("Downloaded %d patch file(s) from %s", written, name);
+  }
   else if (written == 0)
     notify("The patch download had no patches for this console");
   else
     notify("Could not download game patches; check the network");
 
   hen_log(written > 0 ? INFO : ERROR, "[Patches] Download from %s: %d file(s)",
-          PATCH_ZIP_URL, written);
+          patch_sources[source].url, written);
 
   download_running = false;
 
@@ -1023,9 +1094,14 @@ bool set_patch(const std::string &request, bool enabled) {
   return false;
 }
 
-bool download_patches() {
+bool download_patches(int source) {
+  if (source < 0 || source >= (int)std::size(patch_sources))
+    return false;
+
   if (download_running.exchange(true))
     return true;
+
+  download_source = source;
 
   pthread_t thread;
 

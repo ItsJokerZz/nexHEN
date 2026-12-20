@@ -164,39 +164,47 @@ void *map_segment(int fd, const Elf64_Phdr &phdr, int index) {
 
 enum class Result { Done, NotSelf, Failed };
 
+Result read_headers(int fd, Elf64_Ehdr &elf, std::vector<Elf64_Phdr> &phdrs) {
+  SelfHeader self{};
+
+  if (pread(fd, &self, sizeof(self), 0) != sizeof(self) ||
+      (self.magic != kOrbisMagic && self.magic != kProsperoMagic))
+    return Result::NotSelf;
+
+  const off_t elf_offset =
+      sizeof(self) + sizeof(SelfSegment) * self.segment_count;
+
+  if (pread(fd, &elf, sizeof(elf), elf_offset) != sizeof(elf) ||
+      memcmp(elf.e_ident, ELFMAG, SELFMAG))
+    return Result::Failed;
+
+  const ssize_t size = elf.e_phnum * sizeof(Elf64_Phdr);
+
+  phdrs.resize(elf.e_phnum);
+
+  return pread(fd, phdrs.data(), size, elf_offset + sizeof(elf)) == size
+             ? Result::Done
+             : Result::Failed;
+}
+
 Result decrypt_file(const std::string &source, const std::string &target) {
   int fd = open(source.c_str(), O_RDONLY);
 
   if (fd < 0)
     return Result::Failed;
 
-  SelfHeader self{};
   Elf64_Ehdr elf{};
+  std::vector<Elf64_Phdr> phdrs;
+  const Result headers = read_headers(fd, elf, phdrs);
 
-  if (pread(fd, &self, sizeof(self), 0) != sizeof(self) ||
-      (self.magic != kOrbisMagic && self.magic != kProsperoMagic)) {
+  if (headers != Result::Done) {
     close(fd);
-    return Result::NotSelf;
+    return headers;
   }
 
-  off_t elf_offset = sizeof(self) + sizeof(SelfSegment) * self.segment_count;
-
-  if (pread(fd, &elf, sizeof(elf), elf_offset) != sizeof(elf) ||
-      memcmp(elf.e_ident, ELFMAG, SELFMAG)) {
-    close(fd);
-    return Result::Failed;
-  }
-
-  std::vector<Elf64_Phdr> phdrs(elf.e_phnum);
-  ssize_t phdr_size = elf.e_phnum * sizeof(Elf64_Phdr);
+  const ssize_t phdr_size = phdrs.size() * sizeof(Elf64_Phdr);
   uint64_t out_size = 0;
   int version = -1;
-
-  if (pread(fd, phdrs.data(), phdr_size, elf_offset + sizeof(elf)) !=
-      phdr_size) {
-    close(fd);
-    return Result::Failed;
-  }
 
   for (int i = 0; i < elf.e_phnum; i++) {
     out_size = std::max(out_size, phdrs[i].p_offset + phdrs[i].p_filesz);
@@ -331,6 +339,21 @@ void decrypt_tree(const std::string &source, const std::string &target,
   closedir(dir);
 }
 
+}
+
+bool self_program_headers(const std::string &path,
+                          std::vector<Elf64_Phdr> &phdrs) {
+  const int fd = open(path.c_str(), O_RDONLY);
+
+  if (fd < 0)
+    return false;
+
+  Elf64_Ehdr elf{};
+  const bool read = read_headers(fd, elf, phdrs) == Result::Done;
+
+  close(fd);
+
+  return read;
 }
 
 bool decrypt_game_selfs(const std::string &target, int &decrypted,

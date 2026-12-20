@@ -64,6 +64,10 @@ hfr_stub_regbuf:
   pop rdi
   jmp qword ptr [rip + .Lhfr + 0x4008]
 .Lhfr_set:
+  mov al, 1
+  xchg byte ptr [rip + .Lhfr + 0x4021], al
+  test al, al
+  jnz 6f
   push rbx
   mov ebx, edi
   mov esi, 15
@@ -94,6 +98,7 @@ hfr_stub_regbuf:
   mov byte ptr [rip + .Lhfr + 0x4020], cl
 5:
   pop rbx
+6:
   ret
 hfr_stub_end:
   .att_syntax prefix
@@ -110,11 +115,13 @@ constexpr useconds_t kHfrWatchUs = 500000;
 struct hfr_data {
   uint64_t functions[kHfrDataCount];
   uint8_t result;
+  uint8_t attempted;
   int32_t supported;
   int32_t configured;
 };
 
 static_assert(offsetof(hfr_data, result) == 0x20 &&
+                  offsetof(hfr_data, attempted) == 0x21 &&
                   offsetof(hfr_data, supported) == 0x24 &&
                   offsetof(hfr_data, configured) == 0x28,
               "offsets used by the stub");
@@ -194,13 +201,12 @@ void *watch_120hz(void *arg) {
 
   hen_log(DEBUG, "[120Hz] %s: waiting for the game to open video output", tid);
 
-  for (int step = 0; step < kHfrWatchSteps; ++step) {
-    hfr_data data{};
-    unsigned long pa = 0, len = 0;
+  hfr_data data{};
 
-    if (kernel_proc_getpaddr(watch->pid, watch->data, &pa, &len) || !pa ||
-        len < sizeof(data) ||
-        kernel_copyout(KERNEL_ADDRESS_DMAP_BASE + pa, &data, sizeof(data))) {
+  for (int step = 0; step < kHfrWatchSteps; ++step) {
+    usleep(kHfrWatchUs);
+
+    if (kernel_proc_copyout(watch->pid, watch->data, &data, sizeof(data))) {
       hen_log(DEBUG, "[120Hz] %s: PID %d is gone before video output opened",
               tid, (int)watch->pid);
       return nullptr;
@@ -216,14 +222,19 @@ void *watch_120hz(void *arg) {
               "[120Hz] %s: sceVideoOutIsOutputSupported returned %d, "
               "sceVideoOutConfigureOutput returned %#x, after %d ms",
               tid, data.supported, (unsigned)data.configured,
-              step * (int)(kHfrWatchUs / 1000));
+              (step + 1) * (int)(kHfrWatchUs / 1000));
       notify("%s for %s", message, tid);
       return nullptr;
     }
   }
 
-  hen_log(DEBUG, "[120Hz] %s: video output was not opened within %d s", tid,
-          kHfrWatchSteps * (int)(kHfrWatchUs / 1000) / 1000);
+  if (data.attempted)
+    hen_log(WARN,
+            "[120Hz] %s: sceVideoOutConfigureOutput did not return within %d s",
+            tid, kHfrWatchSteps * (int)(kHfrWatchUs / 1000) / 1000);
+  else
+    hen_log(DEBUG, "[120Hz] %s: video output was not opened within %d s", tid,
+            kHfrWatchSteps * (int)(kHfrWatchUs / 1000) / 1000);
 
   for (const auto &[slot, hook] : watch->slots) {
     uint64_t now = 0;
@@ -309,6 +320,7 @@ void enable_120hz(const process_info &game) {
   memcpy(page.data() + kHfrPage, &data, sizeof(data));
 
   if (pt_copyin(pid, page.data(), stub, page.size()) ||
+      pt_mprotect(pid, stub, kHfrPage, PROT_READ) ||
       kernel_mprotect(pid, stub, kHfrPage, PROT_READ | PROT_EXEC)) {
     hen_log(ERROR, "[120Hz] %s: could not write the hook", game.tid.c_str());
     pt_munmap(pid, stub, page.size());

@@ -288,16 +288,7 @@ static void title_for_item(MonoObject *item) {
   }
 }
 
-void update_title_ids() {
-  ++title_generation;
-
-  {
-    std::lock_guard<std::mutex> guard(versions_lock);
-
-    if (versions.empty())
-      refresh_versions();
-  }
-
+static void for_each_home_item(void (*visit)(MonoObject *)) {
   MonoObject *manager =
       app_singleton("Sce.Vsh.ShellUI.TopMenu", "ContentsAreaManager");
   MonoObject *scene = get_field_value(manager, "m_scene");
@@ -325,9 +316,47 @@ void update_title_ids() {
     for (int j = 0; j < n; ++j) {
       void *args[] = {&j};
 
-      title_for_item(call_method(items, "get_Item", 1, args));
+      visit(call_method(items, "get_Item", 1, args));
     }
   }
+}
+
+static void refresh_title(MonoObject *item) {
+  MonoObject *visual = item ? get_property_object(mono_object_get_class(item),
+                                                  item, "ListVisualizer")
+                            : 0;
+  MonoObject *decorator = get_field_value(visual, "m_decorator");
+
+  if (decorator)
+    invoke_managed(
+        find_method(mono_object_get_class(decorator), "UpdateTitle", 0),
+        decorator);
+}
+
+void refresh_home_titles() { for_each_home_item(refresh_title); }
+
+std::string installed_title_version(const std::string &id) {
+  std::lock_guard<std::mutex> guard(versions_lock);
+
+  if (versions.empty())
+    refresh_versions();
+
+  auto found = versions.find(id);
+
+  return found == versions.end() ? std::string() : found->second;
+}
+
+void update_title_ids() {
+  ++title_generation;
+
+  {
+    std::lock_guard<std::mutex> guard(versions_lock);
+
+    if (versions.empty())
+      refresh_versions();
+  }
+
+  for_each_home_item(title_for_item);
 
   for (unsigned i = 0; i < sizeof(titles) / sizeof(*titles); ++i)
     if (titles[i].owner && titles[i].generation != title_generation)

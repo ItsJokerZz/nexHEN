@@ -70,13 +70,12 @@ bool read_payload_list(std::vector<PayloadFile> &files) {
 }
 }
 
-bool payload_manager_path(const std::string &path) {
-  return path.starts_with(PAYLOAD_MANAGER_DIR);
-}
-
 namespace {
 std::string payload_folder(const std::string &path) {
-  return payload_manager_path(path) ? std::string() : parent_dir(path);
+  const size_t at = path.rfind("/payloads/");
+
+  return at == std::string::npos ? parent_dir(path)
+                                 : display_dir(path.substr(0, at + 9));
 }
 }
 
@@ -137,23 +136,8 @@ void add_storage_folder_row(XMLDocument &doc, XMLElement *list,
 }
 
 std::string payload_refresh_page(const std::string &path) {
-  if (payload_manager_path(path))
-    return "manager_payloads";
-
   return hex_id((std::string(kStorageFolderFile) + kPayloadFolderKey).c_str(),
                 payload_folder(path));
-}
-
-bool has_manager_payloads() {
-  std::vector<PayloadFile> files;
-
-  read_payload_list(files);
-
-  for (const PayloadFile &file : files)
-    if (payload_manager_path(file.path))
-      return true;
-
-  return false;
 }
 
 void append_payload_folders(XMLDocument &doc, XMLElement *list) {
@@ -164,8 +148,7 @@ void append_payload_folders(XMLDocument &doc, XMLElement *list) {
   for (const PayloadFile &file : files) {
     const std::string folder = payload_folder(file.path);
 
-    if (!folder.empty() &&
-        std::find(folders.begin(), folders.end(), folder) == folders.end())
+    if (std::find(folders.begin(), folders.end(), folder) == folders.end())
       folders.push_back(folder);
   }
 
@@ -181,15 +164,15 @@ void append_payload_folders(XMLDocument &doc, XMLElement *list) {
                                          }),
                            "payload");
 
-  if (folders.empty() && !has_manager_payloads())
+  if (folders.empty())
     add_label(doc, list, "id_no_payloads_label",
-              known ? "No payloads found in " + display_dir(PAYLOAD_DIR) +
-                          ", /data/payloads or payloads on a drive"
+              known ? std::string("No payloads found in a payloads folder "
+                                  "under /data or on a drive")
                     : std::string("Payload list loading; reopen Toolbox"));
 }
 
 void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
-                     bool manager, const std::string &folder) {
+                     const std::string &folder) {
 #ifdef __PROSPERO__
   xml_files.clear();
 #endif
@@ -201,8 +184,7 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
     if (count >= kMaxRows)
       break;
 
-    if (!automatic && (payload_manager_path(file.path) != manager ||
-                       (!manager && payload_folder(file.path) != folder)))
+    if (!automatic && payload_folder(file.path) != folder)
       continue;
 
     const std::string id = row_id(
@@ -241,11 +223,10 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
     add_label(
         doc, list,
         automatic ? "id_no_auto_payloads_label" : "id_no_payloads_label",
-        !known    ? std::string("Payload list loading; reopen Toolbox")
-        : manager ? "No payloads found in " + display_dir(PAYLOAD_MANAGER_DIR)
+        !known            ? std::string("Payload list loading; reopen Toolbox")
         : !folder.empty() ? "No payloads found in " + folder
-                          : "No payloads found in " + display_dir(PAYLOAD_DIR) +
-                                ", /data/payloads or payloads on a drive");
+                          : std::string("No payloads found in a payloads "
+                                        "folder under /data or on a drive"));
 }
 
 std::string storage_folder_key(const std::string &resource) {
@@ -281,7 +262,7 @@ std::string storage_folder_xml(const std::string &key) {
   if (plugins)
     append_plugin_folder(doc, list, folder);
   else
-    append_payloads(doc, list, false, false, folder);
+    append_payloads(doc, list, false, folder);
 
 #ifdef __ORBIS__
   append_footer(doc, list);
