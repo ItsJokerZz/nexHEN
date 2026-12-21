@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "config.h"
 #include "daemon.h"
 #include "errors.h"
 #include "globals.h"
@@ -434,7 +435,20 @@ std::vector<game_patch> game_patches(const std::string &tid) {
   if (!valid_title_id(tid))
     return patches;
 
+  const int source = config_integer("patches.source");
+
   for (const std::string &path : storage_files("patches", 1)) {
+    bool other_source = false;
+
+    for (int s = 0; s < (int)std::size(patch_sources); ++s)
+      if (s != source &&
+          path.rfind(std::string(PATCHES_DIRECTORY) + patch_sources[s].folder,
+                     0) == 0)
+        other_source = true;
+
+    if (other_source)
+      continue;
+
     const std::string name = path.substr(path.rfind('/') + 1);
     const size_t dot = name.rfind('.');
     const std::string stem = name.substr(0, dot);
@@ -870,9 +884,9 @@ static bool zip_entry(const std::string &zip, size_t header, std::string &name,
   return result == Z_STREAM_END && stream.total_out == size;
 }
 
-int each_zip_entry(
-    const std::string &zip,
-    const std::function<void(const std::string &, const std::string &)> &visit) {
+int each_zip_entry(const std::string &zip,
+                   const std::function<void(const std::string &,
+                                            const std::string &)> &visit) {
   auto u16 = [&](size_t at) {
     return (uint32_t)(uint8_t)zip[at] | (uint32_t)(uint8_t)zip[at + 1] << 8;
   };
@@ -927,32 +941,32 @@ int unpack_patches(const std::string &zip, int source) {
       std::string(PATCHES_DIRECTORY) + patch_sources[source].folder;
   int written = 0;
 
-  const int seen = each_zip_entry(zip, [&](const std::string &entry,
-                                           const std::string &data) {
-    std::string name = entry;
+  const int seen = each_zip_entry(
+      zip, [&](const std::string &entry, const std::string &data) {
+        std::string name = entry;
 
-    if (!by_title)
-      name.erase(0, name.find('/') + 1);
+        if (!by_title)
+          name.erase(0, name.find('/') + 1);
 
-    for (size_t f = 0; f < prefix_count; ++f) {
-      const char *folder = prefixes[f];
-      const size_t length = strlen(folder);
-      const std::string file = name.substr(std::min(length, name.size()));
+        for (size_t f = 0; f < prefix_count; ++f) {
+          const char *folder = prefixes[f];
+          const size_t length = strlen(folder);
+          const std::string file = name.substr(std::min(length, name.size()));
 
-      if (name.compare(0, length, folder) || file.size() < 5 ||
-          file.find('/') != std::string::npos ||
-          lower(file.substr(file.size() - 4)) != ".xml" ||
-          (by_title &&
-           (file.size() != 13 || !valid_title_id(file.substr(0, 9)))))
-        continue;
+          if (name.compare(0, length, folder) || file.size() < 5 ||
+              file.find('/') != std::string::npos ||
+              lower(file.substr(file.size() - 4)) != ".xml" ||
+              (by_title &&
+               (file.size() != 13 || !valid_title_id(file.substr(0, 9)))))
+            continue;
 
-      const std::string path = target + file;
+          const std::string path = target + file;
 
-      if (write_asset(path.c_str(), (const uint8_t *)data.data(), data.size(),
-                      false))
-        ++written;
-    }
-  });
+          if (write_asset(path.c_str(), (const uint8_t *)data.data(),
+                          data.size(), false))
+            ++written;
+        }
+      });
 
   return seen < 0 ? -1 : written;
 }
@@ -1010,8 +1024,7 @@ void *patch_download_thread(void *) {
         clear_patch_folder(std::string(PATCHES_DIRECTORY) + other.folder);
 
     notify("Downloaded %d patch file(s) from %s", written, name);
-  }
-  else if (written == 0)
+  } else if (written == 0)
     notify("The patch download had no patches for this console");
   else
     notify("Could not download game patches; check the network");

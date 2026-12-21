@@ -365,9 +365,9 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
 
   if (read_app_budget(block, budget) && !budget.area) {
     const auto known = stock_areas.find(tid);
-    const uint64_t stock = known != stock_areas.end()
-                               ? known->second
-                               : kGuessBase + budget.flexible;
+    const uint64_t stock =
+        (known != stock_areas.end() ? known->second : kGuessBase) +
+        budget.flexible;
     const uint64_t room =
         budget.room > stock ? (budget.room - stock) & ~kAligned : 0;
 
@@ -496,6 +496,7 @@ int game_pid(const std::string &tid, int skip) {
         process.start_seconds * 1000000 + process.start_microseconds;
 
     if (started > newest && process.process_id != skip &&
+        process.name != "SceSysCore.elf" &&
         proc_tid(process.process_id) == tid) {
       newest = started;
       pid = process.process_id;

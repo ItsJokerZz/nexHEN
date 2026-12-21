@@ -115,7 +115,7 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 
 ### Fixes
 
-- **PS4:** Starting nexHEN's `payload.bin` from a Vue exploit works again. The payload now hands nexHEN to the ELF loader first and saves itself afterwards, so it finishes before Vue closes it.
+- **PS4:** Starting nexHEN's `payload.bin` from a Vue exploit works again. The payload now hands nexHEN to the ELF loader first and saves itself afterwards, so it finishes before Vue closes it. ([#120](https://github.com/ItsJokerZz/nexHEN/issues/120))
 - **PS4:** Opening the Package Installer no longer crashes ShellUI.
 - **PS4:** Finishing or cancelling **★ Rename** now goes back to where you were. Before, it left an empty Settings screen that only the PS button closed.
 - **PS4:** The download progress text under a progress bar fits on one line instead of wrapping onto a second.
@@ -133,8 +133,10 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 - **PS5:** The game overlay is now hidden while a game has a PS VR or PS VR2 headset open. Before, nexHEN could not read the headset state of a PS5 game, so the overlay kept drawing in VR, and PS VR2 games were not checked at all. The overlay is only hidden while the game itself has the headset open, not whenever a headset is connected.
 - **PS5:** nexHEN's own notifications no longer go missing on consoles set to a time zone ahead of UTC. Their 5-minute expiry was counted from UTC, so a console that compares it against local time could treat them as already expired. ([#73](https://github.com/ItsJokerZz/nexHEN/issues/73))
 - **PS5:** Deleting the last folder no longer removes the Game Library tile from the home screen. ([#86](https://github.com/ItsJokerZz/nexHEN/issues/86))
-- **PS4:** Highlighting the USB Music Player tile no longer crashes ShellUI (CE-36329-3) when music is on a USB drive. nexHEN's options menu hook didn't pass back the menu item the system returns, and the music player's menu uses it. ([#50](https://github.com/ItsJokerZz/nexHEN/issues/50))
+- **PS4:** Highlighting the USB Music Player tile no longer crashes ShellUI (CE-36329-3) when music is on a USB drive. nexHEN's options menu hook didn't pass back the menu item the system returns, and the music player's menu uses it. ([#50](https://github.com/ItsJokerZz/nexHEN/issues/50), [#120](https://github.com/ItsJokerZz/nexHEN/issues/120))
 - **PS4:** Closing a game, or a game restarting itself (such as Call of Duty: Ghosts going from single player to multiplayer, or Devil May Cry HD Collection starting DMC1), no longer causes a kernel panic while the FPS counter is on. ([#109](https://github.com/ItsJokerZz/nexHEN/issues/109), [#96](https://github.com/ItsJokerZz/nexHEN/issues/96))
+- **PS5:** Title IDs now show on home screen tiles on firmware 5.xx and 6.xx, where turning on **Show Title IDs on Home Screen** changed nothing. Those home screens read the setting through a different part of the system than 4.xx does. ([#124](https://github.com/ItsJokerZz/nexHEN/issues/124))
+- **PS4:** The **★ nexHEN Toolbox** caption is centered under the toolbox icon on the home screen again. It had drifted to the right since the title got wider.
 - **PS4:** On a console that isn't signed in, the toolbox icon on the home screen shows the toolbox caption instead of "Sign in to PlayStation Network and join PlayStation Plus".
 - **PS4:** Title ID labels under home tiles keep the version when the tile isn't selected. Some labels were a few pixels too wide and dropped it.
 - With **Mount USB and External Drives** on, closing a game no longer leaves its sandbox folder behind in `/mnt/sandbox`. The drives are now released the moment the game exits, before the system cleans up the sandbox. Before, the cleanup also looked through the mounted drive and could delete empty folders on it.
@@ -179,19 +181,19 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 
 - Folder actions recognize more title URLs and can be selected even when Check for Update is disabled. Opening a second title's menu quickly no longer suppresses its entries.
 - After a folder refresh, focus follows the selected tile if it moved. Incomplete rows are left intact while the home screen loads, and Game Library and Media Library tiles stay outside custom folders.
-- The folder UI checks that the required Recoil functions are available before using them. On firmware where the home screen has no Recoil, such as 5.10, 9.00 and 9.20, it threw `TypeError: undefined is not a function` on the first render, the system UI crashed while nexHEN loaded, and the toolbox never appeared. ([#42](https://github.com/ItsJokerZz/nexHEN/issues/42), [#40](https://github.com/ItsJokerZz/nexHEN/issues/40), [#57](https://github.com/ItsJokerZz/nexHEN/issues/57), [#71](https://github.com/ItsJokerZz/nexHEN/issues/71), [#72](https://github.com/ItsJokerZz/nexHEN/issues/72))
-- Folders now work on firmware 6.xx and 7.xx, where Add to Folder never appeared in a game's Options menu. ([#44](https://github.com/ItsJokerZz/nexHEN/issues/44), [#38](https://github.com/ItsJokerZz/nexHEN/issues/38), [#51](https://github.com/ItsJokerZz/nexHEN/issues/51))
+- The folder UI checks that the required Recoil functions are available before using them. On firmware where the home screen has no Recoil, such as 5.10, 9.00 and 9.20, it threw `TypeError: undefined is not a function` on the first render, the system UI crashed while nexHEN loaded, and the toolbox never appeared. ([#42](https://github.com/ItsJokerZz/nexHEN/issues/42), [#40](https://github.com/ItsJokerZz/nexHEN/issues/40), [#57](https://github.com/ItsJokerZz/nexHEN/issues/57), [#71](https://github.com/ItsJokerZz/nexHEN/issues/71), [#72](https://github.com/ItsJokerZz/nexHEN/issues/72), [#26](https://github.com/ItsJokerZz/nexHEN/issues/26), [#59](https://github.com/ItsJokerZz/nexHEN/issues/59))
+- Folders now work on firmware 6.xx and 7.xx, where Add to Folder never appeared in a game's Options menu. ([#44](https://github.com/ItsJokerZz/nexHEN/issues/44), [#38](https://github.com/ItsJokerZz/nexHEN/issues/38), [#51](https://github.com/ItsJokerZz/nexHEN/issues/51), [#9](https://github.com/ItsJokerZz/nexHEN/issues/9))
 - The nexHEN entry in the Control Center now appears on firmware 6.xx and 7.xx, where it was left out.
 - Folders now load on firmware 8.xx, where the home screen is built differently and nexHEN never reached it, so Add to New Folder was missing. ([#80](https://github.com/ItsJokerZz/nexHEN/issues/80))
 - Web app tiles, such as a payload manager or an exploit host, now open from inside a folder. Before, folders gave every title the game launch link, so these tiles failed with CE-105573-3 there while working from the home screen. ([#82](https://github.com/ItsJokerZz/nexHEN/issues/82))
-- The home row no longer grows past the number of tiles the system can show. Extra folders used to push the Game Library tile off the row and leave its name drawn over the folders; now the oldest games that aren't in a folder make room instead, and stay in the Game Library. ([#74](https://github.com/ItsJokerZz/nexHEN/issues/74), [#76](https://github.com/ItsJokerZz/nexHEN/issues/76))
+- The home row no longer grows past the number of tiles the system can show. Extra folders used to push the Game Library tile off the row and leave its name drawn over the folders; now the oldest games that aren't in a folder make room instead, and stay in the Game Library. ([#74](https://github.com/ItsJokerZz/nexHEN/issues/74), [#76](https://github.com/ItsJokerZz/nexHEN/issues/76), [#55](https://github.com/ItsJokerZz/nexHEN/issues/55))
 - Games put in a folder no longer leave the home row short. On firmware 6.xx and later, games that had moved to the Game Library because the row was full come back to fill the free spots.
 
 ### Loading (PS5)
 
 - Loading into the system UI no longer logs "Could not inject into SceShellUI" when it actually worked.
 - When nexHEN can't confirm it loaded into the system UI, it checks whether it actually started before doing anything else. If it did, it is kept rather than loaded a second time. If it didn't, nexHEN tries again up to three times, 5 seconds apart.
-- nexHEN now loads into the system UI on firmware 3.xx, where it used to give up and leave no toolbox. That firmware has an older version of the function nexHEN uses to open the toolbox and folder pages, and nexHEN now uses it there.
+- nexHEN now loads into the system UI on firmware 3.xx, where it used to give up and leave no toolbox. That firmware has an older version of the function nexHEN uses to open the toolbox and folder pages, and nexHEN now uses it there. ([#58](https://github.com/ItsJokerZz/nexHEN/issues/58))
 - Notifications stay queued for up to 5 minutes instead of 30 seconds, so a busy notification queue on 13.60 no longer drops them or shows them late. ([#73](https://github.com/ItsJokerZz/nexHEN/issues/73))
 
 ### Payloads and services (PS4)
@@ -282,7 +284,7 @@ Itemzflow now works on PS5, folders on PS5 are far more reliable, and packages n
 
 ### Packages
 
-- Packages in the root of a USB or external drive now show up, not just those in its `pkgs` folder. Each drive's page in the Package Installer lists both.
+- Packages in the root of a USB or external drive now show up, not just those in its `pkgs` folder. Each drive's page in the Package Installer lists both. ([#31](https://github.com/ItsJokerZz/nexHEN/issues/31))
 - **PS4:** A failed install now clears its entry from the system Downloads list, so retrying the same package no longer fails with error 0x80990086. ([#1](https://github.com/ItsJokerZz/nexHEN/issues/1))
 - **PS4:** If a package is still stuck in the system Downloads list from an earlier attempt, the installer removes that entry and tries again instead of failing with 0x80990086.
 
