@@ -927,10 +927,24 @@ struct held_plugins {
   intptr_t scratch = 0;
   std::vector<started_plugin> started;
   bool settle = false;
+  bool closed = false;
 #ifdef __PROSPERO__
   entry_stub *stub = nullptr;
 #endif
 };
+
+static bool closed_while(const process_info &game, held_plugins &held,
+                         const std::string &path, const PluginCall &call) {
+  if (call.failure != PluginFailure::TimedOut ||
+      same_instance(get_process(game.process_id), game))
+    return false;
+
+  held.closed = true;
+  hen_log(FAIL, "[Plugins] %s closed while %s was starting at its entry",
+          game.tid.c_str(), path.c_str());
+
+  return true;
+}
 
 static bool held_call(const process_info &game, held_plugins &held,
                       intptr_t function, const std::string *text,
@@ -1080,6 +1094,9 @@ static void start_held(const process_info &game,
       continue;
     }
 
+    if (closed_while(game, held, path, plugin.call))
+      break;
+
     log_plugin_call("entry load", path, pid, plugin.call);
 
     if (plugin.call.failure == PluginFailure::TimedOut)
@@ -1095,6 +1112,10 @@ static void enter_held(const process_info &game, held_plugins &held) {
 
   for (started_plugin &plugin : held.started) {
     enter_plugin(game, held, plugin.handle, plugin.call);
+
+    if (closed_while(game, held, *plugin.path, plugin.call))
+      break;
+
     log_plugin_call("entry load", *plugin.path, pid, plugin.call);
 
     if (plugin.call.failure == PluginFailure::TimedOut)
@@ -1243,10 +1264,16 @@ static bool load_before_main(const process_info &game,
 
   entry_release(stop);
 #ifdef __PROSPERO__
+  if (held.closed)
+    stub.gate = 0;
+
   stub_leave(stub);
 #endif
 
   held_until = uptime_ms() + hold_grace_ms;
+
+  if (held.closed)
+    return true;
 
   hen_log(INFO, "[Plugins] PID %d released %lld ms after launch", pid,
           (long long)process_age_ms(game));
@@ -1254,69 +1281,6 @@ static bool load_before_main(const process_info &game,
   loaded = true;
 
   return true;
-}
-
-static constexpr uint64_t restart_window_ms = 5000;
-static constexpr int restart_limit = 2;
-
-struct restart_guard {
-  std::string tid;
-  int64_t stamp = 0;
-  uint64_t released = 0;
-  int quick = 0;
-  bool blocked = false;
-};
-
-static restart_guard entry_guard;
-
-static int64_t plugins_stamp(const std::vector<std::string> &paths) {
-  int64_t stamp = 0;
-
-  for (const std::string &path : paths) {
-    struct stat info {};
-
-    if (!stat(path.c_str(), &info))
-      stamp += (int64_t)info.st_mtime + (int64_t)info.st_size;
-  }
-
-  return stamp;
-}
-
-static bool entry_allowed(const process_info &game,
-                          const std::vector<std::string> &paths) {
-  restart_guard &guard = entry_guard;
-  const int64_t stamp = plugins_stamp(paths);
-
-  if (guard.tid != game.tid || guard.stamp != stamp) {
-    guard = {};
-    guard.tid = game.tid;
-    guard.stamp = stamp;
-  } else if (guard.released &&
-             uptime_ms() - guard.released < restart_window_ms) {
-    guard.quick++;
-  } else {
-    guard.quick = 0;
-  }
-
-  guard.released = 0;
-
-  if (guard.blocked)
-    return false;
-
-  if (guard.quick < restart_limit)
-    return true;
-
-  guard.blocked = true;
-  hen_log(WARN,
-          "[Plugins] %s restarted itself %d times right after its plugins "
-          "loaded at its entry; they load after start-up for this game until "
-          "a plugin file changes",
-          game.tid.c_str(), guard.quick);
-  notify("%s kept restarting with its plugins loaded at start-up; they now "
-         "load a moment later",
-         game.tid.c_str());
-
-  return false;
 }
 
 static void early_load(const process_info &game) {
@@ -1348,12 +1312,8 @@ static void early_load(const process_info &game) {
   for (const std::string &path : paths)
     loads.push_back(spoof.path_for(path, game.tid));
 
-  if (entry_allowed(game, paths) && load_before_main(game, loads, loaded)) {
-    if (loaded)
-      entry_guard.released = uptime_ms();
-
+  if (load_before_main(game, loads, loaded))
     return;
-  }
 
   if (holding) {
     hen_log(WARN,
