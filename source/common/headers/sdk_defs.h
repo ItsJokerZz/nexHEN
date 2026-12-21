@@ -247,11 +247,11 @@ extern "C" {
 
 #ifdef __PROSPERO__
 int sceAppInstUtilInitialize(void);
-int sceAppInstUtilInstallByPackage(
-    struct SceAppInstallMetaInfo *, struct SceAppInstallPkgInfo *,
-    struct SceAppInstallPlayGoInfo *);
-int sceAppInstUtilGetInstallStatus(
-    const char *, struct SceAppInstallStatusInstalled *);
+int sceAppInstUtilInstallByPackage(struct SceAppInstallMetaInfo *,
+                                   struct SceAppInstallPkgInfo *,
+                                   struct SceAppInstallPlayGoInfo *);
+int sceAppInstUtilGetInstallStatus(const char *,
+                                   struct SceAppInstallStatusInstalled *);
 int sceAppInstUtilPauseInstall(const char *);
 int sceAppInstUtilResumeInstall(const char *);
 int sceAppInstUtilCancelInstall(const char *);
@@ -264,7 +264,8 @@ struct SceSslData {
 typedef int (*sceNetInitFn)(void);
 typedef int (*sceNetPoolCreateFn)(const char *, int, int);
 typedef int (*sceNetResolverCreateFn)(const char *, int, int);
-typedef int (*sceNetResolverStartNtoaFn)(int, const char *, uint32_t *, uint32_t, int, int);
+typedef int (*sceNetResolverStartNtoaFn)(int, const char *, uint32_t *,
+                                         uint32_t, int, int);
 typedef int (*sceNetResolverDestroyFn)(int);
 typedef int (*sceSslInitFn)(size_t);
 typedef int (*sceHttpInitFn)(int, int, size_t);
@@ -288,21 +289,25 @@ typedef int (*sceHttpSetResolveTimeOutFn)(int, uint32_t);
 typedef int (*sceHttpSetConnectTimeOutFn)(int, uint32_t);
 typedef int (*sceHttpSetSendTimeOutFn)(int, uint32_t);
 typedef int (*sceHttpSetRecvTimeOutFn)(int, uint32_t);
-typedef int (*sceHttpsLoadCertFn)(int, int, const struct SceSslData **, const struct SceSslData *,
-                   const struct SceSslData *);
+typedef int (*sceHttpsLoadCertFn)(int, int, const struct SceSslData **,
+                                  const struct SceSslData *,
+                                  const struct SceSslData *);
 
 #ifdef __ORBIS__
 typedef int (*sceBgftServiceInitFn)(struct BgftHeap *);
 typedef int (*sceBgftServiceTermFn)(void);
-typedef int (*sceBgftServiceIntDownloadRegisterTaskByStorageExFn)(struct BgftParamEx *, int *);
-typedef int (*sceBgftServiceIntDebugDownloadRegisterPkgFn)(struct BgftParam *, int *);
+typedef int (*sceBgftServiceIntDownloadRegisterTaskByStorageExFn)(
+    struct BgftParamEx *, int *);
+typedef int (*sceBgftServiceIntDebugDownloadRegisterPkgFn)(struct BgftParam *,
+                                                           int *);
 typedef int (*sceBgftServiceDownloadStartTaskFn)(int);
 typedef int (*sceBgftServiceDownloadGetProgressFn)(int, struct BgftProgress *);
 typedef int (*sceBgftServiceDownloadPauseTaskFn)(int);
 typedef int (*sceBgftServiceDownloadResumeTaskFn)(int);
 typedef int (*sceBgftServiceDownloadStopTaskFn)(int);
 typedef int (*sceBgftServiceIntDownloadUnregisterTaskFn)(int);
-typedef int (*sceBgftServiceDownloadFindTaskByContentIdFn)(const char *, int, int *);
+typedef int (*sceBgftServiceDownloadFindTaskByContentIdFn)(const char *, int,
+                                                           int *);
 #endif
 
 #ifdef __PROSPERO__
@@ -382,6 +387,7 @@ int sceLncUtilLaunchApp(const char *title_id, const char *argv[],
                         struct lnc_app_param *param);
 
 int sceSystemStateMgrGetCurrentState(void);
+int sceSystemStateMgrTurnOff(void);
 
 int sceUserServiceInitialize(struct user_service_param *param);
 int sceUserServiceGetForegroundUser(int *userId);

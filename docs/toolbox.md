@@ -47,13 +47,13 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
   - **Running Processes**: the system processes that are running, such as ShellUI, with how many plugins each has loaded; open one and press a plugin to load or unload it in that process
   - A page for each folder with plugins, such as **nexHEN Plugins** (`/data/nexHEN/plugins`) or `/data/GoldHEN/plugins`; with a game running, press a plugin to load or unload it. ELF plugins stay loaded until the game closes
 - **Cheats & Patches**: the cheats for the running game; press one to turn it on or off, switch cheat files with L1 and R1
+  - **Patches**: the patches for the game's installed version, in the format of illusionyy's [ps-patch-system](https://github.com/illusionyy/ps-patch-system); press one to turn it on or off. It applies the next time the game starts and stays applied in that game until it closes. Turning it off stops it being applied the next time the game starts; it does not undo it in the running game. Opened from a game's options menu, this shows that game's patches, running or not
+    - **Download Patches**: the latest patches from the Patch Source, into its own folder in `/data/nexHEN/patches`. Downloading from one source removes the patches downloaded from the other
+    - **Patch Source**: illusionyy ([PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch)) or [shadPS4](https://github.com/shadps4-emu/ps4_cheats). From illusionyy, the PS4 keeps the PS4 patches and the PS5 keeps the patches for both consoles; shadPS4 has PS4 patches only
   - **Download Cheats**: shown while a game is running; the latest cheats for that game, saved in a folder for the Cheat Source, such as `/data/nexHEN/cheats/GoldHEN`. Cheats already in any other `cheats` folder, such as `/data/GoldHEN/cheats`, are read too
   - **Download All Cheats**: shown when no game is running; every cheat there is
   - While cheats, patches or an update download, their row shows a progress bar with how much has been downloaded, the speed and the percentage
   - **Cheat Source**: etaHEN, GoldHEN, OnionHEN (the HEN Cheats Collection) or [shadPS4](https://github.com/shadps4-emu/ps4_cheats). The PS4 skips PS5 titles; the PS5 gets cheats for both consoles
-  - **Patches**: the patches for the game's installed version, in the format of illusionyy's [ps-patch-system](https://github.com/illusionyy/ps-patch-system); press one to turn it on or off. It applies the next time the game starts and stays applied in that game until it closes. Turning it off stops it being applied the next time the game starts; it does not undo it in the running game. Opened from a game's options menu, this shows that game's patches, running or not
-    - **Download Patches**: the latest patches from the Patch Source, into its own folder in `/data/nexHEN/patches`. Downloading from one source removes the patches downloaded from the other
-    - **Patch Source**: illusionyy ([PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch)) or [shadPS4](https://github.com/shadps4-emu/ps4_cheats). From illusionyy, the PS4 keeps the PS4 patches and the PS5 keeps the patches for both consoles; shadPS4 has PS4 patches only
 - **Configuration**: [Services](#services), [Game Overlay](#game-overlay), [System](#system), [Date and Time](#date-and-time), [Controller Shortcuts](#controller-shortcuts)
 - **Debug Settings**: the console's own debug settings, behind a one-time warning, with a **nexHEN** section at the top
 - **Update nexHEN**: asks **NIGHTLY** or **RELEASE**, remembers the choice in **Nightly Builds**, then downloads `nexHEN-PS4.elf` or `nexHEN-PS5.elf` from the latest nightly build (through [nightly.link](https://nightly.link)) or the latest GitHub release and loads it only when its version and build are newer than the running one (needs the ELF Loader on)
@@ -108,6 +108,7 @@ A switch for each service in the [service list](features.md#services); each one 
 | Eject Disc on Load | Ejects the disc nexHEN was loaded from |
 | 120Hz for PS4 Games | PS5 only: asks the display for 120Hz when a PS4 game starts. A notification says whether it worked |
 | Extra Memory for PS4 Games | PS5 only: when on, gives a PS4 game all the extra memory the kernel allows when it starts (about 5.7 GB on 4.03, 256 MB of it as flexible memory); off by default |
+| Turn Off Instead of Rest Mode | The console turns off whenever it would go into rest mode, from the power menu or the rest timer. Off by default |
 | Remote Play | Pair a phone, PC or handheld with the console |
 | Debug Menu | Off, Mini Menu or Full Menu of the console's own debug menu |
 
@@ -141,6 +142,7 @@ The console's own debug settings, behind a one-time warning. A **nexHEN** sectio
 | Debug Logs | Writes detailed debug lines to the logs; off keeps the logs short. On by default |
 | Nightly Builds | Updates install the latest nightly build instead of the latest release. **Update nexHEN** turns it on or off to match the channel you pick. Off by default |
 | Auto Update | The first time nexHEN loads after a boot, a newer build of the chosen channel is downloaded and installed; off only shows a notification. On by default |
+| Disable Rest Mode Support | When the console wakes from rest, nexHEN unloads: ShellUI is left stock and the daemon exits. Off by default |
 | Dump System UI Bundles | **PS5:** runs [rnps-dumper](https://github.com/ps-payload-dev/rnps-dumper), which decrypts every system UI bundle to `/data/rnps_dumps/`; a notification says when it is done |
 | Log Registry Reads | **PS5:** logs every registry key ShellUI reads; off again the next time nexHEN loads |
 | Debug Notifications | **PS5:** off hides the "Debug:" notifications payloads send and writes them to the ShellUI log instead, from the start of every load |

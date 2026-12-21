@@ -170,6 +170,7 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | `datetime.auto` | Update at Startup: `0` Off, `1` On | `0` |
 | `video.120hz` | 120Hz for PS4 Games, PS5 only | `false` |
 | `memory.ps4_games` | Extra Memory for PS4 Games, PS5 only: gives a PS4 game all the extra direct memory the kernel allows, and more flexible memory, when it starts | `false` |
+| `power.skip_rest` | Turn Off Instead of Rest Mode | `false` |
 
 ### [general.debug]
 
@@ -184,6 +185,7 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | `debug_logs` | Debug Logs: writes detailed debug lines to the logs; turn it off to keep the logs short | `true` |
 | `nightly` | Nightly Builds: updates and the update check use the latest build of the nightly branch instead of the latest release; set by the choice in **Update nexHEN** | `false` |
 | `auto_update` | Auto Update: the first time nexHEN loads after a boot, a newer build of the chosen channel is downloaded and installed; `false` only shows a notification | `true` |
+| `no_rest` | Disable Rest Mode Support: when the console wakes from rest, nexHEN unloads; ShellUI is left stock and the daemon exits | `false` |
 
 ### [general.home_screen]
 

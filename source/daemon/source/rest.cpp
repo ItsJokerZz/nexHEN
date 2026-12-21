@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "config.h"
 #include "daemon.h"
 #include "errors.h"
 #include "hooks.h"
@@ -37,6 +38,7 @@ static constexpr int64_t kSuspendGapSeconds = 20;
 
 static std::atomic_bool resting{false};
 static std::atomic<int64_t> resting_since{0};
+static bool turn_off_asked = false;
 
 static int64_t uptime_seconds() {
   struct timespec now {};
@@ -187,8 +189,27 @@ void prepare_for_rest(const char *why) {
 #endif
 }
 
+static void turn_off_instead() {
+  if (turn_off_asked || !config_enabled("power.skip_rest"))
+    return;
+
+  turn_off_asked = true;
+
+  const int result = sceSystemStateMgrTurnOff();
+
+  if (result)
+    hen_log(ERROR,
+            "[Rest] Turn Off Instead of Rest Mode could not turn the "
+            "console off: %s",
+            sce_error(result).c_str());
+  else
+    hen_log(INFO, "[Rest] Turn Off Instead of Rest Mode is on; turning the "
+                  "console off");
+}
+
 static void resume_after_rest(const char *why) {
   resting = false;
+  turn_off_asked = false;
   hen_log(INFO, "[Rest] %s; resuming", why);
 
 #ifdef __ORBIS__
@@ -232,6 +253,7 @@ static void *rest_watch(void *) {
     if (rest_state(state)) {
       rested = true;
       awake_since = 0;
+      turn_off_instead();
       prepare_for_rest("The console is going to rest");
     } else if (resting && !rested) {
       if (now - resting_since > kNeverRestedSeconds) {
@@ -246,6 +268,14 @@ static void *rest_watch(void *) {
           (user_signed_in() || now - awake_since >= kAwakeUserWaitSeconds)) {
         rested = false;
         awake_since = 0;
+
+        if (config_enabled("debug.no_rest")) {
+          hen_log(INFO, "[Rest] The console is awake; Disable Rest Mode "
+                        "Support is on, so ShellUI is left stock and the "
+                        "daemon unloads");
+          _exit(0);
+        }
+
         resume_after_rest("The console is awake");
       }
     } else {

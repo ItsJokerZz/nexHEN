@@ -535,6 +535,8 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     ipc_send(SET_SETTING, {"debug.nightly"});
   } else if (id == "id_config_debug_auto_update") {
     ipc_send(SET_SETTING, {"debug.auto_update"});
+  } else if (id == "id_config_debug_no_rest") {
+    ipc_send(SET_SETTING, {"debug.no_rest"});
   } else if (id == "id_config_debug_inject_shellui") {
     ipc_send(SET_SETTING, {"debug.inject_shellui"});
 #ifdef __PROSPERO__
@@ -546,6 +548,8 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     ipc_send(SET_SETTING, {"video.120hz"});
   } else if (id == "id_config_memory_ps4_games") {
     ipc_send(SET_SETTING, {"memory.ps4_games"});
+  } else if (id == "id_config_power_skip_rest") {
+    ipc_send(SET_SETTING, {"power.skip_rest"});
   } else if (id == "id_config_debug_log_regmgr") {
     ipc_send(SET_SETTING, {"debug.log_regmgr"});
     log_regmgr_keys = config_enabled("debug.log_regmgr");
@@ -715,6 +719,8 @@ int on_pre_create_detour(MonoObject *Instance, MonoObject *element) {
     enabled = config_enabled("debug.nightly");
   else if (id == "id_config_debug_auto_update")
     enabled = config_enabled("debug.auto_update");
+  else if (id == "id_config_debug_no_rest")
+    enabled = config_enabled("debug.no_rest");
   else if (id == "id_config_debug_inject_shellui")
     enabled = config_enabled("debug.inject_shellui");
 #ifdef __PROSPERO__
@@ -722,6 +728,8 @@ int on_pre_create_detour(MonoObject *Instance, MonoObject *element) {
     enabled = config_enabled("video.120hz");
   else if (id == "id_config_memory_ps4_games")
     enabled = config_enabled("memory.ps4_games");
+  else if (id == "id_config_power_skip_rest")
+    enabled = config_enabled("power.skip_rest");
   else if (id == "id_config_debug_log_regmgr")
     enabled = config_enabled("debug.log_regmgr");
   else if (id == "id_config_debug_debug_notis")

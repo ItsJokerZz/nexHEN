@@ -17,6 +17,13 @@ along with this program; see the file COPYING. If not, see
 -->
 <toolbox>
   <setting_list id="id_cheats" title="Cheats &amp; Patches" detail="Cheats and patches for your games, and their downloads" icon="cheats">
+    <setting_list id="id_patches" title="Patches" detail="Game patches that apply when the game starts" icon="cheats">
+      <button id="id_dl_patches" title="Download Patches" detail="Gets the latest game patches" icon="download"/>
+      <list id="id_config_patches_source" title="Patch Source" detail="Where patch downloads come from">
+        <list_item id="id_config_patches_source_illusionyy" title="illusionyy"/>
+        <list_item id="id_config_patches_source_shadps4" title="shadPS4"/>
+      </list>
+    </setting_list>
     <button id="id_dl_cheats" title="Download Cheats" detail="Gets the latest cheats for the running game" icon="download" when="game"/>
     <button id="id_dl_all_cheats" title="Download All Cheats" detail="Gets the cheats for every game" icon="download_all" when="no_game"/>
     <list id="id_config_cheats_source" title="Cheat Source" detail="Where cheat downloads come from">
@@ -25,12 +32,5 @@ along with this program; see the file COPYING. If not, see
       <list_item id="id_config_cheats_source_onionhen" title="OnionHEN"/>
       <list_item id="id_config_cheats_source_shadps4" title="shadPS4"/>
     </list>
-    <setting_list id="id_patches" title="Patches" detail="Game patches that apply when the game starts" icon="cheats">
-      <button id="id_dl_patches" title="Download Patches" detail="Gets the latest game patches" icon="download"/>
-      <list id="id_config_patches_source" title="Patch Source" detail="Where patch downloads come from">
-        <list_item id="id_config_patches_source_illusionyy" title="illusionyy"/>
-        <list_item id="id_config_patches_source_shadps4" title="shadPS4"/>
-      </list>
-    </setting_list>
   </setting_list>
 </toolbox>
