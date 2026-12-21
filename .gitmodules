@@ -10,10 +10,6 @@
 	path = assets/deps/NineS
 	url = https://github.com/ps-payload-dev/NineS.git
 	shallow = true
-[submodule "elfldr"]
-	path = assets/deps/elfldr
-	url = https://github.com/ps-payload-dev/elfldr-nxg.git
-	shallow = true
 [submodule "minhook"]
 	path = assets/deps/minhook
 	url = https://github.com/TsudaKageyu/minhook.git
@@ -34,4 +30,40 @@
 [submodule "xz-embedded"]
 	path = assets/deps/xz-embedded
 	url = https://github.com/tukaani-project/xz-embedded.git
+	shallow = true
+[submodule "binldr"]
+	path = assets/deps/binldr
+	url = https://github.com/ps-payload-dev/binldr.git
+	shallow = true
+[submodule "rpcsrv"]
+	path = assets/deps/rpcsrv
+	url = https://github.com/ps-payload-dev/rpcsrv.git
+	shallow = true
+[submodule "rnps-dumper"]
+	path = assets/deps/rnps-dumper
+	url = https://github.com/ps-payload-dev/rnps-dumper.git
+	shallow = true
+[submodule "elfldr-nxg"]
+	path = assets/deps/elfldr-nxg
+	url = https://github.com/ps-payload-dev/elfldr-nxg.git
+	shallow = true
+[submodule "ftpsrv-nxg"]
+	path = assets/deps/ftpsrv-nxg
+	url = https://github.com/ps-payload-dev/ftpsrv-nxg.git
+	shallow = true
+[submodule "klogsrv-nxg"]
+	path = assets/deps/klogsrv-nxg
+	url = https://github.com/ps-payload-dev/klogsrv-nxg.git
+	shallow = true
+[submodule "gdbsrv-nxg"]
+	path = assets/deps/gdbsrv-nxg
+	url = https://github.com/ps-payload-dev/gdbsrv-nxg.git
+	shallow = true
+[submodule "websrv-nxg"]
+	path = assets/deps/websrv-nxg
+	url = https://github.com/ps-payload-dev/websrv-nxg.git
+	shallow = true
+[submodule "shsrv-nxg"]
+	path = assets/deps/shsrv-nxg
+	url = https://github.com/ps-payload-dev/shsrv-nxg.git
 	shallow = true

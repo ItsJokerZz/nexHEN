@@ -52,14 +52,6 @@ log_progress() { log_step INFO "" "$1" "$CYAN"; }
 DEPS="$ROOT/assets/deps"
 DEPS_HOST="${DEPS_HOST:-https://github.com}"
 JSON_RELEASES="https://github.com/nlohmann/json/releases"
-BINLDR_REPO="${BINLDR_REPO:-ps-payload-dev/binldr}"
-FTPSRV_REPO="${FTPSRV_REPO:-ps-payload-dev/ftpsrv-nxg}"
-KLOGSRV_REPO="${KLOGSRV_REPO:-ps-payload-dev/klogsrv-nxg}"
-GDBSRV_REPO="${GDBSRV_REPO:-ps-payload-dev/gdbsrv-nxg}"
-WEBSRV_REPO="${WEBSRV_REPO:-ps-payload-dev/websrv-nxg}"
-SHSRV_REPO="${SHSRV_REPO:-ps-payload-dev/shsrv-nxg}"
-RPCSRV_REPO="${RPCSRV_REPO:-ps-payload-dev/rpcsrv}"
-RNPS_DUMPER_REPO="${RNPS_DUMPER_REPO:-ps-payload-dev/rnps-dumper}"
 KSTUFF_NG_REPO="EchoStretch/kstuff-ng"
 
 HOST_STATE=""
@@ -117,7 +109,7 @@ stamp_path() {
 deps_state() {
     local dir state=""
 
-    for dir in "${PTRACE_DIR:-$DEPS/lib-ptrace}" "${ELFLDR_DIR:-$DEPS/elfldr}" "${NINES_DIR:-$DEPS/NineS}"; do
+    for dir in "${PTRACE_DIR:-$DEPS/lib-ptrace}" "${ELFLDR_DIR:-$DEPS/elfldr-nxg}" "${NINES_DIR:-$DEPS/NineS}"; do
         state+="$(git -C "$dir" rev-parse --short HEAD 2> /dev/null) "
     done
 
@@ -299,14 +291,14 @@ fetch_hde() {
 }
 
 fetch_elfldr() {
-    fetch_latest elfldr headers/notify.h "${ELFLDR_DIR-}" || return 1
+    fetch_latest elfldr-nxg headers/notify.h "${ELFLDR_DIR-}" || return 1
 
     if [ -n "${ELFLDR_LOCAL_DIR-}" ]; then
         log_info "Copying the local elfldr from $ELFLDR_LOCAL_DIR"
         (cd "$ELFLDR_LOCAL_DIR" && tar --exclude=.git --exclude=build --exclude=deps --exclude=stress-test -cf - .) |
-            (cd "$DEPS/elfldr" && tar -xmf -) || return 1
-        rm -rf "$DEPS/elfldr/build"
-        find "$DEPS/elfldr" -type f \( -name '*.c' -o -name '*.h' -o -name 'Makefile*' \) -not -path '*/.git/*' -exec sed -i 's/\r$//' {} +
+            (cd "$DEPS/elfldr-nxg" && tar -xmf -) || return 1
+        rm -rf "$DEPS/elfldr-nxg/build"
+        find "$DEPS/elfldr-nxg" -type f \( -name '*.c' -o -name '*.h' -o -name 'Makefile*' \) -not -path '*/.git/*' -exec sed -i 's/\r$//' {} +
     fi
 }
 
@@ -332,7 +324,7 @@ local_revision() {
 }
 
 make_service() (
-    name="$1"; url="$2"; makefile="$3"; goal="$4"; destination="$PWD/$5"; source_dir="$6"; deps_mode="$7"
+    name="$1"; makefile="$2"; goal="$3"; destination="$PWD/$4"; source_dir="$5"; deps_mode="$6"
     temp_dir="$(mktemp -d)" || exit 1
     trap 'rm -rf -- "$temp_dir"' EXIT
 
@@ -344,8 +336,8 @@ make_service() (
         git -C "$temp_dir/source" init -q &&
             git -C "$temp_dir/source" add -A > /dev/null &&
             git -C "$temp_dir/source" -c user.name=build -c user.email=build@localhost commit -q -m "local source" || exit 1
-    elif ! git clone --quiet --depth 1 "$url" "$temp_dir/source"; then
-        log_error "Could not download $url"
+    elif ! git clone --quiet --no-hardlinks "$DEPS/$name" "$temp_dir/source"; then
+        log_error "Could not copy assets/deps/$name"
         exit 1
     fi
 
@@ -353,8 +345,8 @@ make_service() (
     make_args=()
 
     case "$deps_mode" in
-        env) make_env=("DEPS_DIR=$DEPS") ;;
-        arg) make_args=("DEPS_DIR=$DEPS") ;;
+        env) make_env=("DEPS_DIR=$DEPS" "ELFLDR_DIR=${ELFLDR_DIR:-$DEPS/elfldr-nxg}") ;;
+        arg) make_args=("DEPS_DIR=$DEPS" "ELFLDR_DIR=${ELFLDR_DIR:-$DEPS/elfldr-nxg}") ;;
     esac
 
     env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL "${make_env[@]}" \
@@ -365,21 +357,21 @@ make_service() (
     }
 
     install_asset "$temp_dir/source/$goal" "$destination" || {
-        log_error "Could not install $5"
+        log_error "Could not install $4"
         exit 1
     }
 )
 
 build_service() {
-    local name="$1" repo="$2" makefile="$3" goal="$4" source_dir="${5-}" deps_mode="${6-}"
-    local asset="$ASSET_DIR/$name.elf" url="$DEPS_HOST/$repo.git" revision state
+    local name="$1" makefile="$2" goal="$3" source_dir="${4-}" deps_mode="${5-}"
+    local asset="$ASSET_DIR/${name%-nxg}.elf" revision state
 
     if [ -n "$source_dir" ]; then
         revision="local-$(local_revision "$source_dir")"
-    elif remote_head "$url"; then
-        revision="$REMOTE_HEAD"
+    elif fetch_latest "$name" "$makefile"; then
+        revision="$(git -C "$DEPS/$name" rev-parse HEAD 2> /dev/null)"
     else
-        keep_existing "$asset" "Could not check $name against $url"
+        keep_existing "$asset" "Could not get assets/deps/$name"
         return
     fi
 
@@ -392,7 +384,7 @@ build_service() {
 
     log_progress "Building $name ${revision:0:12}${source_dir:+ from $source_dir}..."
 
-    if ! make_service "$name" "$url" "$makefile" "$goal" "$asset" "$source_dir" "$deps_mode"; then
+    if ! make_service "$name" "$makefile" "$goal" "$asset" "$source_dir" "$deps_mode"; then
         keep_existing "$asset" "Could not build $name"
         return
     fi
@@ -404,19 +396,19 @@ build_service() {
 build_services() {
     local console="$1"
 
-    build_service ftpsrv "$FTPSRV_REPO" "Makefile.$console" "build/$console/ftpsrv_nxg-$console.elf" &&
-        build_service klogsrv "$KLOGSRV_REPO" "Makefile.$console" "build/$console/klogsrv_nxg-$console.elf" &&
-        build_service websrv "$WEBSRV_REPO" "Makefile.$console" "build/$console/websrv_nxg-$console.elf" "" env &&
-        build_service shsrv "$SHSRV_REPO" "Makefile.$console" "build/$console/shsrv_nxg-$console.elf" "${SHSRV_LOCAL_DIR-}" env &&
-        build_service rpcsrv "$RPCSRV_REPO" "Makefile.$console" "build/$console/rpcsrv-$console.elf" &&
-        build_service gdbsrv "$GDBSRV_REPO" "Makefile.$console" "build/$console/gdbsrv_nxg-$console.elf"
+    build_service ftpsrv-nxg "Makefile.$console" "build/$console/ftpsrv_nxg-$console.elf" &&
+        build_service klogsrv-nxg "Makefile.$console" "build/$console/klogsrv_nxg-$console.elf" &&
+        build_service websrv-nxg "Makefile.$console" "build/$console/websrv_nxg-$console.elf" "" env &&
+        build_service shsrv-nxg "Makefile.$console" "build/$console/shsrv_nxg-$console.elf" "${SHSRV_LOCAL_DIR-}" env &&
+        build_service rpcsrv "Makefile.$console" "build/$console/rpcsrv-$console.elf" &&
+        build_service gdbsrv-nxg "Makefile.$console" "build/$console/gdbsrv_nxg-$console.elf"
 }
 
 build_elfldr() {
     local console="$1" elfldr_dir ptrace_dir make_log entry artifact destination
     shift
 
-    elfldr_dir="$(cd "${ELFLDR_DIR:-$DEPS/elfldr}" && pwd)" || return 1
+    elfldr_dir="$(cd "${ELFLDR_DIR:-$DEPS/elfldr-nxg}" && pwd)" || return 1
     ptrace_dir="$(cd "${PTRACE_DIR:-$DEPS/lib-ptrace}" && pwd)" || return 1
     make_log="$(mktemp)" || return 1
 
@@ -505,7 +497,7 @@ require_assets() {
 
 prerequisites_ps4() {
     build_elfldr ps4 build/ps4/elfldr_nxg-ps4.bin:elfldr-ps4.bin build/ps4/elfldr_nxg-ps4.elf:elfldr-ps4.elf &&
-        build_service binldr "$BINLDR_REPO" Makefile.ps4 build/binldr.elf "" arg &&
+        build_service binldr Makefile.ps4 build/binldr.elf "" arg &&
         build_services ps4 &&
         require_assets elfldr-ps4.bin elfldr-ps4.elf binldr.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf \
             rpcsrv.elf gdbsrv.elf
@@ -514,7 +506,7 @@ prerequisites_ps4() {
 prerequisites_ps5() {
     build_elfldr ps5 build/ps5/elfldr_nxg-ps5.elf:elfldr-ps5.elf &&
         build_services ps5 &&
-        build_service rnps-dumper "$RNPS_DUMPER_REPO" Makefile bin/rnps-dumper-ps5.elf &&
+        build_service rnps-dumper Makefile bin/rnps-dumper-ps5.elf &&
         FORCE=0 fetch_release "$KSTUFF_NG_REPO" kstuff.elf "$ASSET_DIR/kstuff-ng.elf" &&
         require_assets elfldr-ps5.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf rpcsrv.elf gdbsrv.elf \
             rnps-dumper.elf kstuff-ng.elf

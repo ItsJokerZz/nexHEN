@@ -24,7 +24,7 @@ XZ_DIR ?= $(DEPS_DIR)/xz-embedded
 MINHOOK_DIR ?= $(DEPS_DIR)/minhook
 TINYAES_DIR ?= $(DEPS_DIR)/tiny-aes
 ZLIB_DIR ?= $(DEPS_DIR)/zlib
-ELFLDR_DIR ?= $(DEPS_DIR)/elfldr
+ELFLDR_DIR ?= $(DEPS_DIR)/elfldr-nxg
 KSTUFF_DIR ?= $(DEPS_DIR)/ps4-kstuff
 NINES_DIR ?= $(DEPS_DIR)/NineS
 
