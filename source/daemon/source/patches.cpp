@@ -748,10 +748,10 @@ const char *apply_line(const patch_target &target, const game_patch &patch,
     const uintptr_t image =
         patch.image_base.empty()
             ? 0x400000
-            : strtoull(patch.image_base.c_str(), nullptr, 0);
+            : strtoull(patch.image_base.c_str(), nullptr, 16);
 
     address =
-        target.base + (strtoull(line.address.c_str(), nullptr, 0) - image);
+        target.base + (strtoull(line.address.c_str(), nullptr, 16) - image);
   }
 
   if (trimmed(value).empty())
