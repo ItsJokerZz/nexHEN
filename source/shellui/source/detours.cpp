@@ -76,7 +76,29 @@ static bool detour_mono_method(MonoImage *image, const char *namesp,
   return true;
 }
 
+static int (*registry_get_int_orig)(uint32_t, int *) = nullptr;
+
+static int registry_get_int_detour(uint32_t key, int *value) {
+  if (key == REGMGR_KEY_HOME_TITLE_IDS &&
+      show_title_ids.load(std::memory_order_relaxed)) {
+    if (value)
+      *value = 1;
+
+    return 0;
+  }
+
+  return registry_get_int_orig(key, value);
+}
+
 static void hook_title_id_setting() {
+  MonoImage *registry = get_dll_image("Sce.Vsh.Registry.dll");
+
+  if (!registry || !detour_mono_method(registry, "Sce.Vsh", "Registry",
+                                       "GetInt", 2, registry_get_int_orig,
+                                       (void *)&registry_get_int_detour))
+    hen_log(WARN, "[TitleIDs] Sce.Vsh.Registry.GetInt is not hooked; only "
+                  "the native registry read reports title IDs");
+
   intptr_t regmgr_call = find_symbol(
       {"libkernel_sys.sprx", "libkernel.sprx", "libkernel_web.sprx"},
       "__sys_regmgr_call");
