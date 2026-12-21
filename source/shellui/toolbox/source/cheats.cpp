@@ -93,16 +93,13 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
   cheat_tab_files.clear();
   cheat_enabled_ids.clear();
 
-  if (!running) {
-    list->SetAttribute("initial_focus_to", "id_dl_all_cheats");
+  if (!running)
     return;
-  }
 #endif
 
   const std::vector<CheatRow> rows = cheat_rows();
   const std::vector<std::string> files = cheat_files(rows);
   const size_t tab = cheat_tab_index(files);
-  std::string first;
   size_t count = 0;
 
 #ifdef __PROSPERO__
@@ -136,9 +133,6 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
     add_row(doc, list, "toggle_switch", id, row.name, row.description, "cheats")
         ->SetAttribute("value", enabled ? "1" : "0");
 
-    if (first.empty())
-      first = id;
-
     count++;
   }
 
@@ -147,11 +141,6 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
               "No cheats cached for this game. Use Download Cheats below to "
               "fetch them.",
               true);
-
-#ifdef __PROSPERO__
-  if (!first.empty())
-    list->SetAttribute("initial_focus_to", first.c_str());
-#endif
 }
 
 size_t cheat_tab_count() { return current_cheat_files().size(); }

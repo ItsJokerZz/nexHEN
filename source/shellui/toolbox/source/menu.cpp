@@ -146,9 +146,6 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
   }
 #endif
 
-  if (!strcmp(item.id, "id_services"))
-    element->SetAttribute("initial_focus_to", "id_config_services_elfldr");
-
   if (!strcmp(item.id, "id_dl_all_cheats"))
     set_confirm(element, "Download every cheat? This can take a while, and "
                          "it keeps going in the background.");
@@ -349,7 +346,6 @@ std::string build_toolbox_xml() {
       begin_settings_doc(doc, "id_nexhen_toolbox", TOOLBOX_TITLE);
 
   list->SetAttribute("icon", LOGO_URI);
-  list->SetAttribute("initial_focus_to", "id_pkg_installer");
 
   append_page(doc, list, "");
 
@@ -482,9 +478,6 @@ static void build_page(std::string &xml_string, const char *page,
                        const char *root_id, const char *title) {
   XMLDocument doc;
   XMLElement *list = begin_settings_doc(doc, root_id, title);
-
-  if (!*page)
-    list->SetAttribute("initial_focus_to", "id_pkg_installer");
 
   append_page(doc, list, page);
 

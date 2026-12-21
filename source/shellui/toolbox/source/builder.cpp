@@ -213,8 +213,30 @@ XMLElement *begin_settings_doc(XMLDocument &doc, const char *id,
   return list;
 }
 
+static void focus_first_rows(XMLElement *element) {
+  for (XMLElement *child = element->FirstChildElement(); child;
+       child = child->NextSiblingElement())
+    focus_first_rows(child);
+
+  if (strcmp(element->Name(), "setting_list") &&
+      strcmp(element->Name(), "link"))
+    return;
+
+  for (XMLElement *row = element->FirstChildElement(); row;
+       row = row->NextSiblingElement()) {
+    if (!strcmp(row->Name(), "label") || !row->Attribute("id"))
+      continue;
+
+    element->SetAttribute("initial_focus_to", row->Attribute("id"));
+    return;
+  }
+}
+
 std::string print_settings_doc(XMLDocument &doc) {
   XMLPrinter printer;
+
+  if (XMLElement *root = doc.RootElement())
+    focus_first_rows(root);
 
   doc.Print(&printer);
 

@@ -27,6 +27,7 @@ along with this program; see the file COPYING. If not, see
 #include "funcs.h"
 #include "hbc.h"
 #include "nav_patch.h"
+#include "process.h"
 #include "shellui_hooks.h"
 #include "utilities.h"
 
@@ -143,6 +144,32 @@ void queue_app_reload(const char *title_id) {
 }
 
 void run_pending_app_reloads() {
+  bool pending = false;
+
+  for (auto &slot : g_reload_queue)
+    pending = pending || slot.load(std::memory_order_relaxed);
+
+  if (!pending)
+    return;
+
+  static int wait = 0;
+  static bool held = false;
+
+  if (++wait < 60)
+    return;
+
+  wait = 0;
+
+  if (is_app_running()) {
+    if (!held)
+      hen_log(INFO, "[RNPS] A game is running; the home screen reload waits "
+                    "until it closes");
+    held = true;
+    return;
+  }
+
+  held = false;
+
   for (auto &slot : g_reload_queue) {
     if (!slot.load(std::memory_order_relaxed))
       continue;

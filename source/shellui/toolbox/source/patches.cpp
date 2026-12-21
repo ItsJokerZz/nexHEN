@@ -120,8 +120,6 @@ void append_patches(XMLDocument &doc, XMLElement *list) {
 
   const std::string version =
       patches.version.empty() ? "" : " version " + patches.version;
-  std::string first;
-
   if (!patches.rows.empty())
     add_label(doc, list, "id_patches_note",
               "Patches for " + tid + version + " apply when the game starts.",
@@ -141,9 +139,6 @@ void append_patches(XMLDocument &doc, XMLElement *list) {
 
     add_row(doc, list, "toggle_switch", id, row.name, row.detail, "cheats")
         ->SetAttribute("value", enabled ? "1" : "0");
-
-    if (first.empty())
-      first = id;
   }
 
   if (patches.rows.empty()) {
@@ -156,11 +151,6 @@ void append_patches(XMLDocument &doc, XMLElement *list) {
     add_label(doc, list, "id_patches_empty",
               text + " Use Download Patches below to fetch them.", true);
   }
-
-#ifdef __PROSPERO__
-  if (!first.empty())
-    list->SetAttribute("initial_focus_to", first.c_str());
-#endif
 }
 
 std::string patch_request(const std::string &id) {
