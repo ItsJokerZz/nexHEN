@@ -383,6 +383,11 @@ static uint64_t pub_u64(const std::string &pub, const char *key, bool *found) {
 }
 
 static uint64_t pkg_declared_size(const std::string &path) {
+  uint64_t declared = read_package_size(path);
+
+  if (declared)
+    return declared;
+
   const std::string pub = sfo_text(read_package_sfo(path), "PUBTOOLINFO");
 
   bool have = false;
