@@ -127,13 +127,21 @@ static std::string content_title_id(const std::string &cid) {
 
 enum class UpdateVerdict { Applied, DidNotApply, Regressed, Inconclusive };
 
+static std::string update_version(const std::string &title) {
+  const std::string app = sfo_text(
+      read_text_file("/system_data/priv/appmeta/" + title + "/param.sfo"),
+      "APP_VER");
+
+  return app.empty() ? installed_version(title) : app;
+}
+
 static UpdateVerdict check_update_version(const std::string &title,
                                           const std::string &before,
                                           const std::string &package) {
   if (title.empty() || before.empty() || package.empty())
     return UpdateVerdict::Inconclusive;
 
-  const std::string after = installed_version(title);
+  const std::string after = update_version(title);
 
   if (after.empty())
     return UpdateVerdict::Inconclusive;
@@ -437,7 +445,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     package_title = content_title_id(read_package_content_id(target));
 
     if (!package_title.empty())
-      version_before = installed_version(package_title);
+      version_before = update_version(package_title);
   }
 
   int irc = appinst_install(
@@ -457,7 +465,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     package_title = content_title_id(content_id);
 
     if (!package_title.empty())
-      version_before = installed_version(package_title);
+      version_before = update_version(package_title);
   }
 
   const bool update_checkable =
