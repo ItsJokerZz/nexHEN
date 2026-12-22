@@ -210,11 +210,16 @@ static int appinst_install(const std::string &uri, const std::string &name,
 
   SceAppInstallMetaInfo meta{};
 
-  meta.uri = uri.c_str();
+  static std::string saved_uri, saved_name;
+
+  saved_uri = uri;
+  saved_name = name;
+
+  meta.uri = saved_uri.c_str();
   meta.ex_uri = "";
   meta.playgo_scenario_id = "";
   meta.content_id = "";
-  meta.content_name = name.c_str();
+  meta.content_name = saved_name.c_str();
   meta.icon_url = "";
 
   int ret;
