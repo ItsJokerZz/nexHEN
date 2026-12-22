@@ -119,6 +119,8 @@ struct SceAppInstallMetaInfo {
   const char *content_id;
   const char *content_name;
   const char *icon_url;
+  uint64_t unknown_30;
+  uint64_t reserved[7];
 };
 
 struct SceAppInstallPlayGoInfo {
@@ -201,6 +203,8 @@ struct rnps_decrypt_args {
 static_assert(sizeof(app_info) == 128);
 static_assert(sizeof(BgftParam) == 104 && sizeof(BgftParamEx) == 112);
 static_assert(sizeof(BgftProgress) == 64 && offsetof(BgftParam, size) == 96);
+static_assert(sizeof(SceAppInstallMetaInfo) == 0x70);
+static_assert(sizeof(SceAppInstallPlayGoInfo) == 0x2700);
 static_assert(sizeof(DceQuery) == 48);
 static_assert(sizeof(DceFlipStatus) == 72);
 #endif
