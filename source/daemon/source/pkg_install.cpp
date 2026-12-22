@@ -39,7 +39,14 @@ along with this program; see the file COPYING. If not, see
 #ifdef __PROSPERO__
 
 #define SHELLCORE_AUTH_ID 0x3800000000000010
+#define SYSTEM_AUTH_ID 0x4801000000000013
 #define UCRED_AUTHID_OFF 0x58
+
+static uintptr_t install_auth_id() {
+  const bool system_auth = kernel_get_fw_version() >= 0x10000000;
+
+  return system_auth ? SYSTEM_AUTH_ID : SHELLCORE_AUTH_ID;
+}
 
 static uintptr_t g_ucred_addr = 0;
 static uintptr_t g_orig_authid = 0;
@@ -68,7 +75,7 @@ struct AuthGuard {
     if (!auth_cache_init())
       return;
 
-    uintptr_t elevated = SHELLCORE_AUTH_ID;
+    uintptr_t elevated = install_auth_id();
 
     active = kernel_copyin(&elevated, g_ucred_addr + UCRED_AUTHID_OFF,
                            sizeof(uintptr_t)) == 0;
@@ -173,6 +180,11 @@ static bool appinst_init() {
       !sceAppInstUtilGetInstallStatus_f)
     return false;
 
+  hen_log(INFO, "[PKG] Installer authid: %s (firmware %x.%02x)",
+          install_auth_id() == SYSTEM_AUTH_ID ? "SYSTEM" : "ShellCore",
+          (kernel_get_fw_version() >> 24) & 0xff,
+          (kernel_get_fw_version() >> 16) & 0xff);
+
   int ret = sceAppInstUtilInitialize_f();
 
   if (ret) {
@@ -195,6 +207,8 @@ static bool appinst_init() {
 
 static int appinst_install(const std::string &uri, const std::string &name,
                            std::string &content_id_out) {
+  AuthGuard auth;
+
   if (!appinst_init())
     return -1;
 
@@ -217,13 +231,7 @@ static int appinst_install(const std::string &uri, const std::string &name,
   meta.content_name = name.c_str();
   meta.icon_url = "";
 
-  int ret;
-
-  {
-    AuthGuard auth;
-
-    ret = sceAppInstUtilInstallByPackage_f(&meta, &pkg_info, playgo);
-  }
+  int ret = sceAppInstUtilInstallByPackage_f(&meta, &pkg_info, playgo);
 
   free(playgo);
 
