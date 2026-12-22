@@ -340,6 +340,7 @@ std::string find_packages() {
 
 static constexpr uint32_t pkg_magic = 0x7f434e54;
 static constexpr uint32_t pkg_wrapper_magic = 0x7f464948;
+static constexpr uint32_t pkg_lih_magic = 0x7f4c4948;
 static constexpr uint32_t pkg_sfo_entry = 0x1000;
 static constexpr uint32_t pkg_json_entry = 0x2000;
 static constexpr size_t pkg_wrapper_header = 0x100;
@@ -357,8 +358,35 @@ static uint32_t big32(const uint8_t *bytes) {
          (uint32_t)bytes[2] << 8 | bytes[3];
 }
 
+static uint64_t big64(const uint8_t *bytes) {
+  return (uint64_t)big32(bytes) << 32 | big32(bytes + 4);
+}
+
+static uint64_t little64(const uint8_t *bytes) {
+  return (uint64_t)bytes[0] | (uint64_t)bytes[1] << 8 |
+         (uint64_t)bytes[2] << 16 | (uint64_t)bytes[3] << 24 |
+         (uint64_t)bytes[4] << 32 | (uint64_t)bytes[5] << 40 |
+         (uint64_t)bytes[6] << 48 | (uint64_t)bytes[7] << 56;
+}
+
+static bool add_u64(uint64_t left, uint64_t right, uint64_t &out) {
+  if (left > ~uint64_t(0) - right)
+    return false;
+
+  out = left + right;
+  return true;
+}
+
 static bool read_at(int fd, void *out, size_t size, off_t offset) {
   return pread(fd, out, size, offset) == (ssize_t)size;
+}
+
+static bool cnt_at(int fd, uint64_t at) {
+  uint8_t magic[4];
+
+  return at && at <= (uint64_t)INT64_MAX &&
+         read_at(fd, magic, sizeof(magic), (off_t)at) &&
+         big32(magic) == pkg_magic;
 }
 
 static bool package_base(int fd, off_t &base) {
@@ -369,22 +397,51 @@ static bool package_base(int fd, off_t &base) {
 
   base = 0;
 
-  if (big32(header) == pkg_magic)
+  const uint32_t magic = big32(header);
+
+  if (magic == pkg_magic)
     return true;
 
-  if (big32(header) != pkg_wrapper_magic)
+  if (magic == pkg_wrapper_magic) {
+    const uint64_t at = little64(header + 0x58);
+
+    if (cnt_at(fd, at)) {
+      base = (off_t)at;
+      return true;
+    }
+  } else if (magic == pkg_lih_magic) {
+    const uint64_t direct_at = little64(header + 0x30);
+
+    if (cnt_at(fd, direct_at)) {
+      base = (off_t)direct_at;
+      return true;
+    }
+
+    const uint64_t fih_at = little64(header + 0x20);
+
+    if (fih_at && fih_at <= (uint64_t)INT64_MAX) {
+      uint8_t fih[pkg_wrapper_header];
+
+      if (read_at(fd, fih, sizeof(fih), (off_t)fih_at) &&
+          big32(fih) == pkg_wrapper_magic) {
+        const uint64_t at = little64(fih + 0x58);
+
+        if (cnt_at(fd, at)) {
+          base = (off_t)at;
+          return true;
+        }
+      }
+    }
+  } else {
     return false;
+  }
 
   for (size_t at = 0x10; at + sizeof(uint64_t) <= sizeof(header);
        at += sizeof(uint64_t)) {
     uint64_t offset;
-    uint8_t magic[4];
-
     memcpy(&offset, header + at, sizeof(offset));
 
-    if (offset && !(offset & 0xffff) && offset < (1ull << 48) &&
-        read_at(fd, magic, sizeof(magic), (off_t)offset) &&
-        big32(magic) == pkg_magic) {
+    if (!(offset & 0xffff) && cnt_at(fd, offset)) {
       base = (off_t)offset;
       return true;
     }
@@ -393,7 +450,19 @@ static bool package_base(int fd, off_t &base) {
   return false;
 }
 
-static std::string package_entry(int fd, uint32_t wanted) {
+static bool entry_name_matches(const std::string &names, uint32_t at,
+                               const char *name) {
+  if (names.empty() || !name || at >= names.size())
+    return false;
+
+  const size_t len = strlen(name);
+  const size_t left = names.size() - at;
+
+  return len < left && !memcmp(names.data() + at, name, len) &&
+         names[at + len] == '\0';
+}
+
+static std::string package_entry(int fd, uint32_t wanted, const char *name) {
   off_t base;
   uint8_t header[0x20];
 
@@ -412,10 +481,34 @@ static std::string package_entry(int fd, uint32_t wanted) {
   if (!read_at(fd, entries.data(), entries.size(), base + table))
     return "";
 
+  std::string names;
+
+  if (name) {
+    for (uint32_t i = 0; i < count; i++) {
+      const uint8_t *entry = entries.data() + i * pkg_entry_size;
+
+      if (big32(entry) != 0x0200)
+        continue;
+
+      uint32_t offset = big32(entry + 0x10);
+      uint32_t size = big32(entry + 0x14);
+
+      if (size && size < 65536) {
+        names.resize(size);
+
+        if (!read_at(fd, names.data(), size, base + offset))
+          names.clear();
+      }
+
+      break;
+    }
+  }
+
   for (uint32_t i = 0; i < count; i++) {
     const uint8_t *entry = entries.data() + i * pkg_entry_size;
 
-    if (big32(entry) != wanted)
+    if (big32(entry) != wanted &&
+        !entry_name_matches(names, big32(entry + 4), name))
       continue;
 
     uint32_t offset = big32(entry + 0x10);
@@ -432,14 +525,14 @@ static std::string package_entry(int fd, uint32_t wanted) {
   return "";
 }
 
-static std::string read_package_entry(const std::string &path,
-                                      uint32_t wanted) {
+static std::string read_package_entry(const std::string &path, uint32_t wanted,
+                                      const char *name) {
   int fd = open(path.c_str(), O_RDONLY);
 
   if (fd < 0)
     return "";
 
-  std::string data = package_entry(fd, wanted);
+  std::string data = package_entry(fd, wanted, name);
 
   close(fd);
 
@@ -458,7 +551,102 @@ static std::string printable(std::string text) {
 }
 
 std::string read_package_sfo(const std::string &path) {
-  return read_package_entry(path, pkg_sfo_entry);
+  return read_package_entry(path, pkg_sfo_entry, "param.sfo");
+}
+
+static uint64_t cnt_end(const uint8_t *cnt, uint64_t base = 0) {
+  uint64_t end;
+
+  if (!add_u64(base, big64(cnt + 0x20), end) ||
+      !add_u64(end, big64(cnt + 0x28), end))
+    return 0;
+
+  return end;
+}
+
+uint64_t read_package_size(const std::string &path) {
+  int fd = open(path.c_str(), O_RDONLY);
+
+  if (fd < 0)
+    return 0;
+
+  uint8_t header[pkg_wrapper_header];
+  uint64_t declared = 0;
+
+  if (!read_at(fd, header, sizeof(header), 0)) {
+    close(fd);
+    return 0;
+  }
+
+  const uint32_t magic = big32(header);
+  uint8_t cnt[0x30];
+
+  if (magic == pkg_magic) {
+    declared = cnt_end(header);
+
+    const uint32_t content_type = big32(header + 0x74);
+    const bool ps5 =
+        content_type == 0x20 || content_type == 0x21 || content_type == 0x26;
+
+    if (!ps5) {
+      uint8_t image[0x38];
+
+      if (read_at(fd, image, sizeof(image), 0x400)) {
+        if (big32(image) >= 1) {
+          uint64_t end;
+
+          if (add_u64(big64(image + 0x10), big64(image + 0x18), end) &&
+              end > declared)
+            declared = end;
+        }
+
+        const uint64_t image_size = big64(image + 0x30);
+
+        if (image_size > declared)
+          declared = image_size;
+      }
+    }
+  } else if (magic == pkg_wrapper_magic) {
+    const uint64_t at = little64(header + 0x58);
+
+    if (at && at <= (uint64_t)INT64_MAX) {
+      uint64_t min_end;
+
+      if (add_u64(at, 0xA0, min_end) && min_end > declared)
+        declared = min_end;
+
+      if (read_at(fd, cnt, sizeof(cnt), (off_t)at) && big32(cnt) == pkg_magic) {
+        const uint64_t end = cnt_end(cnt, at);
+
+        if (end > declared)
+          declared = end;
+      }
+    }
+
+    if (header[0x05] == 0) {
+      uint64_t debug_end;
+
+      if (add_u64(little64(header + 0x10), little64(header + 0x18),
+                  debug_end) &&
+          debug_end > declared)
+        declared = debug_end;
+    }
+  } else if (magic == pkg_lih_magic) {
+    declared = little64(header + 0x18);
+
+    off_t base = 0;
+
+    if (package_base(fd, base) && base >= 0 &&
+        read_at(fd, cnt, sizeof(cnt), base) && big32(cnt) == pkg_magic) {
+      const uint64_t end = cnt_end(cnt, (uint64_t)base);
+
+      if (end > declared)
+        declared = end;
+    }
+  }
+
+  close(fd);
+  return declared;
 }
 
 static std::string package_json_title(const std::string &param) {
@@ -488,7 +676,7 @@ static std::string read_package_info(const std::string &path) {
   std::string sfo = read_package_sfo(path);
 
   if (sfo.empty()) {
-    std::string param = read_package_entry(path, pkg_json_entry);
+    std::string param = read_package_entry(path, pkg_json_entry, "param.json");
 
     if (!param.empty())
       return printable(json_value(param, "titleId")) + '\t' +
