@@ -461,6 +461,32 @@ std::string read_package_sfo(const std::string &path) {
   return read_package_entry(path, pkg_sfo_entry);
 }
 
+std::string read_package_version(const std::string &path) {
+  std::string sfo = read_package_sfo(path);
+
+  if (!sfo.empty()) {
+    std::string version =
+        sfo_text(sfo, sfo_text(sfo, "CATEGORY") == "ac" ? "VERSION" : "APP_VER");
+
+    if (!version.empty())
+      return version;
+  }
+
+  std::string param = read_package_entry(path, pkg_json_entry);
+  return param.empty() ? "" : json_value(param, "contentVersion");
+}
+
+std::string read_package_content_id(const std::string &path) {
+  std::string param = read_package_entry(path, pkg_json_entry);
+  std::string id = param.empty() ? "" : json_value(param, "contentId");
+
+  if (!id.empty())
+    return id;
+
+  std::string sfo = read_package_sfo(path);
+  return sfo.empty() ? "" : sfo_text(sfo, "CONTENT_ID");
+}
+
 static std::string package_json_title(const std::string &param) {
   size_t names = param.find("\"localizedParameters\"");
 

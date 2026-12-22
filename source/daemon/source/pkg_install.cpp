@@ -118,6 +118,41 @@ static std::string content_title_id(const std::string &cid) {
   return cid.substr(dash + 1, us - dash - 1);
 }
 
+enum class UpdateVerdict { Applied, DidNotApply, Regressed, Inconclusive };
+
+static UpdateVerdict check_update_version(const std::string &title,
+                                          const std::string &before,
+                                          const std::string &package) {
+  if (title.empty() || before.empty() || package.empty())
+    return UpdateVerdict::Inconclusive;
+
+  const std::string after = installed_version(title);
+
+  if (after.empty())
+    return UpdateVerdict::Inconclusive;
+
+  const std::vector<int> before_parts = version_parts(before);
+  const std::vector<int> after_parts = version_parts(after);
+  const std::vector<int> package_parts = version_parts(package);
+
+  if (before_parts.empty() || after_parts.empty() || package_parts.empty())
+    return UpdateVerdict::Inconclusive;
+
+  if (after_parts < before_parts)
+    return UpdateVerdict::Regressed;
+
+  if (package_parts <= before_parts)
+    return UpdateVerdict::Inconclusive;
+
+  if (after_parts >= package_parts)
+    return UpdateVerdict::Applied;
+
+  if (after_parts > before_parts)
+    return UpdateVerdict::Inconclusive;
+
+  return UpdateVerdict::DidNotApply;
+}
+
 static bool resolve_appinst(int handle, const char *name, void **out) {
   *out = (void *)find_symbol({"libSceAppInstUtil.sprx"}, name);
 
@@ -382,6 +417,16 @@ bool run_install(int id, const std::string &target, const std::string &label) {
   std::string content_id;
   bool finished = false;
 
+  std::string package_version, package_title, version_before;
+
+  if (!remote_target(target)) {
+    package_version = read_package_version(target);
+    package_title = content_title_id(read_package_content_id(target));
+
+    if (!package_title.empty())
+      version_before = installed_version(package_title);
+  }
+
   int irc = appinst_install(
       remote_target(target) ? package_url(target) : target, label,
       content_id);
@@ -393,6 +438,13 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                   : "Install failed to start");
     notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)irc);
     return false;
+  }
+
+  if (package_title.empty()) {
+    package_title = content_title_id(content_id);
+
+    if (!package_title.empty())
+      version_before = installed_version(package_title);
   }
 
   double last_pct = 0;
@@ -521,12 +573,26 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
     if (!engaged && ++idle_polls > (preexisting ? 15 : 60)) {
       if (preexisting) {
-        hen_log(INFO,
-                "[PKG] %s handed to the console - update progress is "
-                "not reported through GetInstallStatus",
-                label.c_str());
-        set_state(id, QState::Done,
-                  "Handed to console - watch Downloads for progress");
+        const UpdateVerdict verdict = check_update_version(
+            package_title, version_before, package_version);
+
+        if (verdict == UpdateVerdict::Applied) {
+          hen_log(INFO,
+                  "[PKG] %s handed to the console - update progress is "
+                  "not reported through GetInstallStatus",
+                  label.c_str());
+          set_state(id, QState::Done,
+                    "Handed to console - watch Downloads for progress");
+          finished = true;
+          break;
+        }
+
+        hen_log(WARN,
+                "[PKG] %s did not report update progress (status '%s', "
+                "%.1f%%) - package kept",
+                label.c_str(), status.c_str(), first_pct);
+        set_state(id, QState::Error, "Update not confirmed - check Downloads");
+        notify("Update not confirmed: %s", label.c_str());
         break;
       }
 
@@ -550,8 +616,25 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     if (remote_target(target))
       set_download(id, done, total);
 
-    if (status == "playable" &&
-        (!preexisting || (engaged && (left_playable || pct >= 99.99)))) {
+    if (status == "playable" && (!preexisting || (engaged && left_playable))) {
+      if (preexisting) {
+        const UpdateVerdict verdict = check_update_version(
+            package_title, version_before, package_version);
+
+        if (verdict == UpdateVerdict::Regressed ||
+            verdict == UpdateVerdict::DidNotApply) {
+          const char *message =
+              verdict == UpdateVerdict::Regressed
+                  ? "Update version went backwards - package kept"
+                  : "Update did not apply - package kept";
+
+          hen_log(WARN, "[PKG] %s %s", label.c_str(), message);
+          set_state(id, QState::Error, message);
+          notify("Update failed: %s", label.c_str());
+          break;
+        }
+      }
+
       set_state(id, QState::Done);
       finished = true;
       break;
