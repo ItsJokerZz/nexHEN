@@ -657,7 +657,12 @@ void block_updates() {
 #endif
   }
 
-  if (unmount("/update", 0) < 0)
+  int result = unmount("/update", 0x80000);
+
+  if (result < 0)
+    result = unmount("/update", 0);
+
+  if (result < 0)
     hen_log(INFO, "[Boot] Update partition not unmounted: %s",
             sce_error(errno).c_str());
 

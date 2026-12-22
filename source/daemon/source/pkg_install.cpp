@@ -460,6 +460,10 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       version_before = installed_version(package_title);
   }
 
+  const bool update_checkable =
+      !version_parts(version_before).empty() &&
+      version_parts(package_version) > version_parts(version_before);
+
   double last_pct = 0;
   std::string last_status;
   int misses = 0;
@@ -584,22 +588,29 @@ bool run_install(int id, const std::string &target, const std::string &label) {
         pct > first_pct + 0.01)
       engaged = true;
 
-    if (!engaged && ++idle_polls > (preexisting ? 15 : 60)) {
+    if (!engaged && preexisting &&
+        check_update_version(package_title, version_before,
+                             package_version) == UpdateVerdict::Applied) {
+      hen_log(INFO, "[PKG] %s applied; %s is now at %s", label.c_str(),
+              package_title.c_str(), package_version.c_str());
+      set_state(id, QState::Done);
+      finished = true;
+      break;
+    }
+
+    if (!engaged &&
+        ++idle_polls > (preexisting ? (update_checkable ? 1800 : 15) : 60)) {
+      if (preexisting && !update_checkable) {
+        hen_log(INFO,
+                "[PKG] %s handed to the console - update progress is "
+                "not reported through GetInstallStatus",
+                label.c_str());
+        set_state(id, QState::Done,
+                  "Handed to console - watch Downloads for progress");
+        break;
+      }
+
       if (preexisting) {
-        const UpdateVerdict verdict = check_update_version(
-            package_title, version_before, package_version);
-
-        if (verdict == UpdateVerdict::Applied) {
-          hen_log(INFO,
-                  "[PKG] %s handed to the console - update progress is "
-                  "not reported through GetInstallStatus",
-                  label.c_str());
-          set_state(id, QState::Done,
-                    "Handed to console - watch Downloads for progress");
-          finished = true;
-          break;
-        }
-
         hen_log(WARN,
                 "[PKG] %s did not report update progress (status '%s', "
                 "%.1f%%) - package kept",
