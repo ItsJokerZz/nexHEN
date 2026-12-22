@@ -104,6 +104,8 @@ bool launch_payload(const std::string &name, const std::string &path,
                     std::string &message);
 
 std::string read_package_sfo(const std::string &path);
+std::string read_package_version(const std::string &path);
+std::string read_package_content_id(const std::string &path);
 
 uint8_t *mc4_decrypt(const uint8_t *data, size_t size, size_t *out_size);
 void sha256_digest(const uint8_t *data, size_t size, uint8_t digest[32]);
