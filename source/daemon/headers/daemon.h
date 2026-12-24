@@ -190,6 +190,7 @@ void apply_patches(const process_info &game);
 #ifdef __PROSPERO__
 bool wants_120hz(const std::string &tid);
 void enable_120hz(const process_info &game);
+void allow_high_resolution(const process_info &game);
 #endif
 
 enum patch_result { PATCH_DONE, PATCH_UNVERIFIED, PATCH_FAILED };

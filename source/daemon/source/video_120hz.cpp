@@ -26,6 +26,7 @@ along with this program; see the file COPYING. If not, see
 #ifdef __PROSPERO__
 
 extern "C" const uint8_t hfr_stub[], hfr_stub_regbuf[], hfr_stub_end[];
+extern "C" const uint8_t resolution_stub[], resolution_stub_end[];
 
 asm(R"(
   .pushsection .rodata
@@ -105,12 +106,37 @@ hfr_stub_end:
   .popsection
 )");
 
+asm(R"(
+  .pushsection .rodata
+  .intel_syntax noprefix
+  .p2align 4
+  .globl resolution_stub
+  .hidden resolution_stub
+  .globl resolution_stub_end
+  .hidden resolution_stub_end
+resolution_stub:
+.Lres:
+  mov rax, qword ptr [rsp]
+  cmp rax, qword ptr [rip + .Lres + 0x100]
+  jne 1f
+  mov eax, 1
+  ret
+1:
+  jmp qword ptr [rip + .Lres + 0x108]
+resolution_stub_end:
+  .att_syntax prefix
+  .popsection
+)");
+
 namespace {
 
 constexpr size_t kHfrPage = 0x4000;
 constexpr int kHfrDataCount = 4;
 constexpr int kHfrWatchSteps = 240;
 constexpr useconds_t kHfrWatchUs = 500000;
+constexpr uint32_t kResolutionFirmware = 0x403;
+constexpr uint64_t kResolutionRead = 0x2d0;
+constexpr size_t kResolutionValues = 0x100;
 
 struct hfr_data {
   uint64_t functions[kHfrDataCount];
@@ -140,7 +166,8 @@ const char *const kHfrMessages[] = {
 };
 
 void import_slots(pid_t pid, uint32_t skip, const char *const (&names)[2],
-                  std::vector<uintptr_t> (&slots)[2]) {
+                  std::vector<uintptr_t> (&slots)[2],
+                  uint32_t only = UINT32_MAX) {
   char nids[2][12] = {};
 
   for (int i = 0; i < 2; ++i)
@@ -151,10 +178,11 @@ void import_slots(pid_t pid, uint32_t skip, const char *const (&names)[2],
     dynlib_dynsec_t dynsec{};
     char path[256] = {};
 
-    if (handle == skip || kernel_dynlib_obj(pid, handle, &module) ||
+    if (handle == skip || (only != UINT32_MAX && handle != only) ||
+        kernel_dynlib_obj(pid, handle, &module) ||
         !module.mapbase || !module.dynsec ||
         kernel_dynlib_path(pid, handle, path, sizeof(path)) ||
-        strstr(path, "/system") ||
+        (only == UINT32_MAX && strstr(path, "/system")) ||
         kernel_copyout(module.dynsec, &dynsec, sizeof(dynsec)) < 0)
       continue;
 
@@ -364,6 +392,72 @@ void enable_120hz(const process_info &game) {
   }
 
   pthread_detach(thread);
+}
+
+void allow_high_resolution(const process_info &game) {
+  const pid_t pid = game.process_id;
+  const char *tid = game.tid.c_str();
+  uint32_t videoout = 0, kernel = 0;
+
+  if (!game.tid.starts_with("CUSA") || !patches_wanted(game.tid))
+    return;
+
+  if (kernel_get_fw_version() >> 16 != kResolutionFirmware) {
+    hen_log(INFO, "[Resolution] %s: output above 1080p is only unlocked on 4.03",
+            tid);
+    return;
+  }
+
+  if (kernel_dynlib_handle(pid, "libSceVideoOut.sprx", &videoout) ||
+      kernel_dynlib_handle(pid, "libkernel.sprx", &kernel)) {
+    hen_log(WARN, "[Resolution] %s: a system library is not loaded", tid);
+    return;
+  }
+
+  const char *const name = "sceKernelIsNeoMode";
+  const uint64_t values[2] = {
+      (uint64_t)kernel_dynlib_mapbase_addr(pid, videoout) + kResolutionRead,
+      (uint64_t)kernel_dynlib_dlsym(pid, kernel, name)};
+  std::vector<uintptr_t> slots[2];
+
+  import_slots(pid, UINT32_MAX, {name, name}, slots, videoout);
+
+  if (!values[1] || slots[0].empty()) {
+    hen_log(WARN, "[Resolution] %s: %s was not found", tid, name);
+    return;
+  }
+
+  std::vector<uint8_t> page(kHfrPage, 0);
+
+  memcpy(page.data(), resolution_stub,
+         (size_t)(resolution_stub_end - resolution_stub));
+  memcpy(page.data() + kResolutionValues, values, sizeof(values));
+
+  const intptr_t stub = pt_mmap(pid, 0, page.size(), PROT_READ | PROT_WRITE,
+                                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+  if (stub == -1 || !stub) {
+    hen_log(ERROR, "[Resolution] %s: could not map the hook", tid);
+    return;
+  }
+
+  if (pt_copyin(pid, page.data(), stub, page.size()) ||
+      pt_mprotect(pid, stub, kHfrPage, PROT_READ) ||
+      kernel_mprotect(pid, stub, kHfrPage, PROT_READ | PROT_EXEC)) {
+    hen_log(ERROR, "[Resolution] %s: could not write the hook", tid);
+    pt_munmap(pid, stub, page.size());
+    return;
+  }
+
+  size_t moved = 0;
+
+  for (uintptr_t slot : slots[0])
+    moved += write_slot(pid, slot, stub);
+
+  hen_log(moved == slots[0].size() ? INFO : WARN,
+          "[Resolution] %s: output above 1080p allowed, %zu of %zu import(s) "
+          "hooked",
+          tid, moved, slots[0].size());
 }
 
 #endif

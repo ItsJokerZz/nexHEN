@@ -1240,6 +1240,7 @@ static bool load_before_main(const process_info &game,
 
 #ifdef __PROSPERO__
   enable_120hz(game);
+  allow_high_resolution(game);
   wait_game_flexible(pid);
 #endif
 
