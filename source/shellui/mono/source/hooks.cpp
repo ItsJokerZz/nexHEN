@@ -337,8 +337,9 @@ static bool queue_toolbox_hooks(MonoImage *corlib) {
     hen_log(WARN, "[QuickMenu] CustomMenuAddDeletePanel.SetupPanel "
                   "unavailable; Menu Items keeps its PSN entries");
 
-  add_feature(AppSystem_img, appsystem_namespace, "PowerManager", "Terminate",
-              0, (void *)&power_terminate_detour, &power_terminate_hook);
+  add_feature(AppSystem_img, "Sce.Vsh.ShellUI.AppMain", "PowerManager",
+              "Terminate", 0, (void *)&power_terminate_detour,
+              &power_terminate_hook);
 
   if (!add_feature(AppSystem_img, "Sce.Vsh.ShellUI.PadInternal", "PadInfo",
                    "PostEvent", 4, (void *)&pad_event_detour, &pad_event_hook))
