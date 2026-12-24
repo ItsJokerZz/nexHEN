@@ -158,10 +158,10 @@ bool step_cheat_tab(int direction) {
 }
 
 std::string cheat_page_title() {
-  std::string tid = running_title_id();
+  std::string tid = patch_target();
 
-  return tid.empty() ? std::string(NAME_SYM " Cheats & Patches")
-                     : NAME_SYM " Cheats & Patches - " + tid;
+  return tid.empty() ? std::string("Cheats & Patches")
+                     : "Plugins, Cheats & Patches - " + tid;
 }
 
 #ifdef __ORBIS__

@@ -70,10 +70,6 @@ PatchList parse_patch_list(const std::string &blob) {
   return list;
 }
 
-std::string patch_target() {
-  return patch_title.empty() ? running_title_id() : patch_title;
-}
-
 std::string patch_blob(const std::string &tid) {
 #ifdef __ORBIS__
   request_patch_catalogue(tid);
@@ -89,6 +85,10 @@ std::string patch_blob(const std::string &tid) {
   return blob;
 #endif
 }
+}
+
+std::string patch_target() {
+  return patch_title.empty() ? running_title_id() : patch_title;
 }
 
 void append_patches(XMLDocument &doc, XMLElement *list) {

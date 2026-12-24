@@ -161,6 +161,29 @@ autoload_titles(const std::vector<PluginFile> &files) {
   return titles;
 }
 
+XMLElement *add_title_link(XMLDocument &doc, XMLElement *list,
+                           const std::vector<PluginFile> &files,
+                           const std::string &scope, const std::string &title,
+                           std::string detail, const char *icon) {
+  size_t set = 0;
+
+  for (const PluginFile &file : files)
+    set += plugin_loads_with(file, scope);
+
+  if (set)
+    detail += (detail.empty() ? "" : " · ") + std::to_string(set) +
+              (set == 1 ? " plugin" : " plugins");
+
+  const std::string key = folded_title(scope, false);
+  XMLElement *row = add_row(doc, list, "link", "id_plugin_rule_" + key, title,
+                            detail, icon);
+
+  row->SetAttribute("file", (kPluginAutoFile + key + ".xml").c_str());
+  row->SetAttribute("target_id", (kPluginAutoPage + key).c_str());
+
+  return row;
+}
+
 void append_autoload_titles(XMLDocument &doc, XMLElement *list) {
   std::vector<PluginFile> files;
 
@@ -168,22 +191,9 @@ void append_autoload_titles(XMLDocument &doc, XMLElement *list) {
 
   const std::string open = running_title_id();
 
-  auto add_title = [&](const std::string &scope, std::string detail) {
-    size_t set = 0;
-
-    for (const PluginFile &file : files)
-      set += plugin_loads_with(file, scope);
-
-    if (set)
-      detail += (detail.empty() ? "" : " · ") + std::to_string(set) +
-                (set == 1 ? " plugin" : " plugins");
-
-    const std::string key = folded_title(scope, false);
-    XMLElement *row = add_row(doc, list, "link", "id_plugin_rule_" + key, scope,
-                              detail, "autoload");
-
-    row->SetAttribute("file", (kPluginAutoFile + key + ".xml").c_str());
-    row->SetAttribute("target_id", (kPluginAutoPage + key).c_str());
+  auto add_title = [&](const std::string &scope, const std::string &detail) {
+    XMLElement *row =
+        add_title_link(doc, list, files, scope, scope, detail, "autoload");
 
     if (scope != kPluginEveryTitle) {
       const std::string icon = title_icon_path(scope);
@@ -618,6 +628,18 @@ std::vector<InstalledTitle> read_title_list(bool renamed) {
   }
 
   return titles;
+}
+
+void append_title_plugins_link(XMLDocument &doc, XMLElement *list,
+                               const std::string &tid) {
+  if (!valid_title_id(tid))
+    return;
+
+  std::vector<PluginFile> files;
+
+  plugin_files(files);
+  add_title_link(doc, list, files, tid, "Plugins",
+                 "Choose the plugins " + tid + " loads", "plugins");
 }
 
 std::string plugin_auto_key(const std::string &resource) {

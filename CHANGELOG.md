@@ -69,6 +69,10 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 - Drives with more than 64 packages have **Previous Page** and **Next Page** rows, so every package can be picked. ([#83](https://github.com/ItsJokerZz/nexHEN/issues/83))
 - Package uploads and packages installed from a URL show their speed on the web page and in the Package Queue.
 
+#### Package installer fixes
+
+- An update the console accepts but never installs is now reported as failed and its package is kept, instead of being marked done.
+
 #### Game names
 
 - New **★ Rename** entry in a game's options menu, for names up to 128 bytes. Leave it empty, or type the original name, to go back to the original. Names are saved in `/data/nexHEN/title_names.json`.
@@ -89,6 +93,7 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 - New **Running Processes** page under Plugins: load or unload any plugin in a running system process, such as ShellUI.
 - New **System Processes** page in Plugin Autoload, to load a plugin into a system process whenever it starts. Saved in `plugins.ini` under the process name, such as `[SCESHELLUI]`.
 - Plugin Autoload shows each game's icon next to its name.
+- New **Plugins** row in a game's Cheats & Patches, opened from its options menu or while it's running, to choose the plugins that load with that game. The page is then titled **Plugins, Cheats & Patches** with the game's title ID. ([#139](https://github.com/ItsJokerZz/nexHEN/issues/139))
 
 #### Plugin fixes
 
@@ -156,7 +161,7 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 #### Home screen
 
-- A renamed game shows its new name everywhere: tiles, the name under the selected tile, the game's hub, the Game Library and folders.
+- A renamed game shows its new name everywhere: tiles, the name under the selected tile, the game's hub, the quick menu's Switcher, the Game Library and folders.
 
 #### Home screen fixes
 
@@ -183,15 +188,18 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 #### Package installer
 
-- PS5 packages show their title ID, name and version instead of only the file name.
+- PS5 packages show their title ID, name and version instead of only the file name, and an incomplete download is caught before it installs.
 
 #### Package installer fixes
 
 - Installing a package that updates an installed game no longer crashes nexHEN and sends you back to the home screen.
+- Installing a package no longer fails with `0x80B21401` on newer firmware such as 13.60.
+- On firmware 10.00 and newer, an install no longer adds a title without its content.
 
 #### Plugin fixes
 
 - Plugin Autoload includes games installed on an external drive. ([#90](https://github.com/ItsJokerZz/nexHEN/issues/90))
+- PS4 plugins loaded into a PS5 game are given the module details a PS5 game expects, matching that game's SDK version.
 
 #### Payloads and services
 

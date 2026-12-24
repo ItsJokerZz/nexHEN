@@ -185,8 +185,10 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
   if (!strcmp(page, "id_plugins"))
     append_plugins(doc, list);
 
-  if (!strcmp(page, "id_cheats"))
+  if (!strcmp(page, "id_cheats")) {
     append_cheats(doc, list);
+    append_title_plugins_link(doc, list, patch_target());
+  }
 
   if (!strcmp(page, "id_patches"))
     append_patches(doc, list);
