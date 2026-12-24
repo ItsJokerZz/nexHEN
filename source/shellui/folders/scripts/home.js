@@ -22,7 +22,7 @@ along with this program; see the file COPYING. If not, see
   var LABEL_DIGITS = 9;
   var SPACE = "game";
   var SPACES = ["game", "media"];
-  var HIDDEN = {NPXS40047: true, NPXS40056: true};
+  var HIDDEN = {NPXS40056: true};
   var LIBRARY_TITLES = {game: "NPXS40071", media: "NPXS40139"};
   var LIBRARY_SCHEME = "pslibraryhub:";
   var LIBRARY_HUB = "pslibraryhub:main?space=";
@@ -1153,6 +1153,8 @@ along with this program; see the file COPYING. If not, see
 
   var labelStyled = false;
   var labelStyle = null;
+  var labelStyles = [];
+  var nativeUi = null;
   var labelDrawn = false;
   var labelGate = null;
   var labelFades = [];
@@ -1160,6 +1162,24 @@ along with this program; see the file COPYING. If not, see
   function isNative(exports) {
     return NX.has(exports, "Text") && NX.has(exports, "View") &&
            NX.has(exports, "StyleSheet") && NX.has(exports, "Animated");
+  }
+
+  function nativeModule() {
+    if (nativeUi)
+      return nativeUi;
+
+    var first = requireQuiet(1);
+
+    if (first && isNative(first)) {
+      nativeUi = first;
+      return nativeUi;
+    }
+
+    var found = NX.modules(isNative).concat(NX.modules(isNative, true));
+
+    nativeUi = found.length ? found[0].exports : null;
+
+    return nativeUi;
   }
 
   function isLabelSwitch(exports) {
@@ -1215,7 +1235,14 @@ along with this program; see the file COPYING. If not, see
     return typeof exports.useAtomValue === "function";
   }
 
+  function savedSwitch() {
+    return !!g.__nexhenTitleIds;
+  }
+
   function labelSwitchReader() {
+    if (!access.haul)
+      return savedSwitch;
+
     var recoil = access.require(4);
     var found = NX.modules(isLabelSwitch);
 
@@ -1234,7 +1261,7 @@ along with this program; see the file COPYING. If not, see
     var switches = NX.modules(isJotaiLabelSwitch);
 
     if (!jotai.length || !switches.length)
-      return null;
+      return savedSwitch;
 
     var useAtomValue = jotai[0].exports.useAtomValue;
     var jotaiShown = switches[0].exports.default;
@@ -1252,11 +1279,7 @@ along with this program; see the file COPYING. If not, see
       return labelGate;
 
     var shown = labelSwitchReader();
-
-    if (!shown)
-      return null;
-
-    var sizes = (access.require(5) || {}).FontSizePS;
+    var sizes = (requireQuiet(5) || {}).FontSizePS || native.FontSizePS;
     var text = {
       color: "#ffffff",
       fontSize: sizes && typeof sizes.SizeSmall === "number" ? sizes.SizeSmall
@@ -1295,17 +1318,13 @@ along with this program; see the file COPYING. If not, see
   }
 
   function stripLabel(React, create, props, made) {
-    var native = access.require(1);
+    var native = nativeModule();
     var id = labelFor(props.experience);
 
-    if (!native || !isNative(native) || !id)
+    if (!native || !id)
       return made;
 
     var Gate = labelGateFor(React, native);
-
-    if (!Gate)
-      return made;
-
     var key = made && made.key !== null && made.key !== undefined
                   ? made.key : "nexhen-" + props.index;
 
@@ -1360,8 +1379,7 @@ along with this program; see the file COPYING. If not, see
 
       var made = create.apply(this, args);
 
-      if (!props || !props.animatedStyles || !props.experience ||
-          typeof props.index !== "number")
+      if (!props || !isTileTitle(props))
         return made;
 
       try {
@@ -1393,11 +1411,36 @@ along with this program; see the file COPYING. If not, see
            NX.has(styles, "image");
   }
 
+  function isTitleStyle(exports) {
+    var styles = exports.default;
+
+    return styles && typeof styles === "object" &&
+           NX.has(styles, "experienceTitleContainer");
+  }
+
+  function isTileTitle(props) {
+    return props.animatedStyles && props.experience &&
+           typeof props.index === "number";
+  }
+
+  function moveLabels() {
+    var React = NX.react();
+
+    if (!React || !nativeModule() || !NX.modules(isTitleStyle).length)
+      return false;
+
+    return NX.finishElements(function (type, props, made) {
+      return isTileTitle(props)
+                 ? stripLabel(React, React.createElement, props, made) : made;
+    });
+  }
+
   function styleLabel() {
     if (labelStyled)
       return true;
 
     var found = NX.modules(isTileStyle);
+    var moved = !access.haul && found.length > 0 && moveLabels();
 
     for (var i = 0; i < found.length; i++) {
       var styles = found[i].exports.default;
@@ -1408,6 +1451,18 @@ along with this program; see the file COPYING. If not, see
         debug(labelStyled ? "title ID label moved under the tile, module " +
                               found[i].id
                         : "title ID label could not hook elements");
+
+        continue;
+      }
+
+      if (moved) {
+        labelStyles.push(styles.titleId);
+
+        if (styles.titleIdBackgroundColor)
+          labelStyles.push(styles.titleIdBackgroundColor);
+
+        labelStyled = true;
+        debug("title ID label moved under the tile, module " + found[i].id);
 
         continue;
       }
@@ -1477,6 +1532,10 @@ along with this program; see the file COPYING. If not, see
   var HIDDEN_MENU = {MENU_ID_ADD_TO_PLAYLIST_MENU: true};
 
   function labelElement(type, props) {
+    if (props.style && labelStyles.indexOf(props.style) !== -1 &&
+        savedSwitch())
+      return NX.DROP;
+
     var plain = untagged(props);
 
     if (plain)

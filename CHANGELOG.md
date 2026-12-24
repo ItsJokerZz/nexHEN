@@ -23,6 +23,10 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 <details>
 <summary><strong>v1.50 [NIGHTLY]</strong></summary>
 
+### Firmware support
+
+- **PS5:** Full support for firmware 14.00 to 14.42.
+
 ### Cheats & Patches
 
 - Cheats is now **Cheats & Patches** everywhere it appears: the toolbox, the quick menu, the Control Center, the controller shortcut, and a game's options menu, where the entry is now **★ Cheats & Patches**.
@@ -138,6 +142,8 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 - **PS4:** Highlighting the USB Music Player tile no longer crashes ShellUI (CE-36329-3) when music is on a USB drive. nexHEN's options menu hook didn't pass back the menu item the system returns, and the music player's menu uses it. ([#50](https://github.com/ItsJokerZz/nexHEN/issues/50), [#120](https://github.com/ItsJokerZz/nexHEN/issues/120))
 - **PS4:** Closing a game, or a game restarting itself (such as Call of Duty: Ghosts going from single player to multiplayer, or Devil May Cry HD Collection starting DMC1), no longer causes a kernel panic while the FPS counter is on. ([#109](https://github.com/ItsJokerZz/nexHEN/issues/109), [#96](https://github.com/ItsJokerZz/nexHEN/issues/96))
 - **PS5:** Title IDs now show on home screen tiles on firmware 5.xx and 6.xx, where turning on **Show Title IDs on Home Screen** changed nothing. Those home screens read the setting through a different part of the system than 4.xx does. ([#124](https://github.com/ItsJokerZz/nexHEN/issues/124))
+- **PS5:** With **Show Title IDs on Home Screen** on, newer firmware such as 14.40 now shows the title ID and version under the selected tile, as 4.03 does. Before, the title ID covered the top of every tile.
+- **PS5:** The PlayStation Store tile is no longer hidden from the home screen.
 - **PS4:** The **★ nexHEN Toolbox** caption is centered under the toolbox icon on the home screen again. It had drifted to the right since the title got wider.
 - **PS4:** On a console that isn't signed in, the toolbox icon on the home screen shows the toolbox caption instead of "Sign in to PlayStation Network and join PlayStation Plus".
 - **PS4:** Title ID labels under home tiles keep the version when the tile isn't selected. Some labels were a few pixels too wide and dropped it.

@@ -27,6 +27,7 @@ along with this program; see the file COPYING. If not, see
   var watches = [];
   var loadsHooked = false;
   var handlers = [];
+  var finishers = [];
   var elementsHooked = false;
   var TRACE_LINE = 380;
   var TRACE_REPEAT = 3;
@@ -462,6 +463,19 @@ along with this program; see the file COPYING. If not, see
 
   var elementTrace = NX.tracer("core");
 
+  function finishElement(type, props, made) {
+    if (props && typeof props === "object")
+      for (var f = 0; f < finishers.length; f++)
+        try {
+          made = finishers[f](type, props, made) || made;
+        } catch (e) {
+          elementTrace("finisher|" + f,
+                       "element finisher " + f + " failed: " + e);
+        }
+
+    return made;
+  }
+
   function wrapElement(original) {
     var wrapper = function (type, props) {
       var next = props;
@@ -488,13 +502,13 @@ along with this program; see the file COPYING. If not, see
         }
 
       if (next === props)
-        return original.apply(this, arguments);
+        return finishElement(type, next, original.apply(this, arguments));
 
       var args = Array.prototype.slice.call(arguments);
 
       args[1] = next;
 
-      return original.apply(this, args);
+      return finishElement(type, next, original.apply(this, args));
     };
 
     wrapper.nexhen = true;
@@ -537,6 +551,12 @@ along with this program; see the file COPYING. If not, see
 
   NX.elements = function (handler) {
     handlers.push(handler);
+
+    return hookElements();
+  };
+
+  NX.finishElements = function (finisher) {
+    finishers.push(finisher);
 
     return hookElements();
   };
