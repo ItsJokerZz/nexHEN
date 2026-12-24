@@ -1310,7 +1310,7 @@ static void early_load(const process_info &game) {
   std::vector<std::string> loads;
 
   for (const std::string &path : paths)
-    loads.push_back(spoof.path_for(path, game.tid));
+    loads.push_back(spoof.path_for(path, game.tid, game.process_id));
 
   if (load_before_main(game, loads, loaded))
     return;

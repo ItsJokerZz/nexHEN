@@ -558,7 +558,8 @@ static void *app_thread(void *) {
           make_plugin_executable(binding.path);
 
           abi_spoof spoof;
-          const std::string path = spoof.path_for(binding.path, tid);
+          const std::string path =
+              spoof.path_for(binding.path, tid, current_pid);
           const PluginCall call = load_plugin(current_pid, path.c_str());
 
           log_plugin_call("load", path, current_pid, call);

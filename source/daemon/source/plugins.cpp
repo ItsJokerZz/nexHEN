@@ -377,17 +377,241 @@ std::string spoof_path(const std::string &path) {
 }
 
 static int spoofed_abi(const std::string &tid, uint8_t abi) {
+#ifdef __PROSPERO__
   if (tid.starts_with("PPSA"))
     return abi < 2 ? 3 : -1;
 
   if (tid.starts_with("CUSA"))
     return abi == 2 ? 3 : -1;
+#endif
 
   return -1;
 }
 
+#ifdef __PROSPERO__
+
+static constexpr uint32_t pt_sce_procparam = 0x61000001;
+static constexpr uint32_t pt_sce_moduleparam = 0x61000002;
+static constexpr uint32_t pt_sce_relro = 0x61000010;
+static constexpr uint32_t procparam_magic = 0x4942524f;
+static constexpr uint32_t moduleparam_magic = 0x3c13f4bf;
+static constexpr size_t moduleparam_size = 0x20;
+static constexpr size_t moduleparam_padding = 0x100;
+
+static bool game_sdk_versions(pid_t pid, const std::string &tid,
+                              uint32_t (&sdk)[2]) {
+  dynlib_obj_t module{};
+  char name[PATH_MAX] = {};
+  std::vector<Elf64_Phdr> phdrs;
+
+  if (pid <= 0 || kernel_dynlib_obj(pid, 0, &module) || !module.mapbase ||
+      kernel_dynlib_path(pid, 0, name, sizeof(name)))
+    return false;
+
+  const std::string path = !strncmp(name, "/app0/", 6)
+                               ? app_sandbox_path(tid, name)
+                               : std::string(name);
+
+  if (path.empty() || !self_program_headers(path, phdrs))
+    return false;
+
+  uintptr_t lowest = UINTPTR_MAX;
+
+  for (const Elf64_Phdr &segment : phdrs)
+    if (segment.p_type == PT_LOAD && segment.p_memsz)
+      lowest = std::min<uintptr_t>(lowest, segment.p_vaddr & ~0x3fffULL);
+
+  if (lowest == UINTPTR_MAX || lowest > module.mapbase)
+    return false;
+
+  for (const Elf64_Phdr &segment : phdrs) {
+    uint32_t param[6] = {};
+
+    if (segment.p_type != pt_sce_procparam || segment.p_filesz < sizeof(param))
+      continue;
+
+    if (kernel_proc_copyout(pid, module.mapbase - lowest + segment.p_vaddr,
+                            param, sizeof(param)) ||
+        param[2] != procparam_magic || !param[5])
+      return false;
+
+    sdk[0] = param[4];
+    sdk[1] = param[5];
+
+    return true;
+  }
+
+  return false;
+}
+
+static size_t image_offset(const std::string &data, size_t elf,
+                           const std::vector<Elf64_Phdr> &phdrs,
+                           uint64_t offset, size_t length) {
+  if (!elf)
+    return offset + length <= data.size() ? offset : std::string::npos;
+
+  uint32_t magic = 0;
+  uint16_t entries = 0;
+
+  memcpy(&magic, data.data(), sizeof(magic));
+  memcpy(&entries, data.data() + 0x18, sizeof(entries));
+
+  if (magic != 0x1d3d154f)
+    return std::string::npos;
+
+  for (unsigned i = 0; i < entries; i++) {
+    uint64_t entry[4];
+    const size_t at = 0x20 + (size_t)i * sizeof(entry);
+
+    if (at + sizeof(entry) > data.size())
+      break;
+
+    memcpy(entry, data.data() + at, sizeof(entry));
+
+    const size_t segment = (entry[0] >> 20) & 0xfff;
+
+    if (!(entry[0] & 0x800) || (entry[0] & 0xa) || segment >= phdrs.size())
+      continue;
+
+    const Elf64_Phdr &program = phdrs[segment];
+
+    if (offset < program.p_offset ||
+        offset + length > program.p_offset + entry[2])
+      continue;
+
+    const size_t found = entry[1] + (offset - program.p_offset);
+
+    return found + length <= data.size() ? found : std::string::npos;
+  }
+
+  return std::string::npos;
+}
+
+static bool ps5_module_param(std::string &data, size_t elf,
+                             const Elf64_Ehdr &header, const uint32_t (&sdk)[2],
+                             std::string &result) {
+  std::vector<Elf64_Phdr> phdrs(header.e_phnum);
+
+  if (header.e_phentsize < sizeof(Elf64_Phdr) ||
+      elf + header.e_phoff + (size_t)header.e_phnum * header.e_phentsize >
+          data.size()) {
+    result = "the program headers are out of range";
+    return false;
+  }
+
+  for (unsigned i = 0; i < header.e_phnum; i++)
+    memcpy(&phdrs[i],
+           data.data() + elf + header.e_phoff + (size_t)i * header.e_phentsize,
+           sizeof(Elf64_Phdr));
+
+  unsigned param = header.e_phnum;
+
+  for (unsigned i = 0; i < header.e_phnum; i++)
+    if (phdrs[i].p_type == pt_sce_moduleparam)
+      param = i;
+
+  if (param == header.e_phnum) {
+    result = "there is no module param";
+    return false;
+  }
+
+  const size_t old = image_offset(data, elf, phdrs, phdrs[param].p_offset, 0x10);
+  uint32_t fields[4] = {};
+
+  if (old == std::string::npos) {
+    result = "the module param is not readable";
+    return false;
+  }
+
+  memcpy(fields, data.data() + old, sizeof(fields));
+
+  if (fields[2] != moduleparam_magic) {
+    result = "the module param has no magic";
+    return false;
+  }
+
+  if (fields[3] >= 3 && phdrs[param].p_filesz >= moduleparam_size) {
+    result = "the module param is already in the PS5 layout";
+    return true;
+  }
+
+  for (unsigned i = 0; i < header.e_phnum; i++) {
+    const Elf64_Phdr &home = phdrs[i];
+
+    if ((home.p_type != PT_LOAD && home.p_type != pt_sce_relro) ||
+        (home.p_flags & (PF_X | PF_W)) || home.p_filesz > home.p_memsz ||
+        home.p_filesz < moduleparam_padding)
+      continue;
+
+    const uint64_t end = home.p_offset + home.p_filesz;
+    const uint64_t place = (end - moduleparam_size) & ~7ULL;
+    const size_t tail = image_offset(data, elf, phdrs, end - moduleparam_padding,
+                                     moduleparam_padding);
+
+    if (tail == std::string::npos ||
+        std::any_of(data.begin() + tail,
+                    data.begin() + tail + moduleparam_padding,
+                    [](char c) { return c != 0; }))
+      continue;
+
+    bool shared = false;
+
+    for (unsigned j = 0; j < header.e_phnum; j++) {
+      const Elf64_Phdr &other = phdrs[j];
+
+      if (j == i || j == param || other.p_type == PT_LOAD ||
+          other.p_type == pt_sce_relro || other.p_type == PT_GNU_RELRO)
+        continue;
+
+      if (other.p_filesz && other.p_offset < place + moduleparam_size &&
+          other.p_offset + other.p_filesz > place)
+        shared = true;
+    }
+
+    if (shared)
+      continue;
+
+    const size_t at = tail + moduleparam_padding - (end - place);
+    const uint32_t layout[8] = {(uint32_t)moduleparam_size,
+                                0,
+                                moduleparam_magic,
+                                3,
+                                sdk[0],
+                                sdk[1],
+                                1,
+                                0};
+
+    memcpy(&data[at], layout, sizeof(layout));
+
+    Elf64_Phdr moved = phdrs[param];
+
+    moved.p_offset = place;
+    moved.p_vaddr = home.p_vaddr + (place - home.p_offset);
+    moved.p_paddr = moved.p_vaddr;
+    moved.p_filesz = moduleparam_size;
+    moved.p_memsz = moduleparam_size;
+    memcpy(&data[elf + header.e_phoff + (size_t)param * header.e_phentsize],
+           &moved, sizeof(moved));
+
+    char text[160];
+
+    snprintf(text, sizeof(text),
+             "wrote a PS5 module param (SDK %08x, PS5 SDK %08x) at 0x%lx in "
+             "the padding of segment %u",
+             sdk[0], sdk[1], (unsigned long)moved.p_vaddr, i);
+    result = text;
+
+    return true;
+  }
+
+  result = "no read-only segment has room for a PS5 module param";
+  return false;
+}
+
+#endif
+
 std::string abi_spoof::path_for(const std::string &path,
-                                const std::string &tid) {
+                                const std::string &tid, pid_t pid) {
   static const uint8_t magic[] = {0x7f, 'E', 'L', 'F'};
   std::string data;
   size_t elf = 0;
@@ -440,6 +664,25 @@ std::string abi_spoof::path_for(const std::string &path,
       memcpy(&data[at], &segment, sizeof(segment));
     }
   }
+
+#ifdef __PROSPERO__
+  if (abi < 2) {
+    uint32_t sdk[2] = {};
+    std::string result;
+
+    if (!game_sdk_versions(pid, tid, sdk))
+      hen_log(WARN,
+              "[Plugins] Could not read the SDK versions of %s (PID %d); %s "
+              "keeps its PS4 module param",
+              tid.c_str(), (int)pid, path.c_str());
+    else if (ps5_module_param(data, elf, header, sdk, result))
+      hen_log(INFO, "[Plugins] %s for %s: %s", path.c_str(), tid.c_str(),
+              result.c_str());
+    else
+      hen_log(WARN, "[Plugins] %s keeps its PS4 module param: %s",
+              path.c_str(), result.c_str());
+  }
+#endif
 
   const std::string copy = spoof_path(path);
   FILE *file = fopen(copy.c_str(), "wb");
@@ -544,7 +787,8 @@ static bool switch_game_plugin(const process_info &process,
       plugin_visible(process, path);
 
     abi_spoof spoof;
-    const std::string spoofed = spoof.path_for(path, process.tid);
+    const std::string spoofed =
+        spoof.path_for(path, process.tid, process.process_id);
     const std::string inside =
         system ? system_view(spoofed) : sandbox_view(spoofed);
     const PluginCall call =

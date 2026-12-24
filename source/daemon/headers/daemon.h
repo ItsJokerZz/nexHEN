@@ -147,7 +147,8 @@ struct abi_spoof {
   abi_spoof &operator=(const abi_spoof &) = delete;
   ~abi_spoof();
 
-  std::string path_for(const std::string &path, const std::string &tid);
+  std::string path_for(const std::string &path, const std::string &tid,
+                       pid_t pid);
 };
 struct process_info;
 bool plugin_visible(const process_info &game, const std::string &path);
