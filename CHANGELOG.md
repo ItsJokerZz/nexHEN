@@ -212,6 +212,7 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 #### Loading and notification fixes
 
+- Two parts of nexHEN using the kernel at the same moment could leave it stuck, which could freeze the console when switching games.
 - Putting the console in rest mode within 30 seconds of loading nexHEN no longer leaves the toolbox missing after it wakes. ([#121](https://github.com/ItsJokerZz/nexHEN/issues/121))
 - Loading nexHEN again while it is running no longer leaves ShellUI frozen when loading into it fails.
 - nexHEN's notifications no longer go missing on consoles set to a time zone ahead of UTC. ([#73](https://github.com/ItsJokerZz/nexHEN/issues/73))
