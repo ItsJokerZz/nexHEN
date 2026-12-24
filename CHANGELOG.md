@@ -173,6 +173,7 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 #### Folder fixes
 
 - Pressing X on a game in a folder starts it right away. On some firmware, such as 4.03, it opened the game's hub.
+- A game started from a folder shows **Close Game** right away on newer firmware such as 13.40, instead of only after reopening the folder. ([#138](https://github.com/ItsJokerZz/nexHEN/issues/138))
 - Closing a game started from a folder no longer leaves you stuck in the folder's games. ([#85](https://github.com/ItsJokerZz/nexHEN/issues/85))
 - Trying to make a 17th folder shows a message that 16 is the most nexHEN supports, instead of silently not creating it. ([#85](https://github.com/ItsJokerZz/nexHEN/issues/85))
 - Deleting the last folder no longer removes the Game Library tile. ([#86](https://github.com/ItsJokerZz/nexHEN/issues/86))
