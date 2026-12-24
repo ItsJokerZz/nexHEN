@@ -281,7 +281,8 @@ std::string register_app(MonoObject *executor, bool home) {
 }
 
 bool hub_app_bundle(const std::string &path) {
-  return path.find("/" GAME_HUB_TITLE_ID "/") != std::string::npos;
+  return path.find("/" GAME_HUB_TITLE_ID "/") != std::string::npos ||
+         path.find("/" CONTROL_CENTER_TITLE_ID "/") != std::string::npos;
 }
 
 bool folder_app_bundle(const std::string &path) {
