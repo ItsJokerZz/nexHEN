@@ -23,6 +23,13 @@ along with this program; see the file COPYING. If not, see
   var SPACE = "game";
   var SPACES = ["game", "media"];
   var HIDDEN = {NPXS40056: true};
+  var PSN_TILES = {
+    NPXS40037: true,
+    NPXS40047: true,
+    NPXS40053: true,
+    NPXS40063: true,
+    NPXS40305: true
+  };
   var LIBRARY_TITLES = {game: "NPXS40071", media: "NPXS40139"};
   var LIBRARY_SCHEME = "pslibraryhub:";
   var LIBRARY_HUB = "pslibraryhub:main?space=";
@@ -126,11 +133,16 @@ along with this program; see the file COPYING. If not, see
     return typeof id === "string" && id.indexOf(FOLDER_PREFIX) === 0;
   }
 
+  function isHidden(tile) {
+    return !!tile && (HIDDEN[tile.titleId] === true ||
+                      (!!g.__nexhenHidePsn && PSN_TILES[tile.titleId] === true));
+  }
+
   function hide(list) {
     var out = null;
 
     for (var i = 0; i < list.length; i++)
-      if (list[i] && HIDDEN[list[i].titleId]) {
+      if (isHidden(list[i])) {
         if (!out)
           out = list.slice(0, i);
       } else if (out) {
@@ -879,7 +891,7 @@ along with this program; see the file COPYING. If not, see
 
     var list = hide(source);
 
-    hiddenFirst[space] = !!(source[0] && HIDDEN[source[0].titleId]);
+    hiddenFirst[space] = isHidden(source[0]);
 
     remember(list, space);
 

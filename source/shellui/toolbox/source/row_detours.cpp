@@ -564,6 +564,13 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
 
     if (show_title_ids.exchange(on) != on)
       queue_app_reload(HOMEUI_TITLE_ID);
+  } else if (id == "id_config_home_screen_hide_psn_tiles") {
+    ipc_send(SET_SETTING, {"home_screen.hide_psn_tiles"});
+
+    bool on = config_enabled("home_screen.hide_psn_tiles");
+
+    if (hide_psn_tiles.exchange(on) != on)
+      refresh_home_folders();
   } else if (id.starts_with(kAutoPluginPrefix)) {
     for (const pkg_file_ident &row : plugin_rule_rows) {
       if (row.ident != id)
@@ -741,6 +748,8 @@ int on_pre_create_detour(MonoObject *Instance, MonoObject *element) {
     enabled = config_enabled("disc.eject");
   else if (id == "id_config_home_screen_show_title_ids")
     enabled = config_enabled("home_screen.show_title_ids");
+  else if (id == "id_config_home_screen_hide_psn_tiles")
+    enabled = config_enabled("home_screen.hide_psn_tiles");
   else if (id.starts_with(kCheatPrefix))
     enabled = std::find(cheat_enabled_ids.begin(), cheat_enabled_ids.end(),
                         id) != cheat_enabled_ids.end();

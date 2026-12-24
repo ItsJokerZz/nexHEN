@@ -88,6 +88,7 @@ bool pre_4xx = false;
 bool post_11xx = false;
 bool log_regmgr_keys = false;
 std::atomic<bool> show_title_ids{false};
+std::atomic<bool> hide_psn_tiles{false};
 std::atomic<bool> show_debug_notis{true};
 
 MonoObject *Game = nullptr;
@@ -161,6 +162,7 @@ int main() {
                   "read");
 
   show_title_ids = config_enabled("home_screen.show_title_ids");
+  hide_psn_tiles = config_enabled("home_screen.hide_psn_tiles");
   show_debug_notis = config_enabled("debug.debug_notis");
 
   Root_Domain = mono_get_root_domain();

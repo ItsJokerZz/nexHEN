@@ -103,7 +103,7 @@ A switch for each service in the [service list](features.md#services); each one 
 | Console Info Overlay | Console information on the home screen |
 | Mount USB and External Drives | Makes connected drives available to apps |
 | Show Title IDs on Home Screen | Title ID on each game tile |
-| Hide PSN Tiles on Home Screen | PS4 only: removes What's New, PlayStation Store and Live from PlayStation from the home row, Friends, Events, Messages and Party from the top bar, the "Sign in to PlayStation Network" message, Friends, Online Status, Broadcast, Party and Share Play from the quick menu, the account section and Purchased from the Library, and System Software Update, Notifications When Friends Go Online, Saved Data in Online Storage, Auto-Upload and Transfer Data from Another PS4 from Settings |
+| Hide PSN Tiles on Home Screen | PS5: removes PlayStation Plus, PlayStation Store, Welcome, Discover and Live TV on PS5 from the home screen. PS4: removes What's New, PlayStation Store and Live from PlayStation from the home row, Friends, Events, Messages and Party from the top bar, the "Sign in to PlayStation Network" message, Friends, Online Status, Broadcast, Party and Share Play from the quick menu, the account section and Purchased from the Library, and System Software Update, Notifications When Friends Go Online, Saved Data in Online Storage, Auto-Upload and Transfer Data from Another PS4 from Settings |
 | Close Disc Player on Load | Closes the disc player once nexHEN has loaded from it |
 | Eject Disc on Load | Ejects the disc nexHEN was loaded from |
 | 120Hz for PS4 Games | PS5 only: asks the display for 120Hz when a PS4 game starts. A notification says whether it worked |

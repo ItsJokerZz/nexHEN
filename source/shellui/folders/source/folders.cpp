@@ -685,6 +685,8 @@ static std::string home_running_data(std::string *title_out = nullptr,
          ".__nexhenRunningMedia = " + (cached_media ? "true" : "false") +
          ";\n" + std::string(kScriptGlobal) +
          ".__nexhenTitleIds = " + (show_title_ids.load() ? "true" : "false") +
+         ";\n" + std::string(kScriptGlobal) +
+         ".__nexhenHidePsn = " + (hide_psn_tiles.load() ? "true" : "false") +
          ";\n";
 }
 
@@ -785,7 +787,8 @@ std::string home_folders_update(unsigned instance, unsigned seen,
   bool media = false;
   std::string running_script = home_running_data(&running, &media);
   std::string state = running + (media ? "|media" : "|game") +
-                      (show_title_ids.load() ? "|ids" : "") + "|" +
+                      (show_title_ids.load() ? "|ids" : "") +
+                      (hide_psn_tiles.load() ? "|nopsn" : "") + "|" +
                       std::to_string(versions_generation.load());
   auto previous = running_sync_state.find(instance);
   bool running_changed =

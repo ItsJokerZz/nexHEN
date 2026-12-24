@@ -132,6 +132,7 @@ extern bool log_regmgr_keys;
 extern MonoObject *Game;
 
 extern std::atomic<bool> show_title_ids;
+extern std::atomic<bool> hide_psn_tiles;
 extern std::atomic<bool> show_debug_notis;
 
 inline void (*OnShareButton_orig)(MonoObject *data) = nullptr;

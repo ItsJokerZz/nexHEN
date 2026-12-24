@@ -193,7 +193,7 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | --- | --- | --- |
 | `show_title_ids` | Show Title IDs on Home Screen | PS4 `true`, PS5 `false` |
 | `dev_panel` | Console Info Overlay | PS4 `true`, PS5 `false` |
-| `hide_psn_tiles` | PS4 only: Hide PSN Tiles on Home Screen | `false` |
+| `hide_psn_tiles` | Hide PSN Tiles on Home Screen | `false` |
 | `quick_menu_slot` | Not in the toolbox, PS5 only: slot of the toolbox entry in the quick menu | `0` |
 
 ### [general.shortcuts]

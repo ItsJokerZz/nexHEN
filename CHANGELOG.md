@@ -143,7 +143,7 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 - **PS4:** Closing a game, or a game restarting itself (such as Call of Duty: Ghosts going from single player to multiplayer, or Devil May Cry HD Collection starting DMC1), no longer causes a kernel panic while the FPS counter is on. ([#109](https://github.com/ItsJokerZz/nexHEN/issues/109), [#96](https://github.com/ItsJokerZz/nexHEN/issues/96))
 - **PS5:** Title IDs now show on home screen tiles on firmware 5.xx and 6.xx, where turning on **Show Title IDs on Home Screen** changed nothing. Those home screens read the setting through a different part of the system than 4.xx does. ([#124](https://github.com/ItsJokerZz/nexHEN/issues/124))
 - **PS5:** With **Show Title IDs on Home Screen** on, newer firmware such as 14.40 now shows the title ID and version under the selected tile, as 4.03 does. Before, the title ID covered the top of every tile.
-- **PS5:** The PlayStation Store tile is no longer hidden from the home screen.
+- **PS5:** **Hide PSN Tiles on Home Screen** is now on PS5 too. It removes PlayStation Plus, PlayStation Store, Welcome, Discover and Live TV on PS5 from the home screen, and is off by default. Before, the PlayStation Store tile was always hidden.
 - **PS4:** The **★ nexHEN Toolbox** caption is centered under the toolbox icon on the home screen again. It had drifted to the right since the title got wider.
 - **PS4:** On a console that isn't signed in, the toolbox icon on the home screen shows the toolbox caption instead of "Sign in to PlayStation Network and join PlayStation Plus".
 - **PS4:** Title ID labels under home tiles keep the version when the tile isn't selected. Some labels were a few pixels too wide and dropped it.
