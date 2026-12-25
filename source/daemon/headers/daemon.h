@@ -28,6 +28,7 @@ along with this program; see the file COPYING. If not, see
 
 #include <sys/elf64.h>
 
+#include "fps.h"
 #include "mounts.h"
 #include "nineS.hpp"
 #include "pkg.h"
@@ -242,13 +243,8 @@ extern std::atomic_bool daemon_loader_reload;
 bool ensure_binldr();
 void run_pending_autoload();
 
-void update_fps(unsigned options);
-void stop_fps();
-
 #endif
 
-bool headset_loaded(pid_t pid);
-bool headset_open(pid_t pid);
 void *headset_thread(void *);
 #ifdef __PROSPERO__
 void *game_memory_thread(void *);

@@ -21,6 +21,7 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "defs.h"
 #include "errors.h"
+#include "fps.h"
 #include "funcs.h"
 #include "log.h"
 #include "overlay.h"
@@ -50,7 +51,6 @@ bool soc_temperature(int &celsius);
 
 int running_app();
 
-bool fps_reading(int app, float &fps);
 bool fps_headset(int app);
 
 int game_vm();

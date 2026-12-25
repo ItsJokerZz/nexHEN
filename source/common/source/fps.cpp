@@ -16,19 +16,29 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
-#include "daemon.h"
 #include "errors.h"
+#include "fps.h"
 #include "log.h"
 #include "process.h"
 #include "sdk_defs.h"
 #include "shellui.h"
 #include "system_includes.h"
 
+#include <sys/ioctl.h>
+#include <time.h>
+
+namespace {
+constexpr double kFpsCeiling = 245;
+constexpr double kFpsMinInterval = 0.2;
+
+double frame_rate(uint64_t count, uint64_t before, double elapsed) {
+  return count < before ? -1.0 : (double)(count - before) / elapsed;
+}
+}
+
 #ifdef __ORBIS__
 
-#include <sys/ioctl.h>
 #include <sys/proc.h>
-#include <time.h>
 
 namespace {
 int active_app = -1;
@@ -634,10 +644,10 @@ void update_fps(unsigned options) {
   double elapsed = sampled_at - previous_time;
 
   if (previous_time && port == previous_port && count >= previous_count &&
-      elapsed >= 0.2 && elapsed <= 5) {
-    double fps = (count - previous_count) / elapsed;
+      elapsed >= kFpsMinInterval && elapsed <= 5) {
+    double fps = frame_rate(count, previous_count, elapsed);
 
-    if (fps <= 245) {
+    if (fps <= kFpsCeiling) {
       if (!reading_logged) {
         reading_logged = true;
         hen_log(INFO, "[FPS] First reading %.1f fps for pid %d", fps,
@@ -662,6 +672,185 @@ void update_fps(unsigned options) {
   previous_port = port;
   previous_time = sampled_at;
   failed = false;
+}
+
+#endif
+
+#ifdef __PROSPERO__
+
+namespace {
+constexpr unsigned long kDceGetFlipStatus = 0x80308217UL;
+constexpr uint64_t kDceFlipSelector = 0x10000000AULL;
+constexpr uint64_t kDceFlipMask = 0x8000000000ULL;
+
+constexpr size_t kDceStatusSize = 0x200;
+constexpr size_t kDceGuardSize = 0x200;
+constexpr uint8_t kDceGuardByte = 0xA5;
+constexpr size_t kDceWordCount = kDceStatusSize / sizeof(uint64_t);
+
+constexpr double kFpsFloor = 20.0;
+
+uint8_t dce_status[kDceStatusSize + kDceGuardSize];
+
+size_t guard_overrun() {
+  for (size_t i = kDceGuardSize; i > 0; i--) {
+    if (dce_status[kDceStatusSize + i - 1] != kDceGuardByte)
+      return i;
+  }
+
+  return 0;
+}
+
+bool read_flip_count(uint64_t *out_words, size_t word_count) {
+  static int dce_fd = -1;
+  static bool mismatched = false;
+  static bool failing = false;
+
+  if (mismatched)
+    return false;
+
+  if (dce_fd < 0) {
+    dce_fd = open("/dev/dce", O_RDWR);
+
+    if (dce_fd < 0) {
+      if (!failing) {
+        failing = true;
+        hen_log(WARN, "[FPS] /dev/dce is unavailable (%s)",
+                sce_error(errno).c_str());
+      }
+
+      return false;
+    }
+  }
+
+  memset(dce_status, 0, kDceStatusSize);
+  memset(dce_status + kDceStatusSize, kDceGuardByte, kDceGuardSize);
+
+  dce_flip_query query{};
+
+  query.selector = kDceFlipSelector;
+  query.mask = kDceFlipMask;
+  query.output = (uint64_t)dce_status;
+
+  if (ioctl(dce_fd, kDceGetFlipStatus, &query) < 0) {
+    if (!failing) {
+      failing = true;
+      hen_log(WARN, "[FPS] The flip counter is unavailable (%s), retrying",
+              sce_error(errno).c_str());
+    }
+
+    close(dce_fd);
+    dce_fd = -1;
+
+    return false;
+  }
+
+  if (size_t past = guard_overrun()) {
+    hen_log(WARN,
+            "[FPS] The display controller wrote %zu bytes past the %zu byte"
+            " window, leaving FPS off",
+            past, kDceStatusSize);
+    mismatched = true;
+    return false;
+  }
+
+  if (failing)
+    hen_log(INFO, "[FPS] The flip counter is available again");
+
+  failing = false;
+
+  memcpy(out_words, dce_status, word_count * sizeof(uint64_t));
+
+  return true;
+}
+
+float sample_fps() {
+  static uint64_t last[kDceWordCount] = {};
+  static timespec last_time = {};
+  static float measured = 0.0f;
+  static size_t locked = SIZE_MAX;
+  static int searched = 0;
+
+  uint64_t words[kDceWordCount] = {};
+
+  if (!read_flip_count(words, kDceWordCount)) {
+    last_time = {};
+    return 0.0f;
+  }
+
+  timespec now{};
+
+  clock_gettime(CLOCK_MONOTONIC, &now);
+
+  if (last_time.tv_sec == 0) {
+    memcpy(last, words, sizeof(words));
+    last_time = now;
+    return measured;
+  }
+
+  double elapsed = (double)(now.tv_sec - last_time.tv_sec) +
+                   (double)(now.tv_nsec - last_time.tv_nsec) * 1e-9;
+
+  if (elapsed < kFpsMinInterval)
+    return measured;
+
+  if (locked == SIZE_MAX) {
+    for (size_t i = 0; i < kDceWordCount; i++) {
+      double rate = frame_rate(words[i], last[i], elapsed);
+
+      if (rate < kFpsFloor || rate > kFpsCeiling)
+        continue;
+
+      locked = i;
+      hen_log(INFO, "[FPS] Frame counter found at status word %zu (%.1f fps)",
+              i, rate);
+      break;
+    }
+
+    if (locked == SIZE_MAX && ++searched == 5)
+      hen_log(WARN,
+              "[FPS] No field in the %zu byte status looks like a frame"
+              " counter on this firmware",
+              kDceStatusSize);
+  }
+
+  if (locked != SIZE_MAX) {
+    double rate = frame_rate(words[locked], last[locked], elapsed);
+
+    if (rate >= 0.0 && rate <= kFpsCeiling)
+      measured = (float)rate;
+  }
+
+  memcpy(last, words, sizeof(words));
+  last_time = now;
+
+  return measured;
+}
+}
+
+bool fps_reading(int app, float &fps) {
+  static int last_app = -1;
+
+  if (app != last_app) {
+    uint64_t discard = 0;
+
+    if (app > 0)
+      hen_log(INFO, "[FPS] Sampling the flip counter for game pid %d", app);
+
+    last_app = app;
+    read_flip_count(&discard, 1);
+
+    return false;
+  }
+
+  float measured = sample_fps();
+
+  if (measured == 0.0f)
+    return false;
+
+  fps = measured;
+
+  return true;
 }
 
 #endif
