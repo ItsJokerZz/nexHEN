@@ -438,7 +438,7 @@ static void *app_thread(void *) {
     track_play_time(false, app_tid(), app_pid());
 
 #ifdef __PROSPERO__
-    update_120hz_flag();
+    update_launch_flags();
 #endif
 
     pid_t current_pid = app_pid();

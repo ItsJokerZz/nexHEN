@@ -52,7 +52,9 @@ struct app_info {
   int32_t AppId;
   uint8_t _padding0[12];
   char TitleId[10];
-  uint8_t _padding1[102];
+  uint8_t _padding1[14];
+  uint32_t Attribute;
+  uint8_t _padding2[84];
 };
 
 struct launch_uri_params {

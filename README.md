@@ -138,6 +138,7 @@ nexHEN is made by [ItsJokerZz](https://github.com/ItsJokerZz), standing on the s
 | [elfldr-nxg](https://github.com/ps-payload-dev/elfldr-nxg), [NineS](https://github.com/ps-payload-dev/NineS), kstuff ([kstuff-ng](https://github.com/EchoStretch/kstuff-ng)) | Loading payloads, injection and kernel patches |
 | [binldr](https://github.com/ps-payload-dev/binldr), [ftpsrv-nxg](https://github.com/ps-payload-dev/ftpsrv-nxg), [klogsrv-nxg](https://github.com/ps-payload-dev/klogsrv-nxg), [websrv-nxg](https://github.com/ps-payload-dev/websrv-nxg), [shsrv-nxg](https://github.com/ps-payload-dev/shsrv-nxg), [gdbsrv-nxg](https://github.com/ps-payload-dev/gdbsrv-nxg), [rpcsrv](https://github.com/ps-payload-dev/rpcsrv) | The BIN loader and the FTP, kernel log, web, shell, debug and Discord RPC servers |
 | [ps-patch-system](https://github.com/illusionyy/ps-patch-system), [PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch) | Reference for game patches and 120Hz output, and the patch downloads |
+| [NEO Enabler](https://github.com/gasb07/NeoEnabler) by gasb07 | Reference for PS4 Pro mode on PS5, and its patch downloads |
 | [MinHook](https://github.com/TsudaKageyu/minhook), [nlohmann/json](https://github.com/nlohmann/json), [TinyXML-2](https://github.com/leethomason/tinyxml2), [tiny-AES-c](https://github.com/kokke/tiny-AES-c), [XZ Embedded](https://github.com/tukaani-project/xz-embedded), [zlib](https://github.com/madler/zlib) | Hooks, JSON, XML, AES and compression |
 | [psdevwiki.com](https://www.psdevwiki.com) | Documentation |
 

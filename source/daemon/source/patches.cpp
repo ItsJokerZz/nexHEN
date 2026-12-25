@@ -38,19 +38,22 @@ along with this program; see the file COPYING. If not, see
 namespace {
 
 const struct {
-  const char *name, *url, *folder;
-  bool by_title;
+  const char *name, *url, *folder, *archive;
 } patch_sources[] = {
     {"illusionyy",
      "https://github.com/illusionyy/PS-Game-Patch/releases/latest/download/"
      "patch1.zip",
-     "illusionyy/", true},
+     "illusionyy/", nullptr},
     {"shadPS4", "https://github.com/shadps4-emu/ps4_cheats/archive/HEAD.zip",
-     "shadPS4/", false},
+     "shadPS4/", "PATCHES/"},
+    {"NEO Enabler", "https://github.com/gasb07/NeoEnabler/archive/HEAD.zip",
+     "NeoEnabler/", "xml/"},
 };
 
 static_assert(std::size(patch_sources) == SHELLUI_PATCH_SOURCES,
               "Patch sources must match the toolbox list");
+
+constexpr uint32_t kProModeAttribute = 0x800000;
 
 int download_source = 0;
 
@@ -61,7 +64,8 @@ struct patch_line {
 };
 
 struct game_patch {
-  std::string key, title, name, note, author, app_ver, app_elf, image_base;
+  std::string key, title, name, note, author, app_ver, app_elf, image_base,
+      needs;
   std::vector<std::string> ids;
   std::vector<patch_line> lines;
 };
@@ -76,6 +80,7 @@ std::mutex patch_lock;
 std::map<std::string, std::string> enabled_patches;
 bool state_loaded = false;
 std::atomic_bool download_running{false};
+std::atomic_uint patch_revision{1};
 
 std::string attribute(const XMLElement *element, const char *name) {
   const char *value = element->Attribute(name);
@@ -172,6 +177,7 @@ void read_xml_patches(const std::string &path, const std::string &text,
     patch.app_ver = attribute(meta, "AppVer");
     patch.app_elf = attribute(meta, "AppElf");
     patch.image_base = attribute(meta, "ImageBase");
+    patch.needs = lower(attribute(meta, "NeoRequires"));
     patch.ids = title_ids;
 
     const XMLElement *list = meta->FirstChildElement("PatchList");
@@ -725,6 +731,11 @@ uintptr_t find_in_module(const patch_target &target,
   return 0;
 }
 
+bool needs_pro_mode(const game_patch &patch) {
+  return ("," + patch.needs + ",").find(",pro,") != std::string::npos &&
+         !lower(patch.app_elf).ends_with(".prx");
+}
+
 const char *apply_line(const patch_target &target, const game_patch &patch,
                        const patch_line &line) {
   const std::string type = lower(line.type);
@@ -932,11 +943,10 @@ int unpack_patches(const std::string &zip, int source) {
                                         "patches/xml_prospero/"
 #endif
   };
-  static const char *const game_folders[] = {"PATCHES/"};
-  const bool by_title = patch_sources[source].by_title;
-  const char *const *prefixes = by_title ? folders : game_folders;
-  const size_t prefix_count =
-      by_title ? std::size(folders) : std::size(game_folders);
+  const char *const archive = patch_sources[source].archive;
+  const bool by_title = !archive;
+  const char *const *prefixes = by_title ? folders : &archive;
+  const size_t prefix_count = by_title ? std::size(folders) : 1;
   const std::string target =
       std::string(PATCHES_DIRECTORY) + patch_sources[source].folder;
   int written = 0;
@@ -1017,6 +1027,7 @@ void *patch_download_thread(void *) {
   }
 
   end_progress();
+  ++patch_revision;
 
   if (written > 0) {
     for (const auto &other : patch_sources)
@@ -1098,6 +1109,7 @@ bool set_patch(const std::string &request, bool enabled) {
       enabled_patches.erase(key);
 
     save_state();
+    ++patch_revision;
     hen_log(INFO, "[Patches] %s %s for %s", enabled ? "Enabled" : "Disabled",
             patch.name.c_str(), tid.c_str());
 
@@ -1146,6 +1158,49 @@ bool patches_wanted(const std::string &tid) {
   return false;
 }
 
+std::vector<std::string> pro_mode_titles() {
+  static std::map<std::string, std::vector<game_patch>> patches;
+  static unsigned seen = 0;
+  static int seen_source = -1;
+  const unsigned revision = patch_revision;
+  const int source = config_integer("patches.source");
+  std::vector<std::string> titles;
+
+  if (revision != seen || source != seen_source) {
+    std::lock_guard<std::mutex> guard(patch_lock);
+
+    load_state();
+    patches.clear();
+
+    for (const auto &[key, label] : enabled_patches)
+      patches[label.substr(0, 9)];
+
+    for (auto &[tid, needed] : patches)
+      for (game_patch &patch : game_patches(tid))
+        if (enabled_patches.count(patch.key) && needs_pro_mode(patch))
+          needed.push_back(std::move(patch));
+
+    std::erase_if(patches, [](const auto &title) {
+      return title.second.empty() || !title.first.starts_with("CUSA");
+    });
+
+    seen = revision;
+    seen_source = source;
+  }
+
+  for (const auto &[tid, needed] : patches) {
+    const std::string version = title_version(tid);
+
+    if (std::any_of(needed.begin(), needed.end(),
+                    [&](const game_patch &patch) {
+                      return fits_version(patch, version);
+                    }))
+      titles.push_back(tid);
+  }
+
+  return titles;
+}
+
 void apply_patches(const process_info &game) {
   const pid_t pid = game.process_id;
   const std::string process = proc_name(pid);
@@ -1172,6 +1227,15 @@ void apply_patches(const process_info &game) {
     hen_log(ERROR, "[Patches] PID %d: its main module could not be read", pid);
     notify("Could not apply patches to %s", game.tid.c_str());
     return;
+  }
+
+  if (std::any_of(wanted.begin(), wanted.end(), needs_pro_mode)) {
+    struct app_info info {};
+    const int rc = sceKernelGetAppInfo(pid, &info);
+    const bool pro = !rc && info.Attribute & kProModeAttribute;
+
+    hen_log(pro ? INFO : WARN, "[Pro] %s runs in %s mode (attribute %#x)",
+            game.tid.c_str(), pro ? "Pro" : "base", info.Attribute);
   }
 
   const patch_target target{pid, (uintptr_t)module.mapbase,

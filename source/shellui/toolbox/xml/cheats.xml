@@ -22,6 +22,7 @@ along with this program; see the file COPYING. If not, see
       <list id="id_config_patches_source" title="Patch Source" detail="Where patch downloads come from">
         <list_item id="id_config_patches_source_illusionyy" title="illusionyy"/>
         <list_item id="id_config_patches_source_shadps4" title="shadPS4"/>
+        <list_item id="id_config_patches_source_neoenabler" title="NEO Enabler" console="ps5"/>
       </list>
     </setting_list>
     <button id="id_dl_cheats" title="Download Cheats" detail="Gets the latest cheats for the running game" icon="download" when="game"/>

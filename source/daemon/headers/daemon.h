@@ -185,6 +185,7 @@ int each_zip_entry(
 bool set_patch(const std::string &request, bool enabled);
 bool download_patches(int source);
 bool patches_wanted(const std::string &tid);
+std::vector<std::string> pro_mode_titles();
 struct process_info;
 void apply_patches(const process_info &game);
 
@@ -193,8 +194,7 @@ bool wants_120hz(const std::string &tid);
 constexpr size_t kHfrCodeRoom = 0x100;
 constexpr size_t kHfrDataRoom = 0x30;
 void enable_120hz(const process_info &game, uintptr_t code, uintptr_t address);
-void update_120hz_flag();
-void allow_high_resolution(const process_info &game);
+void update_launch_flags();
 #endif
 
 enum patch_result { PATCH_DONE, PATCH_UNVERIFIED, PATCH_FAILED };

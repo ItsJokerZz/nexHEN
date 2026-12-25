@@ -32,6 +32,7 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 #### Toolbox
 
 - **120Hz for PS4 Games** is now **120Hz for Games** and covers PS5 games too. Turn it on before starting the game.
+- New **NEO Enabler** Patch Source, with gasb07's patches that run PS4 games above 1080p in PS4 Pro mode. Turn one on and nexHEN starts that game in Pro mode by itself; games without such a patch are left alone. This replaces the 4.03-only way of allowing output above 1080p, which showed a broken picture in some games. ([#140](https://github.com/ItsJokerZz/nexHEN/issues/140))
 
 #### Toolbox fixes
 

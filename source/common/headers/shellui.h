@@ -65,7 +65,7 @@ along with this program; see the file COPYING. If not, see
 #define SHELLUI_NUMBER_PATCH_SOURCE 9u
 #define SHELLUI_NUMBER_COUNT 10u
 #define SHELLUI_CHEAT_SOURCES 4u
-#define SHELLUI_PATCH_SOURCES 2u
+#define SHELLUI_PATCH_SOURCES 3u
 
 #define SHELLUI_ROW_CHEATS "id_dl_cheats"
 #define SHELLUI_ROW_ALL_CHEATS "id_dl_all_cheats"
