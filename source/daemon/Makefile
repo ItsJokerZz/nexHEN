@@ -56,6 +56,7 @@ CA_SRC       := $(SHAREDDAEMON)/assets/ca-roots.pem
 CA_OBJ       := $(OBJ)/ca-roots.pem.o
 
 INCFLAGS     := $(addprefix -I,$(shell find $(SHAREDDAEMON) -type d -name headers)) -I$(SHAREDINC) $(addprefix -I,$(DEPS_INC))
+INCFLAGS     += -I../../assets/deps/minhook/src/hde
 
 PCH          := $(OBJ)/system_includes.h.pch
 PCHFLAGS     := -include-pch $(PCH)

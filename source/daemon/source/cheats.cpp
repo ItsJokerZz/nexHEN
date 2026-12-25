@@ -496,6 +496,26 @@ std::string installed_version(const std::string &tid, const char *base) {
   return json_value(read_text_file(meta + "param.json"), "contentVersion");
 }
 
+bool installed_details(const std::string &tid, std::string &content,
+                       std::string &version) {
+  for (const char *base : {"", "external/"}) {
+    const std::string meta =
+        "/system_data/priv/appmeta/" + std::string(base) + tid + "/";
+
+    content = sfo_text(read_text_file(meta + "param.sfo"), "CONTENT_ID");
+
+    if (content.empty())
+      content = json_value(read_text_file(meta + "param.json"), "contentId");
+
+    version = installed_version(tid, base);
+
+    if (!content.empty() || !version.empty())
+      return true;
+  }
+
+  return false;
+}
+
 std::string title_versions() {
   json versions = json::object();
 

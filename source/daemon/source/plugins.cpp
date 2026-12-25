@@ -20,6 +20,8 @@ along with this program; see the file COPYING. If not, see
 #include "daemon.h"
 #include "errors.h"
 #include "globals.h"
+#include "hde64.h"
+#include "ipc.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -28,8 +30,10 @@ along with this program; see the file COPYING. If not, see
 #include "system_includes.h"
 
 #include "plugins_internal.h"
+#include <atomic>
 #include <deque>
 #include <memory>
+#include <poll.h>
 #include <set>
 
 using namespace plugin_detail;
@@ -487,22 +491,411 @@ static size_t image_offset(const std::string &data, size_t elf,
   return std::string::npos;
 }
 
-static bool ps5_module_param(std::string &data, size_t elf,
-                             const Elf64_Ehdr &header, const uint32_t (&sdk)[2],
-                             std::string &result) {
+static std::vector<Elf64_Phdr>
+program_headers(const std::string &data, size_t elf, const Elf64_Ehdr &header) {
   std::vector<Elf64_Phdr> phdrs(header.e_phnum);
 
   if (header.e_phentsize < sizeof(Elf64_Phdr) ||
       elf + header.e_phoff + (size_t)header.e_phnum * header.e_phentsize >
-          data.size()) {
-    result = "the program headers are out of range";
-    return false;
-  }
+          data.size())
+    return {};
 
   for (unsigned i = 0; i < header.e_phnum; i++)
     memcpy(&phdrs[i],
            data.data() + elf + header.e_phoff + (size_t)i * header.e_phentsize,
            sizeof(Elf64_Phdr));
+
+  return phdrs;
+}
+
+asm(R"(
+.pushsection .rodata
+.balign 16
+.global sdk_call_code, sdk_call_gate, sdk_call_end
+sdk_call_code:
+  lea -0x80(%rsp), %rsp
+  push %r11
+  push %rdi
+  push %rsi
+  push %rdx
+  push %r8
+  push %r9
+  push %r10
+  push %rbx
+  push %rbp
+  mov %rsp, %rbp
+  lea 0xc8(%rsp), %rbx
+  and $-16, %rsp
+  test %eax, %eax
+  jnz 1f
+  mov %edi, %eax
+  mov %rsi, %rdi
+  mov %rdx, %rsi
+  mov %r10, %rdx
+  mov %r8, %r10
+  mov %r9, %r8
+  mov 8(%rbx), %r9
+  add $8, %rbx
+1:
+  cmp $500, %eax
+  je 2f
+  push 0x20(%rbx)
+  push 0x18(%rbx)
+  push 0x10(%rbx)
+  push 0x08(%rbx)
+  call sdk_call_enter
+  cmp $-1, %rax
+  je 8f
+  mov %rdx, 0x28(%rbp)
+  jmp 8f
+2:
+  test %rdi, %rdi
+  jnz 3f
+  mov $0x100, %eax
+  jmp 8f
+3:
+  cmp $1, %rdi
+  jne 5f
+  test %rsi, %rsi
+  jz 4f
+  mov $7, %edi
+  xor %edx, %edx
+  mov $601, %eax
+  call sdk_call_enter
+4:
+  xor %eax, %eax
+  jmp 8f
+5:
+  sub $0x40, %rsp
+  mov %rdi, 0x18(%rsp)
+  mov %rsi, 0x20(%rsp)
+  mov $20, %eax
+  call sdk_call_enter
+  mov %rax, 0x10(%rsp)
+  mov $2, %edi
+  mov $1, %esi
+  xor %edx, %edx
+  mov $97, %eax
+  call sdk_call_enter
+  mov %eax, %ebx
+  movq $-1, 0x28(%rsp)
+  test %eax, %eax
+  js 7f
+  movabs $0x0100007f47230210, %rax
+  mov %rax, (%rsp)
+  movq $0, 8(%rsp)
+  mov %ebx, %edi
+  mov %rsp, %rsi
+  mov $16, %edx
+  mov $98, %eax
+  call sdk_call_enter
+  test %eax, %eax
+  jnz 6f
+  mov %ebx, %edi
+  lea 0x10(%rsp), %rsi
+  mov $0x18, %edx
+  mov $0x20000, %r10d
+  xor %r8d, %r8d
+  xor %r9d, %r9d
+  mov $133, %eax
+  call sdk_call_enter
+  cmp $0x18, %rax
+  jne 6f
+  movq $16, 0x30(%rsp)
+9:
+  mov %ebx, %edi
+  lea 0x38(%rsp), %rsi
+  mov $8, %edx
+  mov $0x40, %r10d
+  xor %r8d, %r8d
+  xor %r9d, %r9d
+  mov $29, %eax
+  call sdk_call_enter
+  cmp $8, %rax
+  je 10f
+  cmp $-1, %rax
+  jne 6f
+  decq 0x30(%rsp)
+  jnz 9b
+  jmp 6f
+10:
+  mov 0x38(%rsp), %rax
+  mov %rax, 0x28(%rsp)
+6:
+  mov %ebx, %edi
+  mov $6, %eax
+  call sdk_call_enter
+7:
+  mov 0x28(%rsp), %rax
+8:
+  mov %rbp, %rsp
+  pop %rbp
+  pop %rbx
+  pop %r10
+  pop %r9
+  pop %r8
+  pop %rdx
+  pop %rsi
+  pop %rdi
+  pop %r11
+  lea 0x80(%rsp), %rsp
+  clc
+  jmp *%r11
+sdk_call_enter:
+sdk_call_gate:
+  movabs $0x1122334455667788, %r11
+  jmp *%r11
+sdk_call_end:
+.popsection
+)");
+
+extern "C" const uint8_t sdk_call_code[], sdk_call_gate[], sdk_call_end[];
+
+static constexpr size_t sdk_call_margin = 0x40;
+static constexpr size_t sdk_call_leave = 12;
+
+struct sdk_call_site {
+  size_t start;
+  size_t moved;
+};
+
+static constexpr size_t sdk_call_history = 8;
+static constexpr size_t sdk_call_page = 0x4000;
+static constexpr size_t longest_instruction = 16;
+
+static bool movable(const hde64s &code) {
+  if ((code.flags & (F_ERROR | F_RELATIVE)) ||
+      ((code.flags & F_MODRM) && !code.modrm_mod && code.modrm_rm == 5))
+    return false;
+
+  switch (code.opcode) {
+  case 0x0f:
+    return code.opcode2 != 0x05;
+  case 0xc2:
+  case 0xc3:
+  case 0xcc:
+  case 0xcd:
+  case 0xff:
+    return false;
+  }
+
+  return true;
+}
+
+static size_t movable_before(const std::deque<hde64s> &before) {
+  size_t moved = 0;
+
+  for (auto code = before.rbegin(); code != before.rend(); ++code) {
+    if (!movable(*code))
+      return 0;
+
+    moved += code->len;
+
+    if (moved >= 3)
+      return moved;
+  }
+
+  return 0;
+}
+
+static bool leads_to_sdk_call(const std::deque<hde64s> &before) {
+  static constexpr uint32_t prefixes =
+      F_PREFIX_REP | F_PREFIX_66 | F_PREFIX_67 | F_PREFIX_LOCK | F_PREFIX_SEG;
+  bool fourth_argument = false;
+
+  for (auto code = before.rbegin(); code != before.rend(); ++code) {
+    const unsigned rm = code->modrm_rm | code->rex_b << 3;
+    const unsigned reg = code->modrm_reg | code->rex_r << 3;
+    const bool direct = code->modrm_mod == 3;
+    const bool stack = !direct && !code->rex_b &&
+                       ((code->modrm_rm == 4 && code->sib_base == 4) ||
+                        (code->modrm_rm == 5 && code->modrm_mod));
+    unsigned target = 0;
+
+    if (!movable(*code) || (code->flags & prefixes))
+      break;
+
+    if ((code->opcode & 0xf8) == 0xb8 ||
+        (code->opcode == 0xc7 && direct && !code->modrm_reg)) {
+      target =
+          code->opcode == 0xc7 ? rm : (code->opcode & 7) | code->rex_b << 3;
+
+      if (!target)
+        return code->imm.imm32 == 500 || (!code->imm.imm32 && fourth_argument);
+    } else if (code->opcode == 0x89 && direct) {
+      target = rm;
+    } else if ((code->opcode == 0x8b && (direct || stack)) ||
+               (code->opcode == 0x8d && !direct)) {
+      target = reg;
+    } else if ((code->opcode == 0x31 || code->opcode == 0x33) && direct &&
+               rm == reg) {
+      target = rm;
+    } else {
+      break;
+    }
+
+    if (!target)
+      break;
+
+    fourth_argument |=
+        target == 10 && (code->opcode == 0x89 || code->opcode == 0x8b);
+  }
+
+  return fourth_argument;
+}
+
+static std::vector<sdk_call_site> sdk_call_sites(const uint8_t *code,
+                                                 size_t size) {
+  std::vector<sdk_call_site> sites;
+  std::deque<hde64s> before;
+
+  for (size_t at = 0; at + longest_instruction <= size;) {
+    hde64s now{};
+    const size_t length = hde64_disasm(code + at, &now);
+
+    if (!length || (now.flags & F_ERROR)) {
+      before.clear();
+      at++;
+      continue;
+    }
+
+    if (now.opcode == 0x0f && now.opcode2 == 0x05) {
+      const size_t moved = movable_before(before);
+
+      if (moved && leads_to_sdk_call(before))
+        sites.push_back({at - moved, moved});
+    }
+
+    before.push_back(now);
+
+    if (before.size() > sdk_call_history)
+      before.pop_front();
+
+    at += length;
+  }
+
+  return sites;
+}
+
+static void put_jump(uint8_t *code, size_t from, size_t to) {
+  const int32_t distance = (int32_t)((int64_t)to - (int64_t)(from + 5));
+
+  code[from] = 0xe9;
+  memcpy(code + from + 1, &distance, sizeof(distance));
+}
+
+static uintptr_t syscall_entry(pid_t pid) {
+  static constexpr uint8_t stub[] = {0x48, 0xc7, 0xc0, 0x14, 0x00, 0x00,
+                                     0x00, 0x49, 0x89, 0xca, 0x0f, 0x05};
+  static constexpr unsigned wait_us = 3000000;
+  static constexpr unsigned step_us = 2000;
+  const uint8_t unreadable[sizeof(stub)] = {};
+  uint8_t seen[sizeof(stub)] = {};
+  intptr_t address = pt_resolve(pid, "getpid");
+
+  for (unsigned waited = 0;
+       address <= 0 && waited < wait_us && kill(pid, 0) == 0;
+       waited += step_us) {
+    usleep(step_us);
+    address = pt_resolve(pid, "getpid");
+  }
+
+  if (address <= 0)
+    return 0;
+
+  if (!kernel_proc_copyout(pid, address, seen, sizeof(seen)) &&
+      memcmp(seen, unreadable, sizeof(seen)) &&
+      memcmp(seen, stub, sizeof(stub)))
+    return 0;
+
+  return address + sizeof(stub) - 2;
+}
+
+static size_t redirect_sdk_calls(std::string &data, size_t elf,
+                                 const std::vector<Elf64_Phdr> &phdrs,
+                                 pid_t pid, std::string &result) {
+  const size_t handler = sdk_call_end - sdk_call_code;
+  uintptr_t gate = 0;
+  size_t redirected = 0;
+
+  for (const Elf64_Phdr &segment : phdrs) {
+    if (segment.p_type != PT_LOAD || !(segment.p_flags & PF_X) ||
+        !segment.p_filesz)
+      continue;
+
+    const size_t file =
+        image_offset(data, elf, phdrs, segment.p_offset, segment.p_filesz);
+
+    if (file == std::string::npos)
+      continue;
+
+    uint8_t *code = (uint8_t *)&data[file];
+    const size_t size = segment.p_filesz;
+    const std::vector<sdk_call_site> sites = sdk_call_sites(code, size);
+
+    if (sites.empty())
+      continue;
+
+    size_t needed = handler;
+
+    for (const sdk_call_site &site : sites)
+      needed += site.moved + sdk_call_leave;
+
+    const size_t place = size < needed ? 0 : (size - needed) & ~(size_t)15;
+
+    if (place < sdk_call_margin ||
+        ((segment.p_vaddr + size) & (sdk_call_page - 1)) ||
+        std::any_of(code + place - sdk_call_margin, code + size,
+                    [](uint8_t byte) { return byte != 0; })) {
+      result = "its code segment has no free space at the end";
+      continue;
+    }
+
+    if (!gate)
+      gate = syscall_entry(pid);
+
+    if (!gate) {
+      result = "the game's syscall entry was not found";
+      return 0;
+    }
+
+    memcpy(code + place, sdk_call_code, handler);
+    memcpy(code + place + (sdk_call_gate - sdk_call_code) + 2, &gate,
+           sizeof(gate));
+
+    size_t stub = place + handler;
+
+    for (const sdk_call_site &site : sites) {
+      const size_t back = site.start + site.moved + 2;
+
+      memcpy(code + stub, code + site.start, site.moved);
+      put_jump(code, site.start, stub);
+      std::fill(code + site.start + 5, code + back, 0x90);
+      stub += site.moved;
+
+      const int32_t distance = (int32_t)((int64_t)back - (int64_t)(stub + 7));
+      const uint8_t load[3] = {0x4c, 0x8d, 0x1d};
+
+      memcpy(code + stub, load, sizeof(load));
+      memcpy(code + stub + sizeof(load), &distance, sizeof(distance));
+      put_jump(code, stub + 7, place);
+      stub += sdk_call_leave;
+      redirected++;
+    }
+  }
+
+  return redirected;
+}
+
+static bool ps5_module_param(std::string &data, size_t elf,
+                             const Elf64_Ehdr &header, const uint32_t (&sdk)[2],
+                             std::string &result) {
+  const std::vector<Elf64_Phdr> phdrs = program_headers(data, elf, header);
+
+  if (phdrs.empty()) {
+    result = "the program headers are out of range";
+    return false;
+  }
 
   unsigned param = header.e_phnum;
 
@@ -634,19 +1027,37 @@ std::string abi_spoof::path_for(const std::string &path,
     elf = found - image.data;
     abi = image.data[elf + EI_ABIVERSION];
     target = spoofed_abi(tid, abi);
-
-    if (target < 0)
-      return path;
-
     data.assign((const char *)image.data, image.size);
   }
 
   Elf64_Ehdr header{};
 
   memcpy(&header, data.data() + elf, sizeof(header));
-  data[elf + EI_ABIVERSION] = (char)target;
 
-  if (abi < 2 && header.e_phentsize >= sizeof(Elf64_Phdr)) {
+  size_t redirected = 0;
+
+#ifdef __PROSPERO__
+  std::string blocked;
+
+  redirected = redirect_sdk_calls(data, elf, program_headers(data, elf, header),
+                                  pid, blocked);
+
+  if (redirected)
+    hen_log(INFO, "[Plugins] Redirecting syscall 500 in %s to nexHEN (%zu)",
+            path.c_str(), redirected);
+  else if (!blocked.empty())
+    hen_log(WARN,
+            "[Plugins] %s may call syscall 500, which cannot be redirected: %s",
+            path.c_str(), blocked.c_str());
+#endif
+
+  if (target < 0 && !redirected)
+    return path;
+
+  if (target >= 0)
+    data[elf + EI_ABIVERSION] = (char)target;
+
+  if (target >= 0 && abi < 2 && header.e_phentsize >= sizeof(Elf64_Phdr)) {
     for (unsigned i = 0; i < header.e_phnum; i++) {
       const size_t at = elf + header.e_phoff + (size_t)i * header.e_phentsize;
       Elf64_Phdr segment{};
@@ -666,7 +1077,7 @@ std::string abi_spoof::path_for(const std::string &path,
   }
 
 #ifdef __PROSPERO__
-  if (abi < 2) {
+  if (target >= 0 && abi < 2) {
     uint32_t sdk[2] = {};
     std::string result;
 
@@ -703,7 +1114,8 @@ std::string abi_spoof::path_for(const std::string &path,
 
   made.push_back(copy);
   hen_log(INFO, "[Plugins] %s has ABI %u; loading %s as ABI %d for %s",
-          path.c_str(), (unsigned)abi, copy.c_str(), target, tid.c_str());
+          path.c_str(), (unsigned)abi, copy.c_str(),
+          target >= 0 ? target : (int)abi, tid.c_str());
 
   return copy;
 }
@@ -753,11 +1165,20 @@ static bool plain_elf_file(const std::string &path) {
 }
 
 static std::mutex switching;
+static std::atomic<pid_t> switching_pid{-1};
+
+struct switch_lock {
+  std::lock_guard<std::mutex> held;
+
+  explicit switch_lock(pid_t pid) : held(switching) { switching_pid = pid; }
+
+  ~switch_lock() { switching_pid = -1; }
+};
 
 static bool switch_game_plugin(const process_info &process,
                                const std::string &path, bool elf, bool enabled,
                                std::string &message) {
-  std::lock_guard<std::mutex> lock(switching);
+  const switch_lock lock(process.process_id);
 
   if (elf) {
     if (!enabled) {
@@ -1337,13 +1758,125 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
 
 #ifdef __ORBIS__
 
-static PluginCall load_system_module(pid_t pid, const char *path) {
-  static constexpr int access_denied = (int)0x8002000D;
+static uintptr_t open_vnode(int fd) {
+  const uintptr_t file = kernel_get_proc_file(getpid(), fd);
+  uintptr_t vnode = 0;
 
+  return file && !kernel_copyout(file, &vnode, sizeof(vnode)) ? vnode : 0;
+}
+
+static int open_in_sandbox(pid_t pid, const char *path) {
+  const uintptr_t root = kernel_get_proc_rootdir(pid);
+  std::vector<std::string> names;
+
+  if (!root || !list_dir(SANDBOX_DIR, names))
+    return -1;
+
+  for (const std::string &name : names) {
+    const std::string sandbox = SANDBOX_DIR + name;
+    const int dir = open(sandbox.c_str(), O_RDONLY | O_DIRECTORY);
+
+    if (dir < 0)
+      continue;
+
+    const bool found = open_vnode(dir) == root;
+
+    close(dir);
+
+    if (found)
+      return open((sandbox + path).c_str(), O_RDONLY);
+  }
+
+  return -1;
+}
+
+struct exec_window {
+  static constexpr uintptr_t vnode_mount = 0x20;
+  static constexpr uintptr_t mount_flags = 0x80;
+  static constexpr uintptr_t mount_stat = 0xa8;
+
+  const int fd;
+  uintptr_t vnode = 0;
+  uintptr_t mount = 0;
+  bool allowed = false;
+
+  exec_window(pid_t pid, const char *path) : fd(open_in_sandbox(pid, path)) {
+    struct statfs seen {};
+    struct statfs known {};
+    uint8_t flags = 0;
+
+    if (fd < 0 || fstatfs(fd, &seen) || !(vnode = open_vnode(fd)) ||
+        !(mount = mount_of(vnode)) ||
+        kernel_copyout(mount + mount_stat, &known, sizeof(known)) ||
+        known.f_version != seen.f_version ||
+        strncmp(known.f_mntonname, seen.f_mntonname,
+                sizeof(seen.f_mntonname)) ||
+        kernel_copyout(mount + mount_flags, &flags, sizeof(flags))) {
+      hen_log(WARN, "[Plugins] Could not find the mount %s is on for PID %d",
+              path, (int)pid);
+      return;
+    }
+
+    if (!(flags & MNT_NOEXEC)) {
+      hen_log(INFO, "[Plugins] %s already allows loading modules (0x%02x)",
+              seen.f_mntonname, (unsigned)flags);
+      return;
+    }
+
+    allowed = set_noexec(false);
+    hen_log(allowed ? INFO : ERROR,
+            allowed ? "[Plugins] Allowing modules on %s for this load"
+                    : "[Plugins] Could not allow modules on %s",
+            seen.f_mntonname);
+  }
+
+  ~exec_window() {
+    if (allowed && mount_of(vnode) == mount && !set_noexec(true))
+      hen_log(ERROR, "[Plugins] Could not restore the mount flags");
+
+    if (fd >= 0)
+      close(fd);
+  }
+
+  exec_window(const exec_window &) = delete;
+  exec_window &operator=(const exec_window &) = delete;
+
+  static uintptr_t mount_of(uintptr_t vnode) {
+    uintptr_t mount = 0;
+
+    return kernel_copyout(vnode + vnode_mount, &mount, sizeof(mount)) ? 0
+                                                                      : mount;
+  }
+
+  bool set_noexec(bool enabled) const {
+    uint8_t flags = 0;
+
+    if (kernel_copyout(mount + mount_flags, &flags, sizeof(flags)))
+      return false;
+
+    flags = enabled ? flags | MNT_NOEXEC : flags & ~MNT_NOEXEC;
+
+    return !kernel_copyin(&flags, mount + mount_flags, sizeof(flags));
+  }
+};
+
+static bool load_denied(const PluginCall &call) {
+  return call.failure == PluginFailure::Rejected &&
+         call.result == (int)0x8002000D;
+}
+
+static PluginCall load_system_module(pid_t pid, const char *path) {
   PluginCall call = load_module(pid, path, plugin_load_timeout_ms);
 
-  if (call.failure != PluginFailure::Rejected || call.result != access_denied ||
-      app_is_unjailed(pid))
+  if (!load_denied(call))
+    return call;
+
+  const exec_window window(pid, path);
+
+  if (window.allowed)
+    call = load_module(pid, path, plugin_load_timeout_ms);
+
+  if (!load_denied(call) || app_is_unjailed(pid))
     return call;
 
   proc_creds *creds = elevate_process(pid);
@@ -1391,7 +1924,7 @@ long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
 #endif
 
   {
-    std::lock_guard<std::mutex> lock(switching);
+    const switch_lock lock(pid);
 
 #ifdef __ORBIS__
     if (load && system)
@@ -1551,6 +2084,273 @@ static void *module_service(void *) {
   return nullptr;
 }
 
-void start_module_service() { spawn_thread(module_service); }
+#endif
+
+#ifdef __PROSPERO__
+
+static constexpr size_t sdk_text_size = 32;
+static constexpr size_t sdk_path_size = 100;
+
+struct sdk_request {
+  uint64_t pid;
+  uint64_t command;
+  uint64_t data;
+};
+
+struct sdk_proc_info {
+  int32_t pid;
+  char name[40];
+  char path[64];
+  char title_id[16];
+  char content_id[64];
+  char version[6];
+  uint64_t base;
+} __attribute__((packed));
+
+struct sdk_memory {
+  uint64_t address;
+  uint64_t data;
+  uint64_t length;
+  uint64_t write;
+} __attribute__((packed));
+
+struct sdk_module_load {
+  char process[sdk_text_size];
+  char path[sdk_path_size];
+  uint64_t result;
+} __attribute__((packed));
+
+struct sdk_module_unload {
+  char process[sdk_text_size];
+  uint64_t handle;
+  uint64_t result;
+} __attribute__((packed));
+
+template <size_t size>
+static void put_text(char (&field)[size], const std::string &text) {
+  memcpy(field, text.data(), std::min(text.size(), size - 1));
+}
+
+static bool shared_library(pid_t pid, uintptr_t address) {
+  for (const ModuleInfo &module : list_proc_modules(pid)) {
+    dynlib_obj_t object{};
+    char path[PATH_MAX] = {};
+
+    if (kernel_dynlib_obj(pid, module.handle, &object) ||
+        address < object.mapbase || address - object.mapbase >= object.mapsize)
+      continue;
+
+    return !kernel_dynlib_path(pid, module.handle, path, sizeof(path)) &&
+           (strstr(path, "/common/lib/") || strstr(path, "/priv/lib/"));
+  }
+
+  return false;
+}
+
+static uint64_t sdk_info(pid_t pid, uint64_t data) {
+  sdk_proc_info info{};
+  dynlib_obj_t module{};
+  char path[PATH_MAX] = {};
+  std::string content;
+  std::string version;
+  const std::string tid = proc_tid(pid);
+
+  info.pid = pid;
+  put_text(info.name, proc_name(pid));
+  put_text(info.title_id, tid);
+
+  if (!kernel_dynlib_path(pid, 0, path, sizeof(path)))
+    put_text(info.path, path);
+
+  if (!kernel_dynlib_obj(pid, 0, &module))
+    info.base = module.mapbase;
+
+  if (installed_details(tid, content, version)) {
+    put_text(info.content_id, content);
+    put_text(info.version, version);
+  }
+
+  return kernel_proc_copyin(pid, &info, data, sizeof(info)) ? 1 : 0;
+}
+
+static uint64_t sdk_copy(pid_t pid, uint64_t data) {
+  sdk_memory request{};
+
+  if (kernel_proc_copyout(pid, data, &request, sizeof(request)))
+    return 1;
+
+  if (request.write && shared_library(pid, request.address)) {
+    hen_log(WARN,
+            "[Plugins] PID %d asked to change a system library at 0x%lx, "
+            "which every running app shares; refused",
+            (int)pid, (unsigned long)request.address);
+    return 1;
+  }
+
+  const uint64_t from = request.write ? request.data : request.address;
+  const uint64_t to = request.write ? request.address : request.data;
+  std::vector<uint8_t> bytes(std::min<uint64_t>(request.length, 0x10000));
+
+  for (uint64_t done = 0; done < request.length;) {
+    const size_t count =
+        std::min<uint64_t>(bytes.size(), request.length - done);
+
+    if (kernel_proc_copyout(pid, from + done, bytes.data(), count) ||
+        kernel_proc_copyin(pid, bytes.data(), to + done, count))
+      return 1;
+
+    done += count;
+  }
+
+  return 0;
+}
+
+template <typename Module>
+static uint64_t sdk_module(pid_t pid, uint64_t data) {
+  static constexpr bool load = std::is_same_v<Module, sdk_module_load>;
+  Module request{};
+
+  if (kernel_proc_copyout(pid, data, &request, sizeof(request)))
+    return 1;
+
+  const std::string name(request.process,
+                         strnlen(request.process, sizeof(request.process)));
+  const pid_t target =
+      proc_name(pid) == name ? pid : find_proc_by_name(name.c_str());
+  std::string path;
+  uint32_t handle = 0;
+
+  if constexpr (load)
+    path.assign(request.path, strnlen(request.path, sizeof(request.path)));
+  else
+    handle = (uint32_t)request.handle;
+
+  if (target <= 0 || (load ? path.empty() : !handle))
+    return 1;
+
+  abi_spoof spoof;
+
+  if (switching_pid == pid) {
+    hen_log(WARN,
+            "[Plugins] PID %d asked to %s a module while nexHEN is still "
+            "loading a plugin into it; refused",
+            (int)pid, load ? "load" : "unload");
+    request.result = (uint64_t)-1;
+  } else {
+    if (load) {
+      const std::string copy = spoof.path_for(path, proc_tid(target), target);
+
+      if (copy != path)
+        path = sandbox_view(copy);
+    }
+
+    request.result = (uint64_t)module_call(load, target, path.c_str(), handle,
+                                           "Syscall 500");
+  }
+
+  return kernel_proc_copyin(pid, &request.result,
+                            data + offsetof(Module, result),
+                            sizeof(request.result))
+             ? 1
+             : 0;
+}
+
+static uint64_t run_sdk_request(const sdk_request &request) {
+  const pid_t pid = (pid_t)request.pid;
+
+  if (pid <= 0 || (!request.data && request.command > 3))
+    return 1;
+
+  switch (request.command) {
+  case 2:
+    unjail_app(pid, false);
+    return app_is_unjailed(pid) ? 0 : 1;
+  case 3:
+    rejail_app(pid, false);
+    return app_is_unjailed(pid) ? 1 : 0;
+  case 4:
+    return sdk_info(pid, request.data);
+  case 5:
+    return sdk_copy(pid, request.data);
+  case 6:
+    return sdk_module<sdk_module_load>(pid, request.data);
+  case 7:
+    return sdk_module<sdk_module_unload>(pid, request.data);
+  }
+
+  return 1;
+}
+
+static void *serve_sdk_request(void *argument) {
+  const int client = (int)(intptr_t)argument;
+  timeval timeout{IPC_SERVER_TIMEOUT, 0};
+  sdk_request request{};
+
+  setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+
+  if (read_all(client, &request, sizeof(request)) == sizeof(request)) {
+    const uint64_t result = run_sdk_request(request);
+
+    hen_log(DEBUG, "[Plugins] Syscall 500 command %lu from PID %d: %ld",
+            (unsigned long)request.command, (int)request.pid, (long)result);
+    send_all(client, &result, sizeof(result));
+  }
+
+  close(client);
+
+  return nullptr;
+}
+
+static void *module_service(void *) {
+  int listener = -1;
+  bool warned = false;
+
+  while (!daemon_should_stop()) {
+    if (listener < 0) {
+      listener = listen_on(INADDR_LOOPBACK, SDK_PORT, 16, true);
+
+      if (listener < 0) {
+        if (!warned)
+          hen_log(WARN, "[Plugins] Could not serve syscall 500: %s",
+                  sce_error(errno).c_str());
+
+        warned = true;
+        sleep(1);
+        continue;
+      }
+
+      warned = false;
+      hen_log(INFO, "[Plugins] Serving syscall 500 for plugins");
+    }
+
+    pollfd waiting{listener, POLLIN, 0};
+
+    if (poll(&waiting, 1, 1000) == 0)
+      continue;
+
+    const int client = accept(listener, nullptr, nullptr);
+
+    if (client >= 0) {
+      if (!spawn_thread(serve_sdk_request, (void *)(intptr_t)client))
+        close(client);
+
+      continue;
+    }
+
+    if (errno == EINTR || errno == ECONNABORTED)
+      continue;
+
+    close(listener);
+    listener = -1;
+    sleep(1);
+  }
+
+  if (listener >= 0)
+    close(listener);
+
+  return nullptr;
+}
 
 #endif
+
+void start_module_service() { spawn_thread(module_service); }

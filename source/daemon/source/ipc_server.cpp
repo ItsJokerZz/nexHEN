@@ -664,22 +664,12 @@ Reply app_details(Request &request) {
   if (!text_arg(request, 0, tid) || tid.size() != 9)
     return fail("Expected a title id");
 
-  for (const char *base : {"", "external/"}) {
-    const std::string meta =
-        "/system_data/priv/appmeta/" + std::string(base) + tid + "/";
-    std::string content =
-        sfo_text(read_text_file(meta + "param.sfo"), "CONTENT_ID");
+  std::string content;
+  std::string version;
 
-    if (content.empty())
-      content = json_value(read_text_file(meta + "param.json"), "contentId");
-
-    const std::string version = installed_version(tid, base);
-
-    if (!content.empty() || !version.empty())
-      return ok(content + "\n" + version);
-  }
-
-  return fail("That title is not installed");
+  return installed_details(tid, content, version)
+             ? ok(content + "\n" + version)
+             : fail("That title is not installed");
 }
 
 Reply prx_call(Request &request, bool load) {

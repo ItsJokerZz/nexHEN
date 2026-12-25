@@ -27,6 +27,7 @@ along with this program; see the file COPYING. If not, see
 
 constexpr uint16_t PORT = 9028;
 constexpr uint16_t LOCAL_PORT = 9030;
+constexpr uint16_t SDK_PORT = 9031;
 
 enum ipc_command : uint32_t {
   UNJAIL_APP = 0xDEADBEEF,

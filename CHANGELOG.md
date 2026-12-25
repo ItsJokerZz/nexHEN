@@ -52,9 +52,21 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 - Extra Memory for PS4 Games now reaches games that start quickly, such as Driveclub and Minecraft. It was added after the console had already set the game's memory, so patches that need it could crash the game. On 7.00 and up, the part that goes to flexible memory was also written to the wrong place. It also no longer asks for more memory than the console has left, which stopped games such as BO3 from starting.
 - Games are now marked as able to run at 120Hz in the system itself. Without that, the console could refuse 120Hz and nexHEN said the display does not support it, and plugins that ask for 120Hz themselves were refused too.
 
+#### Plugins
+
+- Plugins built with the GoldHEN SDK can use its calls (syscall 500) on PS5 as they do on PS4: log messages, jailbreak, game info, reading and writing game memory, and loading or unloading modules. nexHEN answers the calls itself, so the plugin file doesn't need to change.
+
+#### Plugin fixes
+
+- The log no longer warns about a plugin that is set for a different game.
+
 <br>
 
 ### PS4
+
+#### Plugin fixes
+
+- Apps that load their own module into the home screen through syscall 500, such as SSPI for background downloads, are no longer refused with a permission error. The home screen keeps its own view of the console's folders while the module loads. ([#88](https://github.com/ItsJokerZz/nexHEN/issues/88))
 
 </details>
 

@@ -48,7 +48,7 @@ bool ipc_listen(IpcListeners &listeners);
 void ipc_close(IpcListeners &listeners);
 void ipc_serve(const IpcListeners &listeners);
 
-bool spawn_thread(void *(*entry)(void *));
+bool spawn_thread(void *(*entry)(void *), void *argument = nullptr);
 bool daemon_should_stop();
 void daemon_idle();
 void start_zombie_reaper();
@@ -157,10 +157,10 @@ void start_early_load_watch();
 pid_t held_game_pid();
 long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
                  const char *source);
+void start_module_service();
 
 #ifdef __ORBIS__
 void autoload_plugins();
-void start_module_service();
 #endif
 
 void update_fan_control();
@@ -174,6 +174,8 @@ std::string title_versions();
 std::string installed_size(const std::string &tid);
 std::vector<int> version_parts(const std::string &text);
 std::string installed_version(const std::string &tid, const char *base = "");
+bool installed_details(const std::string &tid, std::string &content,
+                       std::string &version);
 bool toggle_cheat(size_t index);
 bool download_cheats(int source, const std::string &title_id = "",
                      bool everything = false);

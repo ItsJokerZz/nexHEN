@@ -528,7 +528,7 @@ static void *app_thread(void *) {
           flagged++;
 
           if (!plugin_auto(&binding, tid)) {
-            hen_log(WARN, "[Plugins] %s is flagged for %s, skipping %s",
+            hen_log(DEBUG, "[Plugins] %s is flagged for %s, skipping %s",
                     binding.path.c_str(), plugin_auto_text(&binding).c_str(),
                     tid.c_str());
             continue;
@@ -898,7 +898,6 @@ int main() {
   }
 
   start_services();
-  start_module_service();
   spawn_thread(play_time_thread);
   sync_clock_at_start();
   update_fan_control();
@@ -934,6 +933,7 @@ int main() {
 #endif
 
   start_pkg_server();
+  start_module_service();
   spawn_thread(process_autoload_thread);
   spawn_thread(payload_watch_thread);
 

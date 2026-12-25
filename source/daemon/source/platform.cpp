@@ -29,10 +29,10 @@ along with this program; see the file COPYING. If not, see
 
 #include <poll.h>
 
-bool spawn_thread(void *(*entry)(void *)) {
+bool spawn_thread(void *(*entry)(void *), void *argument) {
   pthread_t thread;
 
-  int rc = pthread_create(&thread, nullptr, entry, nullptr);
+  int rc = pthread_create(&thread, nullptr, entry, argument);
 
   if (rc) {
     hen_log(ERROR, "[Daemon] A worker thread could not be started: %s",
