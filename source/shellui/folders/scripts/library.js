@@ -546,7 +546,7 @@ along with this program; see the file COPYING. If not, see
                 out[0][key].indexOf(":") > 0 && out[0][key].length < 200)
               uris.push(key + "=" + out[0][key]);
 
-          once("launch", "folder tiles open games directly; first row " +
+          once("launch", "folder tiles open apps directly; first row " +
                              uris.join(" | "));
         }
 
@@ -554,14 +554,14 @@ along with this program; see the file COPYING. If not, see
           if (typeof out[i].titleId === "string" &&
               TITLE_ID.test(out[i].titleId) &&
               !FOLDER_ID.test(out[i].titleId) &&
-              typeof out[i].deeplinkUri === "string" &&
-              (out[i].deeplinkUri.indexOf(STORE_HUB) === 0 ||
-               out[i].deeplinkUri === LAUNCH_URI + out[i].titleId)) {
+              typeof out[i].deeplinkUri === "string" && out[i].deeplinkUri) {
             out[i] = NX.copy(out[i]);
-            out[i].deeplinkUri = LAUNCH_URI + out[i].titleId;
+
+            if (out[i].deeplinkUri.indexOf(STORE_HUB) === 0)
+              out[i].deeplinkUri = LAUNCH_URI + out[i].titleId;
 
             if (typeof out[i].hubAppUri === "string")
-              out[i].hubAppUri = LAUNCH_URI + out[i].titleId;
+              out[i].hubAppUri = out[i].deeplinkUri;
           }
 
         return out;

@@ -46,6 +46,10 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 - Cheats that change a system library are refused, because every running app shares those files.
 - If a game doesn't start in Pro mode, patches that need Pro mode are left out and a notification says to start the game again. Applying them anyway could hang the game, such as Driveclub.
 
+#### Folder fixes
+
+- Web apps, such as ShadowMount+ and Payload Manager, open from inside a folder the way they do from the home screen. Before, the folder sent them to a game page they don't have, and they failed with CE-105773-3 or CE-107938-8. ([#157](https://github.com/ItsJokerZz/nexHEN/issues/157))
+
 #### Overlay fixes
 
 - Checking whether a PS VR headset is in use no longer pauses the game or changes the protection of a system library.
