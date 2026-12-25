@@ -21,7 +21,7 @@ along with this program; see the file COPYING. If not, see
 Every release of nexHEN, newest first. Each version is split into changes for both consoles, PS5 only and PS4 only, with fixes listed separately under each area.
 
 <details>
-<summary><strong>v1.50 [NIGHTLY]</strong></summary>
+<summary><strong>v1.50</strong></summary>
 
 ### Both consoles
 
