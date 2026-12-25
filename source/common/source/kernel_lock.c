@@ -22,7 +22,6 @@ along with this program; see the file COPYING. If not, see
 #include <sched.h>
 
 static pthread_t lock_owner;
-static int lock_held;
 static int lock_depth;
 static int lock_armed;
 
@@ -34,21 +33,19 @@ __attribute__((constructor)) static void kernel_lock_arm(void) {
 static void kernel_lock(void) {
   pthread_t self = pthread_self();
 
-  if (__atomic_load_n(&lock_held, __ATOMIC_ACQUIRE) &&
-      pthread_equal(lock_owner, self)) {
+  if (__atomic_load_n(&lock_owner, __ATOMIC_RELAXED) == self) {
     lock_depth++;
     return;
   }
 
-  int expected = 0;
+  pthread_t expected = 0;
 
-  while (!__atomic_compare_exchange_n(&lock_held, &expected, 1, 0,
+  while (!__atomic_compare_exchange_n(&lock_owner, &expected, self, 0,
                                       __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
     expected = 0;
     sched_yield();
   }
 
-  lock_owner = self;
   lock_depth = 1;
 }
 
@@ -56,7 +53,7 @@ static void kernel_unlock(void) {
   if (--lock_depth)
     return;
 
-  __atomic_store_n(&lock_held, 0, __ATOMIC_RELEASE);
+  __atomic_store_n(&lock_owner, 0, __ATOMIC_RELEASE);
 }
 
 #define LOCKED(name)                                                           \

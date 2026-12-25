@@ -18,93 +18,374 @@ along with this program; see the file COPYING. If not, see
 
 # Changelog
 
-Every release of nexHEN, newest first. Changes apply to both consoles unless marked **PS4** or **PS5**.
+Every release of nexHEN, newest first. Each version is split into changes for both consoles, PS5 only and PS4 only, with fixes listed separately under each area.
+
+<details>
+<summary><strong>v1.50 [NIGHTLY]</strong></summary>
+
+### Both consoles
+
+#### Cheats & Patches
+
+- Cheats is now **Cheats & Patches** everywhere: the toolbox, the quick menu, the Control Center, the controller shortcut and a game's options menu.
+- New **Patches** page with a switch for each patch that fits the installed version of the game. Patches are applied the next time the game starts, before any plugin loads, and a notification says how many were applied. ([#84](https://github.com/ItsJokerZz/nexHEN/issues/84), [#48](https://github.com/ItsJokerZz/nexHEN/issues/48))
+- Works with existing patch files: the XML format of [ps-patch-system](https://github.com/illusionyy/ps-patch-system) and GoldHEN, with every line type including pattern searches and code caves, and the older JSON and YML files from PS-Game-Patch. Files can be named by title ID or by game.
+- **Download Patches** gets the latest patches from the new **Patch Source** setting: illusionyy's [PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch) or [shadPS4's patches](https://github.com/shadps4-emu/ps4_cheats). Downloading from one source removes the patches downloaded from the other, so nothing is listed twice.
+- Opened from a game's options menu, the Patches page shows that game's patches even when it isn't running. Otherwise it shows the running game's.
+- Patches you turn on are kept until the console is turned off or restarted. Turning one off takes effect the next time the game starts.
+- Cheat Source has shadPS4's cheats as a fourth choice.
+- Each cheat source has its own folder, such as `/data/nexHEN/cheats/GoldHEN`, so sources no longer overwrite each other.
+- **Download All Cheats** takes seconds instead of minutes: it downloads one archive and unpacks it, and falls back to getting each file if that fails.
+- The Cheats & Patches page shows **Download Cheats** while a game is running and **Download All Cheats** when none is.
+
+#### Cheats & Patches fixes
+
+- A cheat whose original bytes don't match the running game is no longer applied, and a notification says so. Writing it anyway could freeze the game. ([#70](https://github.com/ItsJokerZz/nexHEN/issues/70))
+- Pressing a download button while a download is running now says so instead of doing nothing. ([#75](https://github.com/ItsJokerZz/nexHEN/issues/75))
+
+#### Toolbox
+
+- Downloads and package installs show a progress bar on their row, with the size, speed and percentage.
+- The **Debug** page moved out of Configuration into a **nexHEN** section at the top of the console's own Debug Settings.
+- New **Turn Off Instead of Rest Mode** switch under Configuration > System (`power.skip_rest`). The console turns off whenever it would go into rest mode. Off by default.
+- New **Disable Rest Mode Support** switch in Debug Settings (`no_rest`). nexHEN unloads itself when the console wakes from rest. Off by default.
+- New **Debug Logs** switch in Debug Settings (`debug_logs`). Turn it off to keep the logs short. On by default.
+- Date and Time's **Update Source** adds NTP Pool, Cloudflare and Alibaba, for networks where Google's time server doesn't answer. Network is now called Google. ([#113](https://github.com/ItsJokerZz/nexHEN/issues/113))
+
+#### Updates
+
+- **Update nexHEN** asks **NIGHTLY** or **RELEASE** instead of Yes or No. The choice is remembered in the new **Nightly Builds** switch (`nightly`), which the update check follows too.
+- New **Auto Update** switch (`auto_update`). The first time nexHEN loads after a boot, it installs a newer build of the chosen channel. On by default.
+- Nightly builds come from the nightly branch's latest GitHub Actions build through [nightly.link](https://nightly.link), so no GitHub account is needed. There is no longer a "nightly" release.
+
+#### Update fixes
+
+- **Update nexHEN**, the update check and cheat downloads no longer fail with "sceSslInit is missing" on some consoles (seen on 11.00 and 14.02). ([#99](https://github.com/ItsJokerZz/nexHEN/issues/99))
+
+#### Package installer
+
+- Packages on a disc are listed under **Disc** and install like packages on a USB drive.
+- A package's row updates while it installs and shows when it's done.
+- Drives with more than 64 packages have **Previous Page** and **Next Page** rows, so every package can be picked. ([#83](https://github.com/ItsJokerZz/nexHEN/issues/83))
+- Package uploads and packages installed from a URL show their speed on the web page and in the Package Queue.
+
+#### Package installer fixes
+
+- An update the console accepts but never installs is now reported as failed and its package is kept, instead of being marked done.
+
+#### Game names
+
+- New **★ Rename** entry in a game's options menu, for names up to 128 bytes. Leave it empty, or type the original name, to go back to the original. Names are saved in `/data/nexHEN/title_names.json`.
+- The new name also shows in the toolbox and on the game's Information page.
+
+#### Play time
+
+- nexHEN tracks how long each game is played, counting only while the game is open and the console is not in rest mode. Times are saved in `/data/nexHEN/playtime.dat`. ([#101](https://github.com/ItsJokerZz/nexHEN/issues/101))
+- **Play time** is the first row of a game's Information page, shown like `2D 3H 0M 15S`.
+
+#### Information page
+
+- Shows the installed version, including any update, instead of the base game's version.
+- The download status and app start rows are gone.
+
+#### Plugins
+
+- New **Running Processes** page under Plugins: load or unload any plugin in a running system process, such as ShellUI.
+- New **System Processes** page in Plugin Autoload, to load a plugin into a system process whenever it starts. Saved in `plugins.ini` under the process name, such as `[SCESHELLUI]`.
+- Plugin Autoload shows each game's icon next to its name.
+- New **Plugins** row in a game's Cheats & Patches, opened from its options menu or while it's running, to choose the plugins that load with that game. The page is then titled **Plugins, Cheats & Patches** with the game's title ID. ([#139](https://github.com/ItsJokerZz/nexHEN/issues/139))
+
+#### Plugin fixes
+
+- Loading a plugin right after a game starts no longer fails with "No such file or directory".
+- Opening Plugins right after starting a game no longer leaves the page empty. It fills in once the game is ready.
+- Turning on a plugin no longer logs a false "Unable to open" error.
+
+#### Payloads and services
+
+- At [John Törnblom](https://github.com/john-tornblom)'s request, the bundled services are now their own renamed projects: elfldr-nxg, ftpsrv-nxg, klogsrv-nxg, websrv-nxg, shsrv-nxg and gdbsrv-nxg. Report problems with a service in its own repository unless nexHEN is clearly the cause, and never to [John](https://github.com/john-tornblom), [ps4-payload-dev](https://github.com/ps4-payload-dev) or [ps5-payload-dev](https://github.com/ps5-payload-dev). ([#100](https://github.com/ItsJokerZz/nexHEN/issues/100))
+- Bundled services now live in `/data/nexHEN/assets/services` under their new names, such as `ftpsrv_nxg.elf`, and the old copies in `/data/nexHEN/assets` are removed. The names they run under are unchanged.
+- Old copies in `/data/nexHEN/payloads` or `/data/payloads` are replaced with the matching `_nxg` file, and their autoload setting moves with them.
+- Payloads and Plugins have a page for each folder they come from, with a count on each row. Load at Startup still lists every payload in one list. ELF plugins in `/data/nexHEN/plugins` are no longer listed as payloads.
+- Payloads, plugins, packages, cheats and patches are all found the same way: in nexHEN's own folder, `/data/<kind>`, any app's folder such as `/data/GoldHEN/<kind>`, `/mnt/usb#/<kind>` and `/mnt/ext#/<kind>`. `<kind>` is `payloads`, `plugins`, `pkgs`, `cheats` or `patches`. Patches in folders inside those, such as `/data/GoldHEN/patches/xml`, are found too, and packages are still found in the root of a drive.
+- When a load brings a newer version of a service, the old copy is stopped so the new one takes over without a reboot. The ELF loader is the exception.
+
+#### Payload and service fixes
+
+- A payload that renames itself, or updates itself and comes back as a new process, such as BetterLAN, still shows as running and can be turned off.
+- Payloads set to load at startup start once per boot. Loading nexHEN again no longer starts a second copy of a payload that replaced itself, which could freeze ShellUI on PS5.
+- Payloads set to load at startup no longer fail with "The loader did not start the payload" while the ELF Loader is still starting. ([#75](https://github.com/ItsJokerZz/nexHEN/issues/75))
+- Turning on the web server no longer fails with "websrv did not open port 8080", and turning it off stops it. ([#73](https://github.com/ItsJokerZz/nexHEN/issues/73))
+- A service switched off in the toolbox no longer turns itself back on the next time nexHEN loads.
+
+#### Overlay fixes
+
+- RAM and VRAM totals are now the running game's own memory instead of a fixed 8 GB, 10 GB or 16 GB.
+
+#### Logs
+
+- Error codes come with their name and meaning, for example `0x80020002 SCE_KERNEL_ERROR_ENOENT (No such file or directory)`.
+- Failures that used to be ignored silently are now logged. Calls that repeat every second log only their first failure.
+
+#### Stability fixes
+
+- If nexHEN's background process has to be restarted, it no longer sends you back to the home screen.
+- `/system_tmp` is grown to 128 MB and 8,192 files when nexHEN loads. Retail consoles give it only 256 KB, so it could fill up and make apps fail with "No space left on device".
+- With **Mount USB and External Drives** on, closing a game no longer leaves its sandbox folder behind, and the cleanup can no longer delete empty folders on a mounted drive.
+- Sandbox folders left behind by a closed game are removed automatically, without touching a drive still mounted inside them.
+- Calls nexHEN makes inside ShellUI or a running game no longer overwrite memory the thread may still be using, which could freeze either one.
+
+<br>
+
+### PS5
+
+#### Firmware support
+
+- Full support for firmware 14.00 to 14.42.
+
+#### Toolbox
+
+- New **Hide PSN Tiles on Home Screen** switch. It removes PlayStation Plus, PlayStation Store, Welcome, Discover and Live TV on PS5 from the home screen. Off by default. Before, the PlayStation Store tile was always hidden.
+- New **120Hz for PS4 Games** switch under Configuration > System (`video.120hz`). It asks the display for 120Hz when a PS4 game starts, the way [ps-patch-system](https://github.com/illusionyy/ps-patch-system) does, on any firmware. A notification says when it is on, once if the display does not support 120Hz, and at every start of a game that cannot run at it. Off by default. ([#48](https://github.com/ItsJokerZz/nexHEN/issues/48))
+- New **Extra Memory for PS4 Games** switch under Configuration > System (`memory.ps4_games`). It gives a PS4 game all the extra memory the kernel allows, for patches that need more than the stock amount: about 5.7 GB more on 4.03, for about 11.4 GB in all, with 256 MB of it going to flexible memory. It needs no firmware-specific offsets, kernel patches or hypervisor exploit, and the memory goes back when the game closes. Off by default.
+- PS4 games with a patch turned on can output above 1080p, up to 4K, without PS4 Pro support. Only on 4.03 for now, and some games, such as Minecraft, show a broken picture with it. ([#140](https://github.com/ItsJokerZz/nexHEN/issues/140))
+- New **Debug Notifications** switch in Debug Settings (`debug_notis`). Turned off, the "Debug:" notifications payloads send go to the ShellUI log instead. On by default.
+- Sliders move with left and right as soon as their row is highlighted, instead of needing three presses of X.
+- **Fan Target** shows and keeps a target set by another app, such as Breeze or NexusFramework. ([#116](https://github.com/ItsJokerZz/nexHEN/issues/116))
+- **Dump System UI Bundles** is now a button. It runs [rnps-dumper](https://github.com/ps-payload-dev/rnps-dumper), which decrypts every bundle to `/data/rnps_dumps/` in a few seconds. The `dump_rnps` setting is gone.
+
+#### Console Info Overlay
+
+- Every value is now read the way a real development kit's panel does: HDD shows free space then the total, System Software shows the short version, and the serial number has its dashes.
+- Release Check Mode, TRC Check Notifications, Operation Mode and DHCP Host Name come from the same system settings a kit reads.
+- New **M.2** row with the drive's free space and total, or its status when it can't be used.
+- DHCP Host Name and System Name stay listed when empty, and the NP Debug row is gone.
+
+#### Home screen
+
+- A renamed game shows its new name everywhere: tiles, the name under the selected tile, the game's hub, the quick menu's Switcher, the Game Library and folders.
+
+#### Home screen fixes
+
+- Title IDs show under the selected tile on newer firmware such as 14.40, as on 4.03, instead of covering the top of every tile.
+- Title IDs now show on firmware 5.xx and 6.xx, where the setting changed nothing. ([#124](https://github.com/ItsJokerZz/nexHEN/issues/124))
+- Deleting the selected game or app moves the selection to the next tile, instead of leaving the deleted title's name and buttons on screen.
+- The selected tile stays selected when the home row updates, instead of jumping back to the first tile.
+
+#### Folders
+
+- Folder icons have the same translucent card behind them as the Media Gallery and Game Library tiles.
+- An uninstalled game is taken out of its folder within a few seconds, and a folder left with no games is deleted.
+
+#### Folder fixes
+
+- Pressing X on a game in a folder starts it right away. On some firmware, such as 4.03, it opened the game's hub.
+- A game started from a folder shows **Close Game** right away on newer firmware such as 13.40, instead of only after reopening the folder. ([#138](https://github.com/ItsJokerZz/nexHEN/issues/138))
+- Closing a game started from a folder no longer leaves you stuck in the folder's games. ([#85](https://github.com/ItsJokerZz/nexHEN/issues/85))
+- Trying to make a 17th folder shows a message that 16 is the most nexHEN supports, instead of silently not creating it. ([#85](https://github.com/ItsJokerZz/nexHEN/issues/85))
+- Deleting the last folder no longer removes the Game Library tile. ([#86](https://github.com/ItsJokerZz/nexHEN/issues/86))
+- If folders can't be added to a home screen row, the row shows as normal instead of being left empty. ([#87](https://github.com/ItsJokerZz/nexHEN/issues/87))
+- A folder's icon updates when one of its games gets a new icon.
+- Uninstalling a game from an open folder in the Game Library no longer closes the folder.
+
+#### Package installer
+
+- PS5 packages show their title ID, name and version instead of only the file name, and an incomplete download is caught before it installs.
+
+#### Package installer fixes
+
+- Installing a package that updates an installed game no longer crashes nexHEN and sends you back to the home screen.
+- Installing a package no longer fails with `0x80B21401` on newer firmware such as 13.60.
+- On firmware 10.00 and newer, an install no longer adds a title without its content.
+
+#### Plugin fixes
+
+- Plugin Autoload includes games installed on an external drive. ([#90](https://github.com/ItsJokerZz/nexHEN/issues/90))
+- PS4 plugins loaded into a PS5 game are given the module details a PS5 game expects, matching that game's SDK version.
+
+#### Payloads and services
+
+- A `kstuff.elf` in `/data/nexHEN/assets/services` is loaded instead of the bundled kstuff-ng. ([#115](https://github.com/ItsJokerZz/nexHEN/issues/115))
+- The Payload Manager page is gone. Its payloads in `/data/pldmgr/payloads` get a folder page like any other app's.
+
+#### Overlay fixes
+
+- The game overlay is hidden while a game has a PS VR or PS VR2 headset open. Before, it kept drawing in VR.
+
+#### Loading and notification fixes
+
+- Two parts of nexHEN using the kernel at the same moment could leave it stuck, which could freeze the console when switching games.
+- Putting the console in rest mode within 30 seconds of loading nexHEN no longer leaves the toolbox missing after it wakes. ([#121](https://github.com/ItsJokerZz/nexHEN/issues/121))
+- Loading nexHEN again while it is running no longer leaves ShellUI frozen when loading into it fails.
+- nexHEN's notifications no longer go missing on consoles set to a time zone ahead of UTC. ([#73](https://github.com/ItsJokerZz/nexHEN/issues/73))
+
+<br>
+
+### PS4
+
+#### Plugins
+
+- Plugins and homebrew written for GoldHEN or ps4-hen can use their syscalls: 500, 107, 108 and 198. This fixes plugins such as the YouTube ad skip plugin doing nothing. ([#88](https://github.com/ItsJokerZz/nexHEN/issues/88), [#91](https://github.com/ItsJokerZz/nexHEN/issues/91), [#98](https://github.com/ItsJokerZz/nexHEN/issues/98))
+
+#### Toolbox
+
+- **Fan Target** goes down to 45 °C. ([#116](https://github.com/ItsJokerZz/nexHEN/issues/116))
+
+#### Toolbox fixes
+
+- Opening the Package Installer no longer crashes ShellUI.
+- Finishing or cancelling **★ Rename** goes back to where you were, instead of an empty Settings screen.
+- The download progress text fits on one line.
+
+#### Home screen
+
+- A renamed game shows its new name on home screen tiles and in the Library.
+- **Hide PSN Tiles on Home Screen** also hides Account Management in Settings, and Upload/Download Saved Data and Check for Update in a game's options menu.
+- A game's options menu no longer lists Health and Safety Information or Intellectual Property Notices.
+
+#### Home screen fixes
+
+- With **Hide PSN Tiles on Home Screen** on, returning to a game no longer makes the home screen reload over and over in the background, which slowed the system.
+- Highlighting the USB Music Player tile no longer crashes ShellUI (CE-36329-3) when music is on a USB drive. ([#50](https://github.com/ItsJokerZz/nexHEN/issues/50), [#120](https://github.com/ItsJokerZz/nexHEN/issues/120))
+- The **★ nexHEN Toolbox** caption is centered under its icon again.
+- On a console that isn't signed in, the toolbox icon shows its own caption instead of the "Sign in to PlayStation Network" text.
+- Title ID labels keep the version when the tile isn't selected.
+
+#### Information page fixes
+
+- **Size** is now the size of the installed game, update and add-on files. Fake packages could report a wrong size, such as 500.5 GB for a 64 GB game.
+
+#### Overlay fixes
+
+- Closing or restarting a game no longer causes a kernel panic while the FPS counter is on, such as Call of Duty: Ghosts going from single player to multiplayer. ([#109](https://github.com/ItsJokerZz/nexHEN/issues/109), [#96](https://github.com/ItsJokerZz/nexHEN/issues/96))
+
+#### Loading fixes
+
+- Starting nexHEN's `payload.bin` from a Vue exploit works again. ([#120](https://github.com/ItsJokerZz/nexHEN/issues/120))
+
+</details>
+
+<br>
 
 <details>
 <summary><strong>v1.10</strong></summary>
 
-### Package installer
+### Both consoles
 
-- **PS4:** Packages selected under `/data`, including web uploads, are now registered with the installer using its `/user/data` path. Local updates use the installed game's primary slot.
-- **PS4:** When a local install hits duplicate-task error `0x80990015` or `0x80990086`, nexHEN checks whether the matching task failed before removing it and retrying once. Active downloads are preserved.
-- **PS4:** If a task disappears from system Downloads, the queue keeps its error message. Failed tasks now log the transfer and copy progress for troubleshooting.
-- **PS5:** A failed status poll near the end of an install no longer marks it complete. A stalled install reports the last known progress without assuming the base game is missing.
-- **PS5:** An update no longer shows as installed the moment it starts. The game it updates is already playable, so nexHEN now waits for the update itself to finish.
-- Stop now cancels an install that is paused, instead of only removing it from the queue while the console kept installing.
-- Resuming a paused install no longer risks the queue starting a second copy of it.
-- Retry only appears on installs that failed. In the toolbox queue, pressing a finished install no longer installs it again.
-- Links sent to the package installer are followed through any redirects first, and the installer gets the final address. If that address doesn't end in `.pkg`, `?.pkg` is added to it (`&.pkg` when it already has a query), so the system accepts it as a package.
+#### Package installer
 
-### Folders and home screen (PS5)
+- Links are followed through any redirects first, and the installer gets the final address. `?.pkg` is added when it doesn't end in `.pkg`, so the system accepts it.
 
-- Folder actions recognize more title URLs and can be selected even when Check for Update is disabled. Opening a second title's menu quickly no longer suppresses its entries.
-- After a folder refresh, focus follows the selected tile if it moved. Incomplete rows are left intact while the home screen loads, and Game Library and Media Library tiles stay outside custom folders.
-- The folder UI checks that the required Recoil functions are available before using them. On firmware where the home screen has no Recoil, such as 5.10, 9.00 and 9.20, it threw `TypeError: undefined is not a function` on the first render, the system UI crashed while nexHEN loaded, and the toolbox never appeared.
-- Folders now work on firmware 6.xx and 7.xx, where Add to Folder never appeared in a game's Options menu.
-- The nexHEN entry in the Control Center now appears on firmware 6.xx and 7.xx, where it was left out.
-- Folders now load on firmware 8.xx, where the home screen is built differently and nexHEN never reached it, so Add to New Folder was missing.
-- Web app tiles, such as a payload manager or an exploit host, now open from inside a folder. Before, folders gave every title the game launch link, so these tiles failed with CE-105573-3 there while working from the home screen.
-- The home row no longer grows past the number of tiles the system can show. Extra folders used to push the Game Library tile off the row and leave its name drawn over the folders; now the oldest games that aren't in a folder make room instead, and stay in the Game Library.
-- Games put in a folder no longer leave the home row short. On firmware 6.xx and later, games that had moved to the Game Library because the row was full come back to fill the free spots.
+#### Package installer fixes
 
-### Loading (PS5)
+- Stop cancels a paused install, instead of only removing it from the queue.
+- Resuming a paused install no longer risks starting a second copy of it.
+- Retry only appears on installs that failed, and pressing a finished install in the queue no longer installs it again.
 
-- Loading into the system UI no longer logs "Could not inject into SceShellUI" when it actually worked.
-- When nexHEN can't confirm it loaded into the system UI, it checks whether it actually started before doing anything else. If it did, it is kept rather than loaded a second time. If it didn't, nexHEN tries again up to three times, 5 seconds apart.
-- nexHEN now loads into the system UI on firmware 3.xx, where it used to give up and leave no toolbox. That firmware has an older version of the function nexHEN uses to open the toolbox and folder pages, and nexHEN now uses it there.
-- Notifications stay queued for up to 5 minutes instead of 30 seconds, so a busy notification queue on 13.60 no longer drops them or shows them late.
+#### Payloads
 
-### Payloads and services (PS4)
+- SELF payloads can be started. They are handed to the ELF Loader, which must be on.
+- Any `payloads` or `plugins` folder one level down in `/data` or on a drive is searched, such as `/data/GoldHEN/plugins`.
+- A payload that finishes right after you start it shows a notice that it ran and finished.
 
-- BIN payloads go straight to the BIN loader instead of being copied to `/system_tmp` first, so large BINs no longer fail for lack of space.
-- Starting a payload while the ELF Loader is off now tells you to turn it on in the toolbox, instead of saying the loader did not start the payload.
-- Turning the ELF Loader back on, or starting a service that needs it, no longer leaves nexHEN's daemon dead. Payloads and services work again afterwards without re-running the exploit.
+#### Plugins
 
-### Home screen (PS4)
+- Plugins are recognized by what is inside the file, not only its extension. A plain ELF plugin is started inside the game, including builds without a runtime like [PS4-CleanELF](https://github.com/iprintln/PS4-CleanELF).
+- Unsigned `.prx` and `.sprx` modules are signed on the console before they load, so a plain module build no longer fails with `0x80020008`.
 
-- Title ID labels under home tiles use a smaller font on 6.xx and earlier, where they were drawn larger than on newer firmware and ran into each other.
-- Title ID labels that are wider than their tile now show just the title ID, so they no longer run into the next tile. The version still shows when the tile is selected and has room for it.
-- In the Console Info Overlay, the nexHEN version is always the last line. On 6.xx it used to appear above Model Name.
-- Hide PSN Tiles on Home Screen now removes What's New, PlayStation Store and Live from PlayStation from the home row on 9.00 and other firmware whose home row query takes no arguments. Before, the setting left those tiles in place there.
-- Hide PSN Tiles on Home Screen also hides the PlayStation Video and PS Plus apps on firmware that has them on the home row.
+#### Plugin fixes
 
-### Overlay
+- If a game crashes while a plugin is being switched off, it is no longer left paused, which froze the console. ([#65](https://github.com/ItsJokerZz/nexHEN/issues/65))
 
-- The game overlay now stays inside the display area set in the system's screen settings. Before, it always drew at the edge of a full 1920×1080 screen, so on a TV with a smaller display area it could be cut off.
-- **PS4:** The FPS counter no longer pauses the game once a second to read its frame count, which caused regular frame drops while it was on.
+#### FTP fixes
 
-### Payloads
+- Plugins and other signed files upload and download unchanged. Before, they were reported at their decrypted size and downloaded as plain ELFs. Send `SELF` to the server to switch the old behavior back on.
 
-- **PS5:** Payloads found in Payload Manager's folders (`/data/pldmgr/payloads`) now have their own Payload Manager page under Payloads, instead of filling the Installed Payloads list. The page only appears when there are any.
-- A payload that finishes right after you start it, like a one-shot BIN, now shows a notice that it ran and finished. Before, its switch just turned itself off again, which looked like the payload had failed.
-- Any `payloads` or `plugins` folder one level down in `/data` or on a drive is now searched, such as `/data/GoldHEN/plugins` or `/data/etaHEN/payloads`, so payloads and plugins from another HEN show up where they are.
-- **PS4:** A payload named `payload.bin` is now listed and can be started, as long as it isn't nexHEN itself. Payloads built with [PS4-Kernel-SDK](https://github.com/Prefixmodz/PS4-Kernel-SDK) keep that name.
-- **PS4:** Legacy ELF payloads that need relocating, such as position-independent builds, now start correctly instead of crashing. BIN and legacy ELF payloads no longer have a 32 MiB size limit.
-- SELF payloads can now be started on both consoles. They are handed to the ELF Loader as they are, which must be on. **PS4:** `.self` payloads are now listed alongside `.elf` and `.bin`.
+#### Overlay fixes
 
-### Plugins
+- The game overlay stays inside the display area set in the system's screen settings, so it is no longer cut off on some TVs.
 
-- Switching a plugin off while its game is running still unloads it, but if the game crashes during or right after the unload, nexHEN now makes sure the game isn't left paused. A paused game kept the crash message from showing and froze the console. A game can still crash if its plugin doesn't handle being unloaded.
-- Plugins are now recognized by what is inside the file, not only by its extension. A plain ELF plugin is started inside the game, whether it was built with the payload SDK or without a runtime like [PS4-CleanELF](https://github.com/iprintln/PS4-CleanELF). A SELF plugin is always loaded as a module.
-- Unsigned `.prx` and `.sprx` modules are signed as fake SELFs for firmware 3.50 on the console before they load, so a plain module build no longer fails with `0x80020008`.
+#### Settings
 
-### FTP
+- New **Load into ShellUI** switch under Configuration > Debug (`inject_shellui`). Turned off, ShellUI is left stock from the next load, and the toolbox is gone until it is turned back on in `config.ini`.
+- New `load_latest` setting in `config.ini`. Set it to `false` to boot the build you send instead of a newer downloaded update. On by default.
 
-- Plugins and other signed files now upload and download unchanged. The FTP server used to report them at their decrypted size, so FTP apps flagged a size mismatch after uploading a plugin, and a downloaded plugin came back as a plain ELF the console wouldn't load. Send `SELF` to the server to switch the old decrypted downloads back on.
+<br>
 
-### Plugin Autoload (PS5)
+### PS5
 
-- Game names in the plugin Autoload list use the game's default language, instead of whichever language its metadata lists first (some showed in Arabic).
+#### Folders
 
-### Toolbox
+- Folders work on firmware 6.xx and 7.xx, where Add to Folder never appeared. ([#44](https://github.com/ItsJokerZz/nexHEN/issues/44), [#38](https://github.com/ItsJokerZz/nexHEN/issues/38), [#51](https://github.com/ItsJokerZz/nexHEN/issues/51), [#9](https://github.com/ItsJokerZz/nexHEN/issues/9))
+- Folders load on firmware 8.xx, where Add to New Folder was missing. ([#80](https://github.com/ItsJokerZz/nexHEN/issues/80))
 
-- Configuration > Debug has a Load into ShellUI switch for the `inject_shellui` setting. Turn it off to leave ShellUI stock from the next load; the toolbox is gone until it is turned back on in `config.ini`.
-- **PS5:** The titles on the Support page are centered over their QR codes at any text size. They used to sit slightly to the left.
-- **PS5:** Configuration > Debug has Dump System UI Bundles and Log Registry Reads switches for the `dump_rnps` and `log_regmgr` settings. Both take effect right away and turn themselves off the next time nexHEN loads.
+#### Folder fixes
 
-### Updates
+- On firmware whose home screen has no Recoil, such as 5.10, 9.00 and 9.20, the system UI no longer crashes while nexHEN loads. ([#42](https://github.com/ItsJokerZz/nexHEN/issues/42), [#40](https://github.com/ItsJokerZz/nexHEN/issues/40), [#57](https://github.com/ItsJokerZz/nexHEN/issues/57), [#71](https://github.com/ItsJokerZz/nexHEN/issues/71), [#72](https://github.com/ItsJokerZz/nexHEN/issues/72), [#26](https://github.com/ItsJokerZz/nexHEN/issues/26), [#59](https://github.com/ItsJokerZz/nexHEN/issues/59))
+- Web app tiles, such as a payload manager or an exploit host, open from inside a folder instead of failing with CE-105573-3. ([#82](https://github.com/ItsJokerZz/nexHEN/issues/82))
+- The home row no longer grows past the number of tiles the system can show, which pushed the Game Library tile off the row. ([#74](https://github.com/ItsJokerZz/nexHEN/issues/74), [#76](https://github.com/ItsJokerZz/nexHEN/issues/76), [#55](https://github.com/ItsJokerZz/nexHEN/issues/55))
+- Games put in a folder no longer leave the home row short on firmware 6.xx and later.
+- Folder actions recognize more titles, and work when Check for Update is disabled. Opening a second title's menu quickly no longer hides its entries.
+- Focus follows the selected tile after a folder refresh, and the Game Library and Media Library tiles stay outside custom folders.
 
-- New `load_latest` setting under `[general.debug]` in `config.ini`. Set it to `false` to boot the build you send instead of a newer downloaded update (`latest.elf`). On by default.
+#### Control Center fixes
+
+- The nexHEN entry appears on firmware 6.xx and 7.xx.
+
+#### Toolbox
+
+- New **Dump System UI Bundles** and **Log Registry Reads** switches under Configuration > Debug (`dump_rnps` and `log_regmgr`). Both turn themselves off the next time nexHEN loads.
+- Payloads found in Payload Manager's folders have their own page under Payloads.
+
+#### Toolbox fixes
+
+- The titles on the Support page are centered over their QR codes at any text size.
+- Plugin Autoload shows game names in the game's default language. ([#64](https://github.com/ItsJokerZz/nexHEN/issues/64))
+
+#### Package installer fixes
+
+- A failed status check near the end of an install no longer marks it complete, and a stalled install reports its last known progress.
+- An update no longer shows as installed the moment it starts.
+
+#### Loading fixes
+
+- nexHEN loads into the system UI on firmware 3.xx, where it used to give up and leave no toolbox. ([#58](https://github.com/ItsJokerZz/nexHEN/issues/58))
+- Loading no longer logs "Could not inject into SceShellUI" when it worked. When nexHEN can't confirm it loaded, it checks first, then tries again up to three times.
+- Notifications stay queued for up to 5 minutes instead of 30 seconds, so a busy queue on 13.60 no longer drops them. ([#73](https://github.com/ItsJokerZz/nexHEN/issues/73))
+
+<br>
+
+### PS4
+
+#### Package installer fixes
+
+- Packages under `/data`, including web uploads, are registered using the installer's `/user/data` path, and local updates use the installed game's primary slot.
+- On duplicate-task error `0x80990015` or `0x80990086`, nexHEN removes the matching failed task and retries once. Active downloads are kept.
+- If a task disappears from system Downloads, the queue keeps its error message. Failed tasks log their transfer and copy progress.
+
+#### Payloads
+
+- `.self` payloads are listed alongside `.elf` and `.bin`.
+- A payload named `payload.bin`, such as one built with [PS4-Kernel-SDK](https://github.com/Prefixmodz/PS4-Kernel-SDK), is listed and can be started, as long as it isn't nexHEN itself.
+
+#### Payload and service fixes
+
+- BIN payloads go straight to the BIN loader, so large ones no longer fail for lack of space. ([#19](https://github.com/ItsJokerZz/nexHEN/issues/19), [#22](https://github.com/ItsJokerZz/nexHEN/issues/22))
+- Legacy ELF payloads that need relocating start correctly instead of crashing. BIN and legacy ELF payloads no longer have a 32 MiB limit.
+- Starting a payload while the ELF Loader is off tells you to turn it on. ([#75](https://github.com/ItsJokerZz/nexHEN/issues/75))
+- Turning the ELF Loader back on no longer leaves nexHEN's daemon dead. ([#62](https://github.com/ItsJokerZz/nexHEN/issues/62), [#63](https://github.com/ItsJokerZz/nexHEN/issues/63))
+
+#### Home screen fixes
+
+- **Hide PSN Tiles on Home Screen** works on the home row on 9.00 and similar firmware. ([#52](https://github.com/ItsJokerZz/nexHEN/issues/52))
+- **Hide PSN Tiles on Home Screen** also hides the PlayStation Video and PS Plus apps.
+- Title ID labels use a smaller font on 6.xx and earlier, where they ran into each other.
+- Title ID labels wider than their tile show just the title ID.
+- The nexHEN version is always the last line of the Console Info Overlay.
+
+#### Overlay fixes
+
+- The FPS counter no longer causes regular frame drops. ([#47](https://github.com/ItsJokerZz/nexHEN/issues/47))
 
 </details>
 
@@ -115,64 +396,102 @@ Every release of nexHEN, newest first. Changes apply to both consoles unless mar
 
 Itemzflow now works on PS5, folders on PS5 are far more reliable, and packages no longer need a `pkgs` folder on your drive.
 
-### Apps
+### Both consoles
 
-- **PS5:** Itemzflow now works with nexHEN, including its game dumper.
+#### Package installer
 
-### Folders (PS5)
+- Packages in the root of a USB or external drive show up, not just those in its `pkgs` folder. ([#31](https://github.com/ItsJokerZz/nexHEN/issues/31))
+
+#### Cheats
+
+- Cheat Source is on both consoles, with OnionHEN's cheats (the HEN Cheats Collection) as a third choice beside etaHEN and GoldHEN. ([#2](https://github.com/ItsJokerZz/nexHEN/issues/2))
+
+#### Plugin fixes
+
+- Plugins copied with another FTP client or file manager are no longer refused with `0x8002000d`. ([#6](https://github.com/ItsJokerZz/nexHEN/issues/6), [#22](https://github.com/ItsJokerZz/nexHEN/issues/22))
+
+#### Updates
+
+- Update nexHEN downloads from the official nexHEN releases instead of the testing repository.
+- nexHEN checks for a new release once per boot and shows a notification when one is out.
+
+#### Logs
+
+- When the FPS counter shows no reading, the logs say why.
+
+<br>
+
+### PS5
+
+#### Apps
+
+- Itemzflow works with nexHEN, including its game dumper.
+
+#### Folders
+
+- Pressing the PS button to go home selects the folder that holds the running game.
+- A new folder appears on the home screen only after you name it, instead of showing as "Folder 1" first.
+- A running game's Play button inside a folder reads "Close Game" or "Close Media" on newer firmware.
+
+#### Folder fixes
 
 - Opening a running game again from a folder no longer closes it.
-- A running game's Play button inside a folder now reads "Close Game" (or "Close Media") on newer firmware.
-- Pressing the PS button to go home now selects the folder that holds the running game.
-- In the Game Library, a folder's button now reads "Open" and opens the folder, instead of failing with "Can't start the game or app."
+- In the Game Library, a folder's button reads "Open" and opens the folder, instead of failing with "Can't start the game or app."
 - Folders whose games aren't on the home row can be renamed, edited and deleted again.
 - If the keyboard doesn't open when you name a new folder, nexHEN asks again.
-- A new folder now appears on the home screen only after you name it, with its name already set, instead of showing as "Folder 1" first.
-- Folder icons now show for games on an external drive.
+- Folder icons show for games on an external drive.
 - The hidden Installed tab inside a folder can no longer be selected by accident.
 
-### Home screen
+#### Home screen fixes
 
-- **PS5:** The home screen no longer stays blank after nexHEN loads on newer firmware.
-- **PS5:** Creating or deleting a folder no longer leaves the home screen grey until you press Circle.
-- **PS5:** Circle on the home screen selects the leftmost tile again, not the second one.
-- **PS4:** With Title IDs on, each tile's title ID and version sit below the tile on a dark backing, as on PS5, and stay below the selected tile's Start bar while scrolling.
-- **PS4:** New toolbox setting, Hide PSN Tiles on Home Screen, removes What's New, PlayStation Store and Live from PlayStation from the home row, Friends, Events, Messages and Party from the top bar, the "Sign in to PlayStation Network" message, Friends, Online Status, Broadcast, Party and Share Play from the quick menu, the account section and Purchased from the Library, and System Software Update, Notifications When Friends Go Online, Saved Data in Online Storage, Auto-Upload and Transfer Data from Another PS4 from Settings. Off by default.
-- **PS4:** Delete Update is now the last entry in a game's Options menu.
+- The home screen no longer stays blank after nexHEN loads on newer firmware. ([#3](https://github.com/ItsJokerZz/nexHEN/issues/3), [#33](https://github.com/ItsJokerZz/nexHEN/issues/33))
+- Creating or deleting a folder no longer leaves the home screen grey until you press Circle.
+- Circle selects the leftmost tile again, not the second one. ([#3](https://github.com/ItsJokerZz/nexHEN/issues/3))
 
-### Packages
+#### Payloads
 
-- Packages in the root of a USB or external drive now show up, not just those in its `pkgs` folder. Each drive's page in the Package Installer lists both.
-- **PS4:** A failed install now clears its entry from the system Downloads list, so retrying the same package no longer fails with error 0x80990086.
-- **PS4:** If a package is still stuck in the system Downloads list from an earlier attempt, the installer removes that entry and tries again instead of failing with 0x80990086.
+- Payloads installed with Payload Manager show up under Installed Payloads and work like any other payload.
 
-### Payloads
+<br>
 
-- **PS5:** Payloads installed with Payload Manager now show up under Installed Payloads, and can be started, stopped and loaded at startup like any other payload.
+### PS4
 
-### Plugins
+#### Home screen
 
-- Fixed plugins copied with another FTP client or file manager being refused with 0x8002000d. The system only loads a module that has execute permission, so nexHEN now adds it before loading.
+- New **Hide PSN Tiles on Home Screen** switch. Off by default. It removes:
+  - **Home row:** What's New, PlayStation Store and Live from PlayStation.
+  - **Top bar:** Friends, Events, Messages, Party and the "Sign in to PlayStation Network" message.
+  - **Quick menu:** Friends, Online Status, Broadcast, Party and Share Play.
+  - **Library:** the account section and Purchased.
+  - **Settings:** System Software Update, Notifications When Friends Go Online, Saved Data in Online Storage, Auto-Upload and Transfer Data from Another PS4.
+- Title IDs and versions sit below each tile on a dark backing, as on PS5.
+- Delete Update is the last entry in a game's options menu.
 
-### Cheats
+#### Package installer fixes
 
-- Cheat Source is now on both consoles, with OnionHEN's cheats (the HEN Cheats Collection) as a third choice beside etaHEN and GoldHEN.
-- **PS4:** Cheat downloads skip PS5 titles. The PS5 downloads cheats for both consoles.
-- **PS4:** Cheats already in GoldHEN's `/data/GoldHEN/cheats` folder are used too, so they don't need downloading again.
-- **PS4:** Fixed cheat and update downloads failing from every source when the system's network libraries were not set up for nexHEN.
+- A failed install clears its entry from system Downloads, so retrying the same package no longer fails with `0x80990086`. ([#1](https://github.com/ItsJokerZz/nexHEN/issues/1))
+- A package stuck in system Downloads from an earlier attempt is removed and tried again.
 
-### Overlay
+#### Cheats
 
-- **PS4:** The FPS counter now works on every supported firmware, not just 11.00.
-- When the FPS counter shows no reading, the logs now say why: the game and overlay settings seen, the step that failed, and the first reading.
+- Cheat downloads skip PS5 titles. The PS5 downloads cheats for both consoles.
+- Cheats already in `/data/GoldHEN/cheats` are used too.
 
-### Updates
+#### Cheat and update fixes
 
-- Update nexHEN now downloads from the official nexHEN releases instead of the testing repository.
-- nexHEN checks for a new release once per boot and shows a notification when one is out, so you can update from the toolbox.
+- Cheat and update downloads no longer fail from every source when the system's network libraries were not set up. ([#28](https://github.com/ItsJokerZz/nexHEN/issues/28), [#78](https://github.com/ItsJokerZz/nexHEN/issues/78))
+
+#### Overlay fixes
+
+- The FPS counter works on every supported firmware, not just 11.00. ([#29](https://github.com/ItsJokerZz/nexHEN/issues/29), [#78](https://github.com/ItsJokerZz/nexHEN/issues/78))
 
 </details>
 
-## v1.00
+<br>
+
+<details>
+<summary><strong>v1.00</strong></summary>
 
 - First public release.
+
+</details>

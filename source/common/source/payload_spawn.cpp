@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
@@ -104,7 +105,7 @@ bool relay_bin(const uint8_t *data, size_t size) {
 
   if (fd < 0) {
     hen_log(FAIL, "[Relay] binldr is not accepting connections on port %d: %s",
-            NEXHEN_PAYLOAD_PORT, strerror(errno));
+            NEXHEN_PAYLOAD_PORT, sce_error(errno).c_str());
     return false;
   }
 
@@ -218,6 +219,8 @@ static pid_t fork_daemon_restarter(const std::vector<uint8_t> &daemon) {
     close(fd);
 
   sceKernelSetProcessName(NAME " Restarter");
+
+
   setsid();
   signal(SIGHUP, SIG_IGN);
   signal(SIGTERM, SIG_IGN);
@@ -268,7 +271,7 @@ static pid_t fork_daemon_restarter(const std::vector<uint8_t> &daemon) {
 static bool start_loader(pid_t previous_pid, bool respawn_daemon) {
   std::vector<uint8_t> bin;
 
-  if (!read_payload(ASSETS_DIR "elfldr.bin", bin)) {
+  if (!read_payload(SERVICES_DIR ELFLDR_BIN_ASSET, bin)) {
     LOG_PERROR("read bundled elfldr.bin");
     return false;
   }
@@ -339,7 +342,7 @@ bool start_elfldr(bool restart, bool respawn_daemon) {
 
     std::vector<uint8_t> elf;
 
-    if (read_payload(ASSETS_DIR "elfldr.elf", elf) &&
+    if (read_payload(SERVICES_DIR ELFLDR_ASSET, elf) &&
         relay_elf(elf.data(), elf.size())) {
       if (wait_for_loader(previous_pid, true))
         return true;
@@ -460,8 +463,8 @@ pid_t spawn_payload(char *argv[], uint8_t *start, size_t size) {
                    spawn_entry, argv);
 
   if (pid < 0) {
-    hen_log(ERROR, "[Payload] Spawn: rfork failed: errno=%d (%s)", errno,
-            strerror(errno));
+    hen_log(ERROR, "[Payload] Spawn: rfork failed: %s",
+            sce_error(errno).c_str());
     return abandon(-1, stack, queue, false);
   }
 
@@ -470,8 +473,8 @@ pid_t spawn_payload(char *argv[], uint8_t *start, size_t size) {
   EV_SET(&event, pid, EVFILT_PROC, EV_ADD, NOTE_EXEC, 0, 0);
 
   if (kevent(queue, &event, 1, &event, 1, 0) < 0 || waitpid(pid, 0, 0) < 0) {
-    hen_log(ERROR, "[Payload] Spawn: pid %d never reached exec: errno=%d (%s)",
-            (int)pid, errno, strerror(errno));
+    hen_log(ERROR, "[Payload] Spawn: pid %d never reached exec: %s", (int)pid,
+            sce_error(errno).c_str());
     kill(pid, SIGKILL);
 
     while (waitpid(pid, 0, 0) < 0 && errno == EINTR) {
@@ -539,8 +542,8 @@ pid_t spawn_payload(const char *name, uint8_t *start, size_t size) {
   pid_t pid = spawn_payload(argv, start, size);
 
   if (pid < 0)
-    hen_log(FAIL, "[Payload] Could not spawn %s: errno=%d (%s)", name, errno,
-            strerror(errno));
+    hen_log(FAIL, "[Payload] Could not spawn %s: %s", name,
+            sce_error(errno).c_str());
 
   return pid;
 }
@@ -590,7 +593,10 @@ bool revive_daemon() {
     return false;
   }
 
+  touch_file(DAEMON_RESTART_MARKER);
+
   if (!send_payload(ASSETS_DIR "daemon.elf")) {
+    remove(DAEMON_RESTART_MARKER);
     hen_log(ERROR, "[IPC] Could not restart the daemon");
     return false;
   }

@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "config.h"
+#include "errors.h"
 #include "globals.h"
 #include "hooks.h"
 #include "ipc.h"
@@ -56,14 +57,44 @@ static bool asset_matches(const char *path, const uint8_t *data, size_t size) {
   return same && used == size;
 }
 
+static void stop_updated_service(const char *filename) {
+  for (const service_definition &service : service_payloads) {
+    if (service.id == ELFLDR || strcmp(service.asset, filename))
+      continue;
+
+    const pid_t pid = find_proc_by_name(service.file);
+
+    if (pid <= 0)
+      return;
+
+    hen_log(INFO,
+            "[Boot] %s was updated; stopping the running copy (pid %d) so "
+            "the new one starts",
+            service.file, (int)pid);
+
+    for (int sig : {SIGTERM, SIGKILL}) {
+      if (kill(pid, sig) && errno == ESRCH)
+        return;
+
+      if (wait_for(2000, 100,
+                   [&] { return find_proc_by_name(service.file) != pid; }))
+        return;
+    }
+
+    hen_log(WARN, "[Boot] The old %s (pid %d) did not exit", service.file,
+            (int)pid);
+    return;
+  }
+}
+
 static bool extract_asset(const char *out_dir, const char *filename,
                           const uint8_t *data, size_t size, bool overwrite) {
   if (!out_dir || !filename || !data || !size)
     return false;
 
   if (mkdir(out_dir, 0777) && errno != EEXIST) {
-    hen_log(ERROR, "[Boot] Cannot create %s for %s: errno=%d (%s)", out_dir,
-            filename, errno, strerror(errno));
+    hen_log(ERROR, "[Boot] Cannot create %s for %s: %s", out_dir, filename,
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -80,11 +111,15 @@ static bool extract_asset(const char *out_dir, const char *filename,
   if (overwrite && asset_matches(path.c_str(), data, size))
     return true;
 
-  if (write_asset(path.c_str(), data, size))
-    return true;
+  if (write_asset(path.c_str(), data, size)) {
+    if (!strcmp(out_dir, SERVICES_DIR))
+      stop_updated_service(filename);
 
-  hen_log(ERROR, "[Boot] Cannot extract %s: errno=%d (%s)", path.c_str(), errno,
-          strerror(errno));
+    return true;
+  }
+
+  hen_log(ERROR, "[Boot] Cannot extract %s: %s", path.c_str(),
+          sce_error(errno).c_str());
 
   return false;
 }
@@ -180,6 +215,8 @@ static void extract_icon_pack(const uint8_t *data, size_t size,
 
 #define EXTRACT_ASSET(out_dir, filename, name, overwrite)                      \
   extract_asset(out_dir, filename, name##_start, name##_size, overwrite)
+
+DECLARE_ASSET(errors_table)
 
 static void log_line(const char *line) { hen_log(INFO, "%s", line); }
 
@@ -386,8 +423,7 @@ struct UpdateRecovery {
 static bool extract_assets() {
   if ((mkdir(HEN_DIRECTORY, 0755) && errno != EEXIST) ||
       (mkdir(ASSETS_DIR, 0755) && errno != EEXIST)) {
-    hen_log(ERROR, "[Boot] mkdir failed: errno=%d (%s)", errno,
-            strerror(errno));
+    hen_log(ERROR, "[Boot] mkdir failed: %s", sce_error(errno).c_str());
     return false;
   }
 
@@ -395,15 +431,21 @@ static bool extract_assets() {
 
   return EXTRACT_ASSET(ASSETS_DIR, "daemon.elf", daemon_elf, true) &&
          EXTRACT_ASSET(ASSETS_DIR, "shellui.elf", shellui_elf, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "binldr.elf", binldr_elf, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "elfldr.bin", elfldr_ps4_bin, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "elfldr.elf", elfldr_ps4_elf, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "ftpsrv.elf", ftpsrv_elf, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "klogsrv.elf", klogsrv_elf, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "websrv.elf", websrv_elf, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "shsrv.elf", shsrv_elf, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "rpcsrv.elf", rpcsrv_elf, true) &&
-         EXTRACT_ASSET(ASSETS_DIR, "gdbsrv.elf", gdbsrv_elf, true);
+         EXTRACT_ASSET(SERVICES_DIR, "binldr.elf", binldr_elf, true) &&
+         EXTRACT_ASSET(SERVICES_DIR, ELFLDR_BIN_ASSET, elfldr_ps4_bin, true) &&
+         EXTRACT_ASSET(SERVICES_DIR, ELFLDR_ASSET, elfldr_ps4_elf, true) &&
+         EXTRACT_ASSET(SERVICES_DIR, service_for(FTPSRV)->asset, ftpsrv_elf,
+                       true) &&
+         EXTRACT_ASSET(SERVICES_DIR, service_for(KLOGSRV)->asset, klogsrv_elf,
+                       true) &&
+         EXTRACT_ASSET(SERVICES_DIR, service_for(WEBSRV)->asset, websrv_elf,
+                       true) &&
+         EXTRACT_ASSET(SERVICES_DIR, service_for(SHSRV)->asset, shsrv_elf,
+                       true) &&
+         EXTRACT_ASSET(SERVICES_DIR, "rpcsrv.elf", rpcsrv_elf, true) &&
+         EXTRACT_ASSET(SERVICES_DIR, service_for(GDBSRV)->asset, gdbsrv_elf,
+                       true) &&
+         EXTRACT_ASSET(ASSETS_DIR, ERROR_TABLE_FILE, errors_table, true);
 }
 
 static bool start_daemon() {
@@ -414,10 +456,8 @@ static bool start_daemon() {
   }
 
   if (spawn_payload(NAME " Daemon", daemon_elf_start, daemon_elf_size) < 0) {
-    hen_log(ERROR,
-            "[Boot] Daemon launch failed: errno=%d (%s); see loader records "
-            "above",
-            errno, strerror(errno));
+    hen_log(ERROR, "[Boot] Daemon launch failed: %s; see loader records above",
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -446,24 +486,6 @@ static bool goldhen_host(const process_info &process) {
   return false;
 }
 
-static bool goldhen_loaded() {
-  constexpr int kGoldHenSyscall = 200;
-  constexpr long kCmdPrint = 2, kCmdIsLoaded = 6;
-
-  struct sigaction ignore {
-  }, previous{};
-
-  ignore.sa_handler = SIG_IGN;
-  sigaction(SIGSYS, &ignore, &previous);
-
-  const bool loaded = ps_syscall(kGoldHenSyscall, kCmdIsLoaded, nullptr) == 1 ||
-                      ps_syscall(kGoldHenSyscall, kCmdPrint, "LEGACY") == 0;
-
-  sigaction(SIGSYS, &previous, nullptr);
-
-  return loaded;
-}
-
 static void stop_goldhen_hosts() {
   hen_log(INFO, "[Boot] GoldHEN is loaded; stopping the processes it runs its "
                 "servers and payloads in");
@@ -484,7 +506,7 @@ static void stop_goldhen_hosts() {
             "[Boot] Stopping '%s' (pid %d), where GoldHEN runs its servers and "
             "payloads: %s",
             process.name.c_str(), (int)process.process_id,
-            result ? strerror(errno) : "killed");
+            result ? sce_error(errno).c_str() : "killed");
 
     wait_for(5000, 100, [&] { return proc_name(process.process_id).empty(); });
   }
@@ -500,6 +522,7 @@ int main() {
   set_logger(log_line);
   hen_log(INFO, "[Boot] " NAME " PS4 %s build %s starting", version_name,
           build_number);
+  grow_system_tmp();
 
   if (launch_latest())
     return 0;
@@ -516,6 +539,8 @@ int main() {
     hen_log(ERROR, NAME " PS4: asset extraction failed");
     return 1;
   }
+
+  replace_old_payloads();
 
   const bool goldhen = goldhen_loaded();
 
@@ -540,8 +565,8 @@ int main() {
     kstuff_set_patch_hook(record_patch);
 
     if (kstuff_apply())
-      hen_log(WARN, "[Boot] kstuff incomplete: errno=%d (%s); continuing",
-              errno, strerror(errno));
+      hen_log(WARN, "[Boot] kstuff incomplete: %s; continuing",
+              sce_error(errno).c_str());
   }
 
   if (!start_daemon())
@@ -586,33 +611,11 @@ DECLARE_ASSET(websrv_elf)
 DECLARE_ASSET(shsrv_elf)
 DECLARE_ASSET(rpcsrv_elf)
 DECLARE_ASSET(gdbsrv_elf)
+DECLARE_ASSET(rnps_dumper_elf)
 
 DECLARE_ASSET(kstuff_ng_elf)
 
 DECLARE_ASSET(icons_pack)
-
-static int acquire_bootstrap_lock() {
-  const int fd = open(SYS_TMP "bootstrap.lock", O_CREAT | O_RDWR, 0666);
-
-  if (fd < 0)
-    return -1;
-
-  struct flock lock {};
-
-  lock.l_type = F_WRLCK;
-  lock.l_whence = SEEK_SET;
-
-  if (fcntl(fd, F_SETLK, &lock) < 0) {
-    const int saved_errno = errno;
-
-    close(fd);
-    errno = saved_errno;
-
-    return -1;
-  }
-
-  return fd;
-}
 
 static bool remount_fs(const char *dev, const char *path) {
   iovec iov[] = {BUILD_IOVEC("fstype"),    BUILD_IOVEC("exfatfs"),
@@ -655,6 +658,26 @@ static service_image service_asset(int id) {
   }
 }
 
+static void stop_disabled_service(const service_definition &service,
+                                  const std::string &config) {
+  const pid_t pid = find_proc_by_name(service.file);
+
+  hen_log(INFO,
+          "[Boot] %s is off in the config; stopping the running %s (pid %d)",
+          config.c_str(), service.file, (int)pid);
+
+  for (int sig : {SIGTERM, SIGKILL}) {
+    if (kill(pid, sig) && errno == ESRCH)
+      return;
+
+    if (wait_for(2000, 100,
+                 [&] { return find_proc_by_name(service.file) != pid; }))
+      return;
+  }
+
+  hen_log(WARN, "[Boot] %s (pid %d) did not exit", service.file, (int)pid);
+}
+
 static pid_t own_loader() {
   const std::string text = read_text_file(LOADER_PID_FILE);
 
@@ -665,7 +688,7 @@ static bool start_service(const service_definition &service) {
   if (!service.file)
     return true;
 
-  const std::string path = ASSETS_DIR + std::string(service.file);
+  const std::string path = SERVICES_DIR + std::string(service.asset);
   const std::string config = std::string("services.") + service.key;
   pid_t previous = -1;
 
@@ -691,9 +714,15 @@ static bool start_service(const service_definition &service) {
     if (previous > 0)
       hen_log(INFO, "[Boot] Replacing the running ELF Loader (pid %d)",
               (int)previous);
-  } else if (find_proc_by_name(service.file) > 0 ||
-             (service.port > 0 && port_open(service.port))) {
-    toggle_config(config, true);
+  } else if (find_proc_by_name(service.file) > 0) {
+    if (config_enabled(config))
+      return true;
+
+    stop_disabled_service(service, config);
+    return true;
+  } else if (service.port > 0 && port_open(service.port)) {
+    hen_log(INFO, "[Boot] Port %d is in use by something else; %s is skipped",
+            service.port, service.file);
     return true;
   }
 
@@ -774,19 +803,27 @@ static bool kstuff_supports(uint32_t fw) {
 
 static void load_kstuff() {
   uint32_t firmware = kernel_get_fw_version() >> 16;
+  std::vector<uint8_t> custom;
 
-  if (!kstuff_supports(firmware)) {
+  if (read_payload(SERVICES_DIR "kstuff.elf", custom) &&
+      is_elf_header(custom.data(), custom.size())) {
+    hen_log(INFO, "[Boot] Firmware %x.%02x, using %s", firmware >> 8,
+            firmware & 0xff, SERVICES_DIR "kstuff.elf");
+
+    if (!run_payload("kstuff.elf", 0, SERVICES_DIR "kstuff.elf", nullptr, 0))
+      hen_log(ERROR, "[Kstuff] kstuff.elf could not be started");
+  } else if (!kstuff_supports(firmware)) {
     hen_log(ERROR, "[Boot] Firmware %x.%02x is not supported by kstuff-ng",
             firmware >> 8, firmware & 0xff);
     return;
+  } else {
+    hen_log(INFO, "[Boot] Firmware %x.%02x, using kstuff-ng", firmware >> 8,
+            firmware & 0xff);
+
+    if (!run_payload("kstuff-ng.elf", 0, ASSETS_DIR "kstuff-ng.elf",
+                     kstuff_ng_elf_start, kstuff_ng_elf_size))
+      hen_log(ERROR, "[Kstuff] kstuff-ng.elf could not be started");
   }
-
-  hen_log(INFO, "[Boot] Firmware %x.%02x, using kstuff-ng", firmware >> 8,
-          firmware & 0xff);
-
-  if (!run_payload("kstuff-ng.elf", 0, ASSETS_DIR "kstuff-ng.elf",
-                   kstuff_ng_elf_start, kstuff_ng_elf_size))
-    hen_log(ERROR, "[Kstuff] kstuff-ng.elf could not be started");
 
   for (int i = 1; i <= 10; ++i) {
     sleep(1);
@@ -798,7 +835,7 @@ static void load_kstuff() {
   }
 
   hen_log(ERROR, "[Boot] Kernel patches are not active 10 seconds after "
-                 "kstuff-ng was started");
+                 "kstuff was started");
 }
 
 static const struct {
@@ -837,13 +874,15 @@ static void extract_assets() {
   EXTRACT_ASSET(ASSETS_DIR, "daemon.elf", daemon_elf, true);
   EXTRACT_ASSET(ASSETS_DIR, "shellui.elf", shellui_elf, true);
 
-  EXTRACT_ASSET(ASSETS_DIR, "elfldr.elf", elfldr_ps5_elf, true);
-  EXTRACT_ASSET(ASSETS_DIR, "ftpsrv.elf", ftpsrv_elf, true);
-  EXTRACT_ASSET(ASSETS_DIR, "klogsrv.elf", klogsrv_elf, true);
-  EXTRACT_ASSET(ASSETS_DIR, "websrv.elf", websrv_elf, true);
-  EXTRACT_ASSET(ASSETS_DIR, "shsrv.elf", shsrv_elf, true);
-  EXTRACT_ASSET(ASSETS_DIR, "rpcsrv.elf", rpcsrv_elf, true);
-  EXTRACT_ASSET(ASSETS_DIR, "gdbsrv.elf", gdbsrv_elf, true);
+  EXTRACT_ASSET(SERVICES_DIR, ELFLDR_ASSET, elfldr_ps5_elf, true);
+  EXTRACT_ASSET(SERVICES_DIR, service_for(FTPSRV)->asset, ftpsrv_elf, true);
+  EXTRACT_ASSET(SERVICES_DIR, service_for(KLOGSRV)->asset, klogsrv_elf, true);
+  EXTRACT_ASSET(SERVICES_DIR, service_for(WEBSRV)->asset, websrv_elf, true);
+  EXTRACT_ASSET(SERVICES_DIR, service_for(SHSRV)->asset, shsrv_elf, true);
+  EXTRACT_ASSET(SERVICES_DIR, "rpcsrv.elf", rpcsrv_elf, true);
+  EXTRACT_ASSET(SERVICES_DIR, service_for(GDBSRV)->asset, gdbsrv_elf, true);
+  EXTRACT_ASSET(ASSETS_DIR, ERROR_TABLE_FILE, errors_table, true);
+  EXTRACT_ASSET(ASSETS_DIR, RNPS_DUMPER_FILE, rnps_dumper_elf, true);
 
   EXTRACT_ASSET(ASSETS_DIR, "kstuff-ng.elf", kstuff_ng_elf, true);
 
@@ -890,7 +929,7 @@ static bool stop_other_hens() {
 
       hen_log(INFO, "[Boot] Stopping %s process '%s' (pid %d): %s", hen,
               process.name.c_str(), (int)process.process_id,
-              result ? strerror(errno) : "killed");
+              result ? sce_error(errno).c_str() : "killed");
     }
 
     if (!alive)
@@ -965,17 +1004,18 @@ int main() {
           build_number);
 
   elfldr_raise_privileges(getpid());
+  grow_system_tmp();
 
   if (launch_latest())
     return 0;
 
-  if (acquire_bootstrap_lock() < 0) {
+  if (lock_file(SYS_TMP "bootstrap.lock") < 0) {
     if (errno == EACCES || errno == EAGAIN)
       hen_log(INFO,
               "[Boot] Another bootstrapper is active; skipping duplicate load");
     else
       hen_log(ERROR, "[Boot] Could not acquire bootstrap lock: %s",
-              strerror(errno));
+              sce_error(errno).c_str());
 
     return 1;
   }
@@ -990,9 +1030,8 @@ int main() {
 
   if (!remount_fs("/dev/ssd0.system_ex", "/system_ex") ||
       !remount_fs("/dev/ssd0.system", "/system")) {
-    hen_log(ERROR,
-            "[Boot] Could not remount /system_ex or /system: errno=%d (%s)",
-            errno, strerror(errno));
+    hen_log(ERROR, "[Boot] Could not remount /system_ex or /system: %s",
+            sce_error(errno).c_str());
     return 1;
   }
 
@@ -1000,9 +1039,17 @@ int main() {
 
   block_updates();
   extract_assets();
+  replace_old_payloads();
 
   if (replaced)
     restart_shellui();
+
+  if (!config_enabled("debug.debug_notis")) {
+    pid_t shellui = find_proc_by_name("SceShellUI");
+
+    if (shellui > 0 && install_notify_stub(shellui, true))
+      hen_log(INFO, "[Notify] Debug notifications are hidden from now on");
+  }
 
   if (!start_service(*service_for(ELFLDR))) {
     notify("ELF Loader handoff failed; load nexHEN again");

@@ -18,9 +18,11 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
+#include "playtime.h"
 #include "process.h"
 #include "sdk_defs.h"
 #include "shellui.h"
@@ -89,6 +91,8 @@ static constexpr unsigned SHELLUI_REINJECT_WAIT = 5;
 
 static constexpr long SHELLUI_CRASH_WINDOW = 30;
 static constexpr long SHELLUI_SETTLE_SECONDS = 10;
+static constexpr int daemon_lock_tries = 30;
+static constexpr useconds_t daemon_lock_step_us = 100000;
 
 static process_info shell_process() {
   pid_t pid = find_proc_by_name("SceShellUI");
@@ -187,13 +191,15 @@ static void *shellui_thread(void *) {
     }
 
     if (!ready) {
+      int error = errno;
+
       stop_fps();
 
       if (!reinject_attempt) {
         hen_log(ERROR,
-                "[ShellUI] Injection did not complete (errno=%d, %s); leaving "
+                "[ShellUI] Injection did not complete (%s); leaving "
                 "SceShellUI as it is",
-                errno, strerror(errno));
+                sce_error(error).c_str());
 
         return nullptr;
       }
@@ -291,6 +297,89 @@ static void *shellui_thread(void *) {
 
 #endif
 
+static void track_play_time(bool resting, const std::string &app,
+                            pid_t app_process) {
+  constexpr int64_t kSaveEvery = 60000, kLongestStep = 120000;
+  static std::map<std::string, play_record> records;
+  static bool loaded = false;
+  static std::string playing;
+  static pid_t playing_pid = -1, session_pid = -1;
+  static int64_t tick = 0, carry = 0, saved = 0;
+  static bool dirty = false;
+
+  if (!loaded) {
+    records = load_play_time();
+    loaded = true;
+  }
+
+  const int64_t now = uptime_ms();
+  const std::string tid = resting ? std::string() : app;
+  const pid_t pid = resting ? -1 : app_process;
+  const bool game = played_title(tid);
+
+  if (!playing.empty() && tick) {
+    const int64_t step = now - tick + carry;
+
+    if (step > 0 && step <= kLongestStep + carry) {
+      records[playing].seconds += (uint64_t)(step / 1000);
+      carry = step % 1000;
+      dirty = true;
+    }
+  }
+
+  const bool ended =
+      !playing.empty() && (!game || tid != playing || pid != playing_pid);
+
+  if (game && (tid != playing || pid != playing_pid))
+    carry = 0;
+
+  if (game && pid != session_pid) {
+    records[tid].sessions++;
+    session_pid = pid;
+    dirty = true;
+  }
+
+  if (game)
+    records[tid].last = time(nullptr);
+
+  playing = game ? tid : std::string();
+  playing_pid = game ? pid : -1;
+  tick = now;
+
+  if (dirty && (ended || now - saved >= kSaveEvery)) {
+    if (save_play_time(records))
+      dirty = false;
+    else
+      hen_log(WARN, "[PlayTime] Could not save " PLAY_TIME_FILE);
+
+    saved = now;
+  }
+}
+
+#ifdef __ORBIS__
+static void *play_time_thread(void *) {
+  int last_app = 0;
+  process_info app;
+
+  while (!daemon_stopping) {
+    const bool resting = rest_pending();
+    const int app_id = resting ? 0 : sceSystemServiceGetAppIdOfBigApp();
+
+    if (app_id != last_app || (app_id > 0 && app.tid.empty())) {
+      app = app_id > 0 ? front_app() : process_info();
+      last_app = app_id;
+    }
+
+    track_play_time(resting, app.tid, app.process_id);
+    sleep(1);
+  }
+
+  track_play_time(true, std::string(), -1);
+
+  return nullptr;
+}
+#endif
+
 #ifdef __PROSPERO__
 
 static constexpr int SHELLUI_INJECT_ATTEMPTS = 3;
@@ -339,11 +428,14 @@ static void *app_thread(void *) {
 
   while (true) {
     if (rest_pending()) {
+      track_play_time(true, std::string(), -1);
       mounted_sandbox.clear();
       mounted_tid.clear();
       sleep(1);
       continue;
     }
+
+    track_play_time(false, app_tid(), app_pid());
 
     pid_t current_pid = app_pid();
     std::string current_tid = app_tid();
@@ -431,6 +523,12 @@ static void *app_thread(void *) {
             continue;
           }
 
+          if (plugin_loaded(current_pid, binding.path.c_str()) ||
+              plugin_loaded(current_pid, spoof_path(binding.path).c_str())) {
+            loaded++;
+            continue;
+          }
+
           if (!drives_waited) {
             drives_waited = true;
             wait_for_drives(tid, current_pid, mounted_sandbox, mounted_tid);
@@ -459,10 +557,12 @@ static void *app_thread(void *) {
 
           make_plugin_executable(binding.path);
 
-          const PluginCall call =
-              load_plugin(current_pid, binding.path.c_str());
+          abi_spoof spoof;
+          const std::string path =
+              spoof.path_for(binding.path, tid, current_pid);
+          const PluginCall call = load_plugin(current_pid, path.c_str());
 
-          log_plugin_call("load", binding.path, current_pid, call);
+          log_plugin_call("load", path, current_pid, call);
 
           if (call.done)
             loaded++;
@@ -572,10 +672,14 @@ static void *shellui_thread(void *) {
   process_info announced = restarted ? shell_process() : process_info{};
   long injected_at = 0;
   bool first = !restarted;
+  bool rested = false;
   int failures = 0;
 
   while (true) {
     const process_info shell = shell_process();
+
+    if (rest_active())
+      rested = true;
 
     if (shell.process_id <= 0 || same_instance(shell, injected)) {
       sleep(1);
@@ -596,7 +700,8 @@ static void *shellui_thread(void *) {
                 (int)injected.process_id, (int)shell.process_id, lived,
                 requested ? ", requested" : "");
 
-        if (!requested && injected_at && lived < SHELLUI_CRASH_WINDOW) {
+        if (!requested && !rested && injected_at &&
+            lived < SHELLUI_CRASH_WINDOW) {
           hen_log(ERROR,
                   "[ShellUI] SceShellUI did not survive injection; leaving it "
                   "stock until the next load");
@@ -641,7 +746,7 @@ static void *shellui_thread(void *) {
             ok ? "Injected into" : "Could not inject into",
             (int)shell.process_id);
 
-    if (!ok && loaded && worker_started()) {
+    if (!ok && loaded && image.base && worker_started()) {
       hen_log(WARN,
               "[ShellUI] The worker started in SceShellUI pid %d even "
               "though the injection reported a failure; keeping it",
@@ -666,6 +771,7 @@ static void *shellui_thread(void *) {
 
     injected = shell;
     injected_at = uptime_ms() / 1000;
+    rested = false;
     sleep(1);
   }
 
@@ -706,6 +812,19 @@ int main() {
   hen_log_init("daemon");
 #endif
 
+  int lock = lock_file(DAEMON_LOCK);
+
+  for (int tries = 0; lock < 0 && tries < daemon_lock_tries; ++tries) {
+    usleep(daemon_lock_step_us);
+    lock = lock_file(DAEMON_LOCK);
+  }
+
+  if (lock < 0) {
+    hen_log(WARN, "[Daemon] %s build %s: another daemon holds %s; exiting",
+            version_name, build_number, DAEMON_LOCK);
+    return 0;
+  }
+
   hen_log(INFO, "[Daemon] %s build %s starting; IPC ports %d and %d (local)",
           version_name, build_number, PORT, LOCAL_PORT);
 
@@ -716,6 +835,8 @@ int main() {
   start_early_load_watch();
 
   start_zombie_reaper();
+
+  start_exit_watch();
 
 #ifdef __ORBIS__
   signal(SIGPIPE, SIG_IGN);
@@ -752,15 +873,22 @@ int main() {
   bool inject_enabled = config_enabled("debug.inject_shellui");
   pthread_t injector;
 
-  if (inject_enabled &&
-      pthread_create(&injector, nullptr, shellui_thread, nullptr)) {
-    daemon_stopping = true;
-    ipc_close(listeners);
+  if (inject_enabled) {
+    int rc = pthread_create(&injector, nullptr, shellui_thread, nullptr);
 
-    return 1;
+    if (rc) {
+      hen_log(ERROR, "[Daemon] Could not start the ShellUI thread: %s",
+              sce_error(rc).c_str());
+      daemon_stopping = true;
+      ipc_close(listeners);
+
+      return 1;
+    }
   }
 
   start_services();
+  start_module_service();
+  spawn_thread(play_time_thread);
   sync_clock_at_start();
   update_fan_control();
   mkdir(PKGS_DIR, 0755);
@@ -769,15 +897,21 @@ int main() {
   user_service_param param{};
 
   param.priority = KERNEL_PRIO_FIFO_HIGHEST;
-  sceUserServiceInitialize(&param);
-  sceNetCtlInit();
+  int rc = sceUserServiceInitialize(&param);
 
-  if (!path_exists(DAEMON_RESTART_MARKER)) {
-    for (const char *key : {"debug.dump_rnps", "debug.log_regmgr"}) {
-      if (config_enabled(key) && !toggle_config(key, 0))
-        hen_log(INFO, "[Daemon] Turned %s off for this load", key);
-    }
-  }
+  if (rc < 0 && (uint32_t)rc != 0x80960003)
+    hen_log(WARN, "[Daemon] sceUserServiceInitialize failed: %s",
+            sce_error(rc).c_str());
+
+  rc = sceNetCtlInit();
+
+  if (rc < 0)
+    hen_log(WARN, "[Daemon] sceNetCtlInit failed: %s", sce_error(rc).c_str());
+
+  if (!path_exists(DAEMON_RESTART_MARKER) &&
+      config_enabled("debug.log_regmgr") &&
+      !toggle_config("debug.log_regmgr", 0))
+    hen_log(INFO, "[Daemon] Turned debug.log_regmgr off for this load");
 
   if (config_enabled("debug.inject_shellui"))
     spawn_thread(shellui_thread);
@@ -789,11 +923,14 @@ int main() {
 #endif
 
   start_pkg_server();
+  spawn_thread(process_autoload_thread);
+  spawn_thread(payload_watch_thread);
 
 #ifdef __PROSPERO__
 
   spawn_thread(app_thread);
   spawn_thread(headset_thread);
+  spawn_thread(game_memory_thread);
 
   sleep(5);
 

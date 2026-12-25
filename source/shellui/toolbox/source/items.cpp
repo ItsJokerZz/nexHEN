@@ -28,7 +28,7 @@ along with this program; see the file COPYING. If not, see
 #include "toolbox_internal.h"
 
 bool toolbox_root_row(const std::string &id) {
-  for (const ToolboxItem &item : toolbox_items)
+  for (const ToolboxItem &item : toolbox_items())
     if (!*item.parent && id == item.id)
       return true;
 
@@ -80,6 +80,9 @@ int toolbox_command(const std::string &id) {
   if (id == "id_dl_all_cheats")
     return ACTION | ACTION_CHEAT_DOWNLOAD_ALL << kToolboxShift;
 
+  if (id == "id_dl_patches")
+    return ACTION | ACTION_PATCH_DOWNLOAD << kToolboxShift;
+
   if (id == "id_clear_pkg_queue")
     return ACTION | ACTION_PKG_QUEUE_REMOVE << kToolboxShift;
 
@@ -93,7 +96,7 @@ int toolbox_command(const std::string &id) {
 }
 
 bool is_toolbox_placeholder(const std::string &id) {
-  for (const ToolboxItem &item : toolbox_items)
+  for (const ToolboxItem &item : toolbox_items())
     if (id == item.id)
       return !setting_bit(id) && !is_overlay_choice(id) &&
              id != "id_config_fan_reset" && id != "id_remote_play" &&
@@ -108,7 +111,7 @@ bool is_toolbox_placeholder(const std::string &id) {
 
 #ifdef __PROSPERO__
 
-static constexpr SliderSpec slider_spec(unsigned index) {
+static SliderSpec slider_spec(unsigned index) {
   const ShellUIIntegerSetting &setting = shellui_integer_settings[index];
   const ToolboxItem &item = item_for(setting.id);
 
@@ -124,20 +127,24 @@ static constexpr SliderSpec slider_spec(unsigned index) {
           (int)shellui_integer_default(index)};
 }
 
-const SliderSpec slider_items[] = {
-    slider_spec(SHELLUI_FAN_INDEX),
-    slider_spec(0),
-    slider_spec(1),
-    slider_spec(2),
-    slider_spec(3),
-    slider_spec(4),
-    slider_spec(5),
-    slider_spec(6),
-    slider_spec(7),
-    slider_spec(8),
-    slider_spec(9),
-};
+const size_t slider_item_count = 11;
 
-const size_t slider_item_count = sizeof(slider_items) / sizeof(slider_items[0]);
+const SliderSpec *slider_items() {
+  static const SliderSpec items[slider_item_count] = {
+      slider_spec(SHELLUI_FAN_INDEX),
+      slider_spec(0),
+      slider_spec(1),
+      slider_spec(2),
+      slider_spec(3),
+      slider_spec(4),
+      slider_spec(5),
+      slider_spec(6),
+      slider_spec(7),
+      slider_spec(8),
+      slider_spec(9),
+  };
+
+  return items;
+}
 
 #endif

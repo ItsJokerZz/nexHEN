@@ -1,0 +1,36 @@
+<!--
+Copyright (C) 2026 ItsJokerZz
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 3, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not, see
+<http://www.gnu.org/licenses/>.
+-->
+<toolbox>
+  <setting_list id="id_cheats" title="Cheats &amp; Patches" detail="Cheats and patches for your games, and their downloads" icon="cheats">
+    <setting_list id="id_patches" title="Patches" detail="Game patches that apply when the game starts" icon="cheats">
+      <button id="id_dl_patches" title="Download Patches" detail="Gets the latest game patches" icon="download"/>
+      <list id="id_config_patches_source" title="Patch Source" detail="Where patch downloads come from">
+        <list_item id="id_config_patches_source_illusionyy" title="illusionyy"/>
+        <list_item id="id_config_patches_source_shadps4" title="shadPS4"/>
+      </list>
+    </setting_list>
+    <button id="id_dl_cheats" title="Download Cheats" detail="Gets the latest cheats for the running game" icon="download" when="game"/>
+    <button id="id_dl_all_cheats" title="Download All Cheats" detail="Gets the cheats for every game" icon="download_all" when="no_game"/>
+    <list id="id_config_cheats_source" title="Cheat Source" detail="Where cheat downloads come from">
+      <list_item id="id_config_cheats_source_etahen" title="etaHEN"/>
+      <list_item id="id_config_cheats_source_goldhen" title="GoldHEN"/>
+      <list_item id="id_config_cheats_source_onionhen" title="OnionHEN"/>
+      <list_item id="id_config_cheats_source_shadps4" title="shadPS4"/>
+    </list>
+  </setting_list>
+</toolbox>

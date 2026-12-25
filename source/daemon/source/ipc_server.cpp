@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "ipc.h"
 #include "log.h"
@@ -406,10 +407,10 @@ Reply app_exit(Request &) {
   const process_info app = front_app();
   const int result =
       app.process_id > 0 ? sceLncUtilKillApp((uint32_t)app.app_id) : -1;
-  char text[96];
+  char text[192];
 
-  snprintf(text, sizeof(text), "Close foreground app: result=0x%08x",
-           (unsigned)result);
+  snprintf(text, sizeof(text), "Close foreground app: result=%s",
+           sce_error(result).c_str());
 
   return done(result >= 0, text);
 }
@@ -467,6 +468,9 @@ Reply catalogue(Request &request) {
   case LIST_PLUGINS:
     return ok(list_plugins());
 
+  case LIST_PROCESSES:
+    return ok(list_processes());
+
   case LIST_PKGS:
     if (refresh)
       rescan_storage();
@@ -484,9 +488,34 @@ Reply catalogue(Request &request) {
 
   case LIST_VERSIONS:
     return ok(title_versions());
+
+  case LIST_PROGRESS:
+    return ok(progress_status());
+
+  case LIST_PATCHES: {
+    std::string tid = request.has(2) && request.args[2].type == ARG_STRING
+                          ? request.text(2)
+                          : std::string();
+
+    if (tid.empty())
+      tid = front_app().tid;
+
+    return ok(patch_list_status(tid));
   }
 
-  return fail("Expected a list kind from 0 to 5");
+  case LIST_APP_SIZE: {
+    std::string tid = request.has(2) && request.args[2].type == ARG_STRING
+                          ? request.text(2)
+                          : std::string();
+
+    if (tid.size() != 9)
+      return fail("Expected a title ID");
+
+    return ok(installed_size(tid));
+  }
+  }
+
+  return fail("Expected a list kind from 0 to 7");
 }
 
 bool number_arg(const Request &request, size_t index, int32_t &number) {
@@ -540,7 +569,13 @@ Reply action(Request &request) {
     return restart(true);
 
   case ACTION_UPDATE:
-    return done(start_update(std::string(), message), message);
+    if (number_arg(request, 1, value))
+      toggle_config("debug.nightly", value == UPDATE_NIGHTLY);
+
+    return done(start_update(config_enabled("debug.nightly") ? NIGHTLY_URL
+                                                             : std::string(),
+                             message),
+                message);
 
   case ACTION_SYNC_CLOCK:
     return clock_sync();
@@ -583,6 +618,22 @@ Reply action(Request &request) {
                ? ok("saved")
                : fail("Invalid or duplicate payload filename");
 
+  case ACTION_PATCH_ENABLE:
+  case ACTION_PATCH_DISABLE:
+    if (!text_arg(request, 1, name))
+      return fail("Expected a title id and a patch key");
+
+    return set_patch(name, kind == ACTION_PATCH_ENABLE)
+               ? ok()
+               : fail("That patch was not found");
+
+  case ACTION_PATCH_DOWNLOAD:
+    if (!number_arg(request, 1, value))
+      return fail("Expected a patch source");
+
+    return download_patches(value) ? ok("started")
+                                   : fail("The patch download could not start");
+
   case ACTION_PKG_QUEUE_REMOVE:
     if (!request.has(1))
       return ok(std::to_string(pkg_queue_clear()));
@@ -607,9 +658,64 @@ Reply app_rejail(Request &) {
   return ok();
 }
 
+Reply app_details(Request &request) {
+  std::string tid;
+
+  if (!text_arg(request, 0, tid) || tid.size() != 9)
+    return fail("Expected a title id");
+
+  for (const char *base : {"", "external/"}) {
+    const std::string meta =
+        "/system_data/priv/appmeta/" + std::string(base) + tid + "/";
+    std::string content =
+        sfo_text(read_text_file(meta + "param.sfo"), "CONTENT_ID");
+
+    if (content.empty())
+      content = json_value(read_text_file(meta + "param.json"), "contentId");
+
+    const std::string version = installed_version(tid, base);
+
+    if (!content.empty() || !version.empty())
+      return ok(content + "\n" + version);
+  }
+
+  return fail("That title is not installed");
+}
+
+Reply prx_call(Request &request, bool load) {
+  std::string name;
+  std::string path;
+  int32_t handle = 0;
+
+  if (!text_arg(request, 0, name) ||
+      (load ? !text_arg(request, 1, path)
+            : !request.has(1) || request.args[1].type != ARG_INT))
+    return fail(load ? "Expected a process name and a module path"
+                     : "Expected a process name and a module handle");
+
+  if (!load)
+    handle = request.args[1].number;
+
+  const pid_t pid = find_proc_by_name(name.c_str());
+
+  if (pid <= 0)
+    return fail("No process named " + name);
+
+  return ok(std::to_string(
+      module_call(load, pid, path.c_str(), (uint32_t)handle, "IPC")));
+}
+
+Reply prx_load(Request &request) { return prx_call(request, true); }
+
+Reply prx_unload(Request &request) { return prx_call(request, false); }
+
 const Command network_commands[] = {
     {UNJAIL_APP, "UNJAIL_APP", "", "", app_unjail},
     {REJAIL_APP, "REJAIL_APP", "", "", app_rejail},
+    {APP_INFO, "APP_INFO", "s", "<title id>", app_details},
+    {PRX_LOAD, "PRX_LOAD", "ss", "<process name> <module path>", prx_load},
+    {PRX_UNLOAD, "PRX_UNLOAD", "si", "<process name> <module handle>",
+     prx_unload},
     {EXIT_APP, "EXIT_APP", "", "", app_exit},
     {INSTALL_PKG, "INSTALL_PKG", "s", "<package, folder of packages, or url>",
      package_install},
@@ -619,9 +725,9 @@ const Command local_commands[] = {
     {ACTION, "ACTION", "i|vv", "<action> [arguments]", action},
     {SET_SETTING, "SET_SETTING", "s|n", "<key> [true|false|number to set]",
      setting},
-    {LIST, "LIST", "i|b",
-     "<0 payloads, 1 plugins, 2 packages, 3 queue, 4 cheats> [rescan or "
-     "reload]",
+    {LIST, "LIST", "i|bs",
+     "<0 payloads, 1 plugins, 2 packages, 3 queue, 4 cheats, 5 versions, 6 "
+     "patches, 9 processes> [rescan or reload] [title id for patches]",
      catalogue, true},
     {SET_PAYLOAD, "SET_PAYLOAD", "sb|b",
      "<name> <true|false> [true to set autoload instead of running]",
@@ -795,14 +901,15 @@ static Accepted take_client(int listener, int &client, int &failures) {
   const bool brief = error == EAGAIN || error == EWOULDBLOCK;
 
   if (!failures && !brief)
-    hen_log(WARN, "[IPC] Accept failed (errno %d), still listening", error);
+    hen_log(WARN, "[IPC] Accept failed (%s), still listening",
+            sce_error(error).c_str());
 
   usleep(brief ? 20000 : 200000);
 
   if (++failures < (brief ? 64 : 32))
     return Accepted::Retry;
 
-  hen_log(ERROR, "[IPC] Accept keeps failing (errno %d)", error);
+  hen_log(ERROR, "[IPC] Accept keeps failing (%s)", sce_error(error).c_str());
 
   return Accepted::Dead;
 }
@@ -850,7 +957,7 @@ void ipc_serve(const IpcListeners &listeners) {
       if (errno == EINTR)
         continue;
 
-      hen_log(ERROR, "[IPC] Poll failed (errno %d)", errno);
+      hen_log(ERROR, "[IPC] Poll failed (%s)", sce_error(errno).c_str());
       return;
     }
 
@@ -861,7 +968,8 @@ void ipc_serve(const IpcListeners &listeners) {
 
         if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) < 0 ||
             error) {
-          hen_log(ERROR, "[IPC] The listener died (errno %d)", error);
+          hen_log(ERROR, "[IPC] The listener died (%s)",
+                  sce_error(error).c_str());
           return;
         }
       }

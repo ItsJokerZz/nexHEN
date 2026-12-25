@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "process.h"
+#include "errors.h"
 #include "log.h"
 #include "sdk_defs.h"
 #include "shellui.h"
@@ -31,11 +32,21 @@ along with this program; see the file COPYING. If not, see
 #include <sys/user.h>
 
 static bool read_app_info(pid_t pid, app_info &app) {
-#ifdef __ORBIS__
-  return !sceKernelGetAppInfo(pid, &app);
-#else
-  sceKernelGetAppInfo(pid, &app);
+  int result = sceKernelGetAppInfo(pid, &app);
 
+  if (result) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(DEBUG, "[Process] sceKernelGetAppInfo(%d) failed: %s", (int)pid,
+              sce_error(result).c_str());
+    }
+  }
+
+#ifdef __ORBIS__
+  return !result;
+#else
   return true;
 #endif
 }
@@ -322,9 +333,19 @@ process_info front_app() {
 std::string app_tid() {
   char tid[16]{};
   int appId = sceSystemServiceGetAppIdOfRunningBigApp();
+  int result = appId < 0 ? 0 : sceSystemServiceGetAppTitleId(appId, tid);
 
-  if (appId < 0 || sceSystemServiceGetAppTitleId(appId, tid) != 0 ||
-      tid[0] == '\0')
+  if (result != 0) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[Process] Could not read the title ID of app %d: %s",
+              appId, sce_error(result).c_str());
+    }
+  }
+
+  if (appId < 0 || result != 0 || tid[0] == '\0')
     return SHELLUI_TID;
 
   return std::string(tid);

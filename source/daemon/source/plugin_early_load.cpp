@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "log.h"
 #include "payload.h"
 #include "process.h"
@@ -48,7 +49,7 @@ static constexpr int early_load_attempts_max = 2;
 
 #ifdef __PROSPERO__
 
-static bool plugin_visible(const process_info &game, const std::string &path) {
+bool plugin_visible(const process_info &game, const std::string &path) {
   std::string inside = app_sandbox_path(game.tid, path);
 
   if (!inside.empty() && path_exists(inside.c_str()))
@@ -82,9 +83,7 @@ static void mount_drives_early(const process_info &game, bool wait) {
 
 #if !(defined(__PROSPERO__))
 
-static bool plugin_visible(const process_info &, const std::string &) {
-  return true;
-}
+bool plugin_visible(const process_info &, const std::string &) { return true; }
 
 static void mount_drives_early(const process_info &, bool) {}
 
@@ -102,10 +101,7 @@ static bool early_ready(const process_info &game, const process_info &now) {
 
 static constexpr uintptr_t user_space_end = 0x800000000000;
 static constexpr uintptr_t main_module_floor = 0x400000;
-static constexpr unsigned entry_wait_ms = 15000;
-static constexpr unsigned entry_stop_ms = 2000;
 static constexpr unsigned entry_visible_ms = 3000;
-static constexpr useconds_t entry_poll_us = 1000;
 static constexpr size_t entry_scratch_size = 0x1000;
 static constexpr size_t entry_patch_size = 2;
 
@@ -167,6 +163,12 @@ static uintptr_t main_entry(pid_t pid) {
   return address < user_space_end ? address : 0;
 }
 
+#ifdef __ORBIS__
+
+static constexpr unsigned entry_wait_ms = 15000;
+static constexpr unsigned entry_stop_ms = 2000;
+static constexpr useconds_t entry_poll_us = 1000;
+
 static int wait_stop(pid_t pid, unsigned timeout_ms, int &signal) {
   const uint64_t deadline = uptime_ms() + timeout_ms;
 
@@ -192,8 +194,6 @@ static int wait_stop(pid_t pid, unsigned timeout_ms, int &signal) {
     usleep(entry_poll_us);
   }
 }
-
-#ifdef __ORBIS__
 
 static constexpr uintptr_t entry_trap_advance = 0;
 static constexpr uint64_t debug_first_enable = 0x1;
@@ -224,7 +224,7 @@ static void entry_restore(entry_stop &stop) {
 
   if (!entry_break(stop.pid, 0))
     hen_log(ERROR, "[Plugins] PID %d: could not clear the stop at 0x%lx: %s",
-            stop.pid, (unsigned long)stop.entry, strerror(errno));
+            stop.pid, (unsigned long)stop.entry, sce_error(errno).c_str());
 }
 
 static bool entry_arm(entry_stop &stop) {
@@ -232,7 +232,7 @@ static bool entry_arm(entry_stop &stop) {
 
   if (!stop.patched)
     hen_log(ERROR, "[Plugins] PID %d: could not place the stop at 0x%lx: %s",
-            stop.pid, (unsigned long)stop.entry, strerror(errno));
+            stop.pid, (unsigned long)stop.entry, sce_error(errno).c_str());
 
   return stop.patched;
 }
@@ -322,21 +322,11 @@ static bool hold_attach(pid_t pid) {
 
 #else
 
-static constexpr uintptr_t entry_trap_advance = 1;
-static constexpr uint8_t entry_trap = 0xcc;
+static constexpr unsigned entry_reach_step_ms = 250;
+static constexpr int entry_reach_tries = 20;
 
 static bool entry_write(const entry_stop &stop, const uint8_t *bytes) {
-  kernel_mprotect(stop.pid, stop.entry, entry_patch_size,
-                  PROT_READ | PROT_WRITE | PROT_EXEC);
-
-  const bool written =
-      !pt_copyin(stop.pid, bytes, stop.entry, entry_patch_size);
-
-  kernel_mprotect(stop.pid, stop.entry, entry_patch_size,
-                  stop.protection > 0 ? stop.protection
-                                      : PROT_READ | PROT_EXEC);
-
-  return written;
+  return !kernel_proc_copyin(stop.pid, bytes, stop.entry, entry_patch_size);
 }
 
 static void entry_restore(entry_stop &stop) {
@@ -350,35 +340,6 @@ static void entry_restore(entry_stop &stop) {
             stop.pid, (unsigned long)stop.entry);
 }
 
-static bool entry_arm(entry_stop &stop) {
-  const pid_t pid = stop.pid;
-  const uintptr_t entry = stop.entry;
-  uint8_t seen = 0;
-
-  stop.protection = kernel_get_vmem_protection(pid, entry, 1);
-
-  if (pt_copyout(pid, entry, stop.original, entry_patch_size)) {
-    hen_log(FAIL, "[Plugins] PID %d: entry 0x%lx is not readable: %s", pid,
-            (unsigned long)entry, strerror(errno));
-    return false;
-  }
-
-  stop.patched = true;
-
-  const uint8_t placed[entry_patch_size] = {entry_trap, stop.original[1]};
-
-  if (!entry_write(stop, placed) || pt_copyout(pid, entry, &seen, 1) ||
-      seen != entry_trap) {
-    hen_log(ERROR, "[Plugins] PID %d: could not place the stop at 0x%lx", pid,
-            (unsigned long)entry);
-    return false;
-  }
-
-  return true;
-}
-
-static bool hold_attach(pid_t pid) { return !pt_attach(pid); }
-
 #endif
 
 static void entry_release(entry_stop &stop) {
@@ -386,10 +347,12 @@ static void entry_release(entry_stop &stop) {
 
   if (stop.attached && pt_detach(stop.pid, 0))
     hen_log(ERROR, "[Plugins] PID %d: detach failed: %s", stop.pid,
-            strerror(errno));
+            sce_error(errno).c_str());
 
   stop.attached = false;
 }
+
+#ifdef __ORBIS__
 
 static bool entry_wait(entry_stop &stop, struct reg &regs) {
   const pid_t pid = stop.pid;
@@ -399,7 +362,7 @@ static bool entry_wait(entry_stop &stop, struct reg &regs) {
   for (;;) {
     if (pt_continue(pid, resume)) {
       hen_log(ERROR, "[Plugins] PID %d: could not resume toward its entry: %s",
-              pid, strerror(errno));
+              pid, sce_error(errno).c_str());
       return false;
     }
 
@@ -473,7 +436,7 @@ static bool stop_at_entry(entry_stop &stop, struct reg &regs) {
 
     hen_log(ERROR,
             "[Plugins] PID %d: could not attach to hold it at its entry: %s",
-            stop.pid, strerror(error));
+            stop.pid, sce_error(error).c_str());
 
     if (error == ETIMEDOUT)
       free_stalled(stop.pid);
@@ -490,7 +453,7 @@ static bool stop_at_entry(entry_stop &stop, struct reg &regs) {
 
   if (pt_setregs(stop.pid, &regs) && pt_setregs(stop.pid, &regs)) {
     hen_log(ERROR, "[Plugins] PID %d: could not step back onto its entry: %s",
-            stop.pid, strerror(errno));
+            stop.pid, sce_error(errno).c_str());
     return false;
   }
 
@@ -499,7 +462,404 @@ static bool stop_at_entry(entry_stop &stop, struct reg &regs) {
   return true;
 }
 
+#else
+
+static bool stop_at_entry(entry_stop &stop, struct reg &regs) {
+  const pid_t pid = stop.pid;
+
+  if (kernel_proc_copyout(pid, stop.entry, stop.original, entry_patch_size) ||
+      (!stop.original[0] && !stop.original[1])) {
+    hen_log(FAIL, "[Plugins] PID %d: entry 0x%lx is not readable", pid,
+            (unsigned long)stop.entry);
+    return false;
+  }
+
+  if (!entry_write(stop, entry_spin)) {
+    hen_log(ERROR, "[Plugins] PID %d: could not place the stop at 0x%lx", pid,
+            (unsigned long)stop.entry);
+    return false;
+  }
+
+  stop.patched = true;
+
+  for (int attempt = 0; attempt < entry_reach_tries; attempt++) {
+    usleep(entry_reach_step_ms * 1000);
+
+    if (get_process(pid).process_id <= 0) {
+      stop.patched = false;
+      return false;
+    }
+
+    if (pt_attach(pid))
+      continue;
+
+    stop.attached = true;
+
+    if (!pt_getregs(pid, &regs) && regs.r_rip == stop.entry) {
+      entry_restore(stop);
+      return true;
+    }
+
+    pt_detach(pid, 0);
+    stop.attached = false;
+  }
+
+  hen_log(FAIL, "[Plugins] PID %d did not reach its entry in %u ms", pid,
+          entry_reach_tries * entry_reach_step_ms);
+  return false;
+}
+
+#endif
+
 #ifdef __PROSPERO__
+
+static constexpr size_t stub_entry_size = entry_patch_size + 5;
+static constexpr size_t stub_flag_size = 0x10;
+static constexpr size_t stub_leave_size = 0x40;
+static constexpr size_t stub_room_min = 0x200;
+static constexpr uintptr_t stub_page = 0x4000;
+static constexpr unsigned stub_enter_ms = 15000;
+static constexpr unsigned stub_call_ms = 30000;
+static constexpr useconds_t stub_poll_us = 1000;
+static constexpr unsigned stub_alive_every = 100;
+static constexpr uint32_t pt_gnu_relro = 0x6474e552;
+static constexpr uint32_t pt_sce_relro = 0x61000010;
+
+struct entry_stub {
+  pid_t pid = -1;
+  uintptr_t entry = 0;
+  uint8_t original[stub_entry_size] = {};
+  uintptr_t code = 0;
+  uintptr_t code_end = 0;
+  uintptr_t flag = 0;
+  uintptr_t gate = 0;
+  uint32_t step = 0;
+};
+
+enum class StubEntry { NoRoom, Entered, Missed };
+
+struct stub_code {
+  uintptr_t at = 0;
+  std::vector<uint8_t> bytes;
+  bool fits = true;
+
+  uintptr_t here() const { return at + bytes.size(); }
+
+  void raw(std::initializer_list<uint8_t> list) {
+    bytes.insert(bytes.end(), list);
+  }
+
+  void value(uint64_t number, size_t size) {
+    for (size_t i = 0; i < size; i++)
+      bytes.push_back((uint8_t)(number >> (8 * i)));
+  }
+
+  void relative(uintptr_t target, size_t tail) {
+    const int64_t distance = (int64_t)target - (int64_t)(here() + 4 + tail);
+
+    fits = fits && distance == (int32_t)distance;
+    value((uint64_t)distance, 4);
+  }
+
+  void state(uintptr_t flag, uint32_t step) {
+    raw({0xc7, 0x05});
+    relative(flag, 4);
+    value(step, 4);
+  }
+
+  void keep_result(uintptr_t slot) {
+    raw({0x48, 0x89, 0x05});
+    relative(slot, 0);
+  }
+
+  void jump(uintptr_t target) {
+    raw({0xe9});
+    relative(target, 0);
+  }
+};
+
+static bool stub_write(const entry_stub &stub, uintptr_t address,
+                       const void *bytes, size_t size) {
+  return !kernel_proc_copyin(stub.pid, bytes, address, size);
+}
+
+static bool stub_filler(pid_t pid, uintptr_t start, uintptr_t end) {
+  std::vector<uint8_t> bytes(end - start);
+
+  if (kernel_proc_copyout(pid, start, bytes.data(), bytes.size()))
+    return false;
+
+  for (uint8_t byte : bytes)
+    if (byte != bytes[0])
+      return false;
+
+  return bytes[0] == 0x00 || bytes[0] == 0xcc;
+}
+
+static bool stub_room(const process_info &game, entry_stub &stub) {
+  const pid_t pid = game.process_id;
+  dynlib_obj_t module{};
+  char name[PATH_MAX] = {};
+  std::vector<Elf64_Phdr> phdrs;
+
+  if (kernel_dynlib_obj(pid, 0, &module) || !module.mapbase ||
+      kernel_dynlib_path(pid, 0, name, sizeof(name)))
+    return false;
+
+  const std::string path = !strncmp(name, "/app0/", 6)
+                               ? app_sandbox_path(game.tid, name)
+                               : std::string(name);
+
+  if (path.empty() || !self_program_headers(path, phdrs))
+    return false;
+
+  uintptr_t lowest = UINTPTR_MAX;
+
+  for (const Elf64_Phdr &segment : phdrs)
+    if (segment.p_type == PT_LOAD && segment.p_memsz &&
+        (segment.p_flags & (PF_R | PF_W | PF_X)))
+      lowest = std::min<uintptr_t>(lowest, segment.p_vaddr & ~(stub_page - 1));
+
+  if (lowest == UINTPTR_MAX || lowest > module.mapbase)
+    return false;
+
+  const uintptr_t shift = module.mapbase - lowest;
+  uintptr_t code = 0, code_end = 0, flag = 0, flag_end = 0;
+
+  for (const Elf64_Phdr &segment : phdrs) {
+    if (segment.p_type != PT_LOAD || !segment.p_memsz ||
+        !(segment.p_flags & (PF_X | PF_W)))
+      continue;
+
+    const uintptr_t end = shift + segment.p_vaddr + segment.p_memsz;
+    const uintptr_t start = (end + 0xf) & ~(uintptr_t)0xf;
+    uintptr_t limit = (end + stub_page - 1) & ~(stub_page - 1);
+    bool frozen = false;
+
+    for (const Elf64_Phdr &other : phdrs) {
+      const uintptr_t begin = shift + other.p_vaddr;
+
+      if (other.p_type == PT_LOAD && other.p_memsz &&
+          (other.p_flags & (PF_R | PF_W | PF_X)) && begin >= end)
+        limit = std::min(limit, begin);
+
+      if ((other.p_type == pt_gnu_relro || other.p_type == pt_sce_relro) &&
+          begin < limit &&
+          ((begin + other.p_memsz + stub_page - 1) & ~(stub_page - 1)) > end)
+        frozen = true;
+    }
+
+    if (start >= limit)
+      continue;
+
+    if ((segment.p_flags & PF_X) && !(segment.p_flags & PF_W) &&
+        limit - start > code_end - code) {
+      code = start;
+      code_end = limit;
+    } else if ((segment.p_flags & PF_W) && !frozen &&
+               limit - start > flag_end - flag) {
+      flag = start;
+      flag_end = limit;
+    }
+  }
+
+  uint8_t used[stub_flag_size] = {};
+  static const uint8_t clear[stub_flag_size] = {};
+
+  if (code_end - code < stub_room_min || flag_end - flag < stub_flag_size ||
+      !stub_filler(pid, code, code_end) ||
+      kernel_proc_copyout(pid, flag, used, sizeof(used)) ||
+      memcmp(used, clear, sizeof(used)))
+    return false;
+
+  stub.code = code;
+  stub.code_end = code_end;
+  stub.flag = flag;
+
+  return true;
+}
+
+static bool stub_run(entry_stub &stub, stub_code &code) {
+  const uintptr_t previous = stub.gate;
+  static const uint8_t open = 0x00;
+
+  code.state(stub.flag, ++stub.step);
+
+  const uintptr_t gate = code.here();
+
+  code.raw({0xeb, 0xfe});
+
+  if (!code.fits || code.here() + stub_leave_size > stub.code_end ||
+      !stub_write(stub, code.at, code.bytes.data(), code.bytes.size()))
+    return false;
+
+  stub.gate = gate;
+
+  return !previous || stub_write(stub, previous + 1, &open, sizeof(open));
+}
+
+static bool stub_wait(const entry_stub &stub, const process_info &game,
+                      unsigned timeout_ms, intptr_t &result) {
+  const uint64_t deadline = uptime_ms() + timeout_ms;
+
+  for (unsigned round = 0;; round++) {
+    uint32_t state = 0;
+
+    if (!kernel_proc_copyout(stub.pid, stub.flag, &state, sizeof(state)) &&
+        state == stub.step)
+      return !kernel_proc_copyout(stub.pid, stub.flag + 8, &result,
+                                  sizeof(result));
+
+    if ((round % stub_alive_every == 0 &&
+         !same_instance(get_process(stub.pid), game)) ||
+        !ms_until(deadline))
+      return false;
+
+    usleep(stub_poll_us);
+  }
+}
+
+static void stub_leave(entry_stub &stub);
+
+static StubEntry stub_enter(const process_info &game, uintptr_t entry,
+                            entry_stub &stub) {
+  stub.pid = game.process_id;
+  stub.entry = entry;
+
+  if (kernel_proc_copyout(stub.pid, entry, stub.original, stub_entry_size) ||
+      (!stub.original[0] && !stub.original[1]) ||
+      !stub_write(stub, entry, entry_spin, entry_patch_size)) {
+    hen_log(FAIL, "[Plugins] PID %d: entry 0x%lx is not readable", stub.pid,
+            (unsigned long)entry);
+    return StubEntry::Missed;
+  }
+
+  stub_code code;
+
+  code.at = 0;
+
+  if (stub_room(game, stub)) {
+    code.at = stub.code;
+    code.raw({0x9c, 0x50, 0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x41, 0x50,
+              0x41, 0x51, 0x41, 0x52, 0x41, 0x53, 0x41, 0x54, 0x41, 0x55,
+              0x41, 0x56, 0x41, 0x57, 0x48, 0x89, 0xe3, 0x48, 0x83, 0xe4,
+              0xf0});
+  }
+
+  stub_code jump;
+  static const uint8_t open = 0x00;
+
+  jump.at = entry + entry_patch_size;
+  jump.jump(stub.code);
+
+  if (!code.at || !jump.fits || !stub_run(stub, code) ||
+      !stub_write(stub, jump.at, jump.bytes.data(), jump.bytes.size()) ||
+      !stub_write(stub, entry + 1, &open, sizeof(open))) {
+    stub.gate = 0;
+
+    if (!stub_write(stub, entry, stub.original, stub_entry_size))
+      hen_log(ERROR, "[Plugins] PID %d: could not put back the bytes at 0x%lx",
+              stub.pid, (unsigned long)entry);
+
+    hen_log(INFO,
+            "[Plugins] PID %d: no room in %s for the entry loader; holding it "
+            "with ptrace",
+            stub.pid, game.tid.c_str());
+
+    return StubEntry::NoRoom;
+  }
+
+  intptr_t ignored = 0;
+  const bool entered = stub_wait(stub, game, stub_enter_ms, ignored);
+
+  if (!stub_write(stub, entry, stub.original, stub_entry_size))
+    hen_log(ERROR, "[Plugins] PID %d: could not put back the bytes at 0x%lx",
+            stub.pid, (unsigned long)entry);
+
+  if (entered)
+    return StubEntry::Entered;
+
+  stub_leave(stub);
+  hen_log(FAIL, "[Plugins] PID %d did not reach its entry in %u ms", stub.pid,
+          stub_enter_ms);
+
+  return StubEntry::Missed;
+}
+
+static bool stub_call(entry_stub &stub, const process_info &game,
+                      intptr_t function, const std::string *text,
+                      intptr_t &result) {
+  stub_code code;
+  size_t room = 0;
+
+  code.at = stub.gate + 2;
+
+  if (text) {
+    room = (text->size() + 1 + 0xf) & ~(size_t)0xf;
+    code.raw({0x48, 0x81, 0xec});
+    code.value(room, 4);
+
+    for (size_t at = 0; at < room; at += 8) {
+      uint64_t chunk = 0;
+
+      if (at <= text->size())
+        memcpy(&chunk, text->c_str() + at,
+               std::min<size_t>(8, text->size() + 1 - at));
+
+      code.raw({0x48, 0xb8});
+      code.value(chunk, 8);
+      code.raw({0x48, 0x89, 0x84, 0x24});
+      code.value(at, 4);
+    }
+
+    code.raw({0x48, 0x89, 0xe7});
+  } else {
+    code.raw({0x31, 0xff});
+  }
+
+  code.raw({0x31, 0xf6, 0x31, 0xd2, 0x31, 0xc9, 0x45, 0x31, 0xc0, 0x45, 0x31,
+            0xc9, 0x48, 0xb8});
+  code.value((uint64_t)function, 8);
+  code.raw({0xff, 0xd0});
+
+  if (room) {
+    code.raw({0x48, 0x81, 0xc4});
+    code.value(room, 4);
+  }
+
+  code.keep_result(stub.flag + 8);
+
+  if (!stub_run(stub, code)) {
+    hen_log(ERROR, "[Plugins] PID %d: no room left at its entry for the call",
+            stub.pid);
+    return false;
+  }
+
+  return stub_wait(stub, game, stub_call_ms, result);
+}
+
+static void stub_leave(entry_stub &stub) {
+  if (!stub.gate)
+    return;
+
+  stub_code code;
+  static const uint8_t open = 0x00;
+
+  code.at = stub.gate + 2;
+  code.raw({0x48, 0x89, 0xdc, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41,
+            0x5c, 0x41, 0x5b, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58, 0x5d,
+            0x5f, 0x5e, 0x5a, 0x59, 0x5b, 0x58, 0x9d});
+  code.jump(stub.entry);
+
+  if (!code.fits ||
+      !stub_write(stub, code.at, code.bytes.data(), code.bytes.size()) ||
+      !stub_write(stub, stub.gate + 1, &open, sizeof(open)))
+    hen_log(ERROR,
+            "[Plugins] PID %d: could not let its main thread go on from 0x%lx",
+            stub.pid, (unsigned long)stub.gate);
+
+  stub.gate = 0;
+}
 
 static bool entry_park(entry_stop &stop) {
   if (!entry_write(stop, entry_spin)) {
@@ -512,7 +872,7 @@ static bool entry_park(entry_stop &stop) {
 
   if (pt_detach(stop.pid, 0)) {
     hen_log(ERROR, "[Plugins] PID %d: detach failed while parking: %s",
-            stop.pid, strerror(errno));
+            stop.pid, sce_error(errno).c_str());
     return false;
   }
 
@@ -557,8 +917,59 @@ static void entry_unpark(entry_stop &stop, const process_info &game) {
 
 #endif
 
-static PluginCall start_module(pid_t pid, const std::string &path,
-                               uintptr_t scratch, uint32_t &handle) {
+struct started_plugin {
+  const std::string *path = nullptr;
+  uint32_t handle = 0;
+  PluginCall call{};
+};
+
+struct held_plugins {
+  intptr_t scratch = 0;
+  std::vector<started_plugin> started;
+  bool settle = false;
+  bool closed = false;
+#ifdef __PROSPERO__
+  entry_stub *stub = nullptr;
+#endif
+};
+
+static bool closed_while(const process_info &game, held_plugins &held,
+                         const std::string &path, const PluginCall &call) {
+  if (call.failure != PluginFailure::TimedOut ||
+      same_instance(get_process(game.process_id), game))
+    return false;
+
+  held.closed = true;
+  hen_log(FAIL, "[Plugins] %s closed while %s was starting at its entry",
+          game.tid.c_str(), path.c_str());
+
+  return true;
+}
+
+static bool held_call(const process_info &game, held_plugins &held,
+                      intptr_t function, const std::string *text,
+                      intptr_t &result) {
+#ifdef __PROSPERO__
+  if (held.stub)
+    return stub_call(*held.stub, game, function, text, result);
+#endif
+
+  uint64_t args[6] = {};
+
+  if (text) {
+    if (pt_copyin(game.process_id, text->c_str(), held.scratch,
+                  text->size() + 1))
+      return false;
+
+    args[0] = (uint64_t)held.scratch;
+  }
+
+  return !pt_call(game.process_id, function, args, &result);
+}
+
+static PluginCall start_module(const process_info &game, held_plugins &held,
+                               const std::string &path, uint32_t &handle) {
+  const pid_t pid = game.process_id;
   PluginCall call{};
 
   if (path.size() >= entry_scratch_size) {
@@ -573,11 +984,9 @@ static PluginCall start_module(pid_t pid, const std::string &path,
     return call;
   }
 
-  const uint64_t args[6] = {scratch};
   intptr_t result = -1;
 
-  if (pt_copyin(pid, path.c_str(), scratch, path.size() + 1) ||
-      pt_call(pid, loader, args, &result)) {
+  if (!held_call(game, held, loader, &path, result)) {
     call.failure = PluginFailure::TimedOut;
     return call;
   }
@@ -592,20 +1001,24 @@ static PluginCall start_module(pid_t pid, const std::string &path,
 
   call.done = true;
   handle = (uint32_t)started;
+#ifdef __PROSPERO__
+  plugin_text_readable(pid, handle, path.c_str());
+#endif
 
   return call;
 }
 
-static void enter_plugin(pid_t pid, uint32_t handle, PluginCall &call) {
-  const intptr_t entry = kernel_dynlib_dlsym(pid, handle, "plugin_load");
+static void enter_plugin(const process_info &game, held_plugins &held,
+                         uint32_t handle, PluginCall &call) {
+  const intptr_t entry =
+      kernel_dynlib_dlsym(game.process_id, handle, "plugin_load");
 
   if (entry <= 0)
     return;
 
-  const uint64_t none[6] = {};
   intptr_t result = -1;
 
-  if (pt_call(pid, entry, none, &result)) {
+  if (!held_call(game, held, entry, nullptr, result)) {
     call.failure = PluginFailure::TimedOut;
     return;
   }
@@ -628,30 +1041,22 @@ static bool visible_within(const process_info &game, const std::string &path,
   return true;
 }
 
-struct started_plugin {
-  const std::string *path = nullptr;
-  uint32_t handle = 0;
-  PluginCall call{};
-};
-
-struct held_plugins {
-  intptr_t scratch = 0;
-  std::vector<started_plugin> started;
-  bool settle = false;
-};
-
 static void start_held(const process_info &game,
                        const std::vector<std::string> &paths,
                        held_plugins &held, bool load) {
   const pid_t pid = game.process_id;
 
+#ifdef __PROSPERO__
+  if (load && !held.stub) {
+#else
   if (load) {
+#endif
     held.scratch = pt_mmap(pid, 0, entry_scratch_size, PROT_READ | PROT_WRITE,
                            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 
     if (held.scratch <= 0) {
       hen_log(FAIL, "[Plugins] PID %d: no room to stage the plugin path: %s",
-              pid, strerror(errno));
+              pid, sce_error(errno).c_str());
       held.scratch = 0;
 
       return;
@@ -678,8 +1083,9 @@ static void start_held(const process_info &game,
     started_plugin plugin;
 
     plugin.path = &path;
-    plugin.call =
-        start_module(pid, path, (uintptr_t)held.scratch, plugin.handle);
+    hen_log(DEBUG, "[Plugins] PID %d: starting %s at its entry", pid,
+            path.c_str());
+    plugin.call = start_module(game, held, path, plugin.handle);
 
     if (plugin.call.done) {
       held.settle = held.settle ||
@@ -688,6 +1094,9 @@ static void start_held(const process_info &game,
       continue;
     }
 
+    if (closed_while(game, held, path, plugin.call))
+      break;
+
     log_plugin_call("entry load", path, pid, plugin.call);
 
     if (plugin.call.failure == PluginFailure::TimedOut)
@@ -695,12 +1104,18 @@ static void start_held(const process_info &game,
   }
 }
 
-static void enter_held(pid_t pid, held_plugins &held) {
+static void enter_held(const process_info &game, held_plugins &held) {
+  const pid_t pid = game.process_id;
+
   if (held.scratch > 0)
     pt_munmap(pid, held.scratch, entry_scratch_size);
 
   for (started_plugin &plugin : held.started) {
-    enter_plugin(pid, plugin.handle, plugin.call);
+    enter_plugin(game, held, plugin.handle, plugin.call);
+
+    if (closed_while(game, held, *plugin.path, plugin.call))
+      break;
+
     log_plugin_call("entry load", *plugin.path, pid, plugin.call);
 
     if (plugin.call.failure == PluginFailure::TimedOut)
@@ -726,8 +1141,13 @@ static std::string launcher_target(pid_t pid) {
   std::string image(module.mapsize, '\0');
 
   for (size_t at = 0; at < image.size(); at += launcher_page)
+#ifdef __PROSPERO__
+    kernel_proc_copyout(pid, module.mapbase + at, &image[at],
+                        std::min(launcher_page, image.size() - at));
+#else
     pt_copyout(pid, (intptr_t)(module.mapbase + at), &image[at],
                std::min(launcher_page, image.size() - at));
+#endif
 
   for (size_t at = image.find(launcher_folder); at != std::string::npos;
        at = image.find(launcher_folder, at + 1)) {
@@ -774,7 +1194,22 @@ static bool load_before_main(const process_info &game,
   stop.pid = pid;
   stop.entry = entry;
 
-  if (!stop_at_entry(stop, regs)) {
+  held_plugins held;
+
+#ifdef __PROSPERO__
+  entry_stub stub;
+  const StubEntry stubbed = patches_wanted(game.tid) || wants_120hz(game.tid)
+                                ? StubEntry::NoRoom
+                                : stub_enter(game, entry, stub);
+
+  if (stubbed == StubEntry::Missed)
+    return false;
+
+  if (stubbed == StubEntry::Entered)
+    held.stub = &stub;
+  else
+#endif
+      if (!stop_at_entry(stop, regs)) {
     entry_release(stop);
 
     return false;
@@ -784,6 +1219,9 @@ static bool load_before_main(const process_info &game,
 
   if (!target.empty()) {
     entry_release(stop);
+#ifdef __PROSPERO__
+    stub_leave(stub);
+#endif
 
     hen_log(INFO,
             "[Plugins] PID %d only starts %s; its plugins load at the entry of "
@@ -798,33 +1236,45 @@ static bool load_before_main(const process_info &game,
 
   mount_drives_early(game, false);
 
-  held_plugins held;
-
-  start_held(game, paths, held, true);
+  apply_patches(game);
 
 #ifdef __PROSPERO__
-  const bool unjailed = held.settle && !app_is_unjailed(pid);
-
-  if (unjailed)
-    unjail_app(pid);
-
-  if (held.settle && entry_park(stop))
-    entry_unpark(stop, game);
-
-  if (unjailed && app_is_unjailed(pid))
-    rejail_app(pid);
+  enable_120hz(game);
+  allow_high_resolution(game);
+  wait_game_flexible(pid);
 #endif
 
+  if (!paths.empty())
+    start_held(game, paths, held, true);
+
+#ifdef __PROSPERO__
+  if (held.stub && held.settle)
+    usleep(entry_settle_ms * 1000);
+  else if (held.settle && entry_park(stop))
+    entry_unpark(stop, game);
+
+  if (stop.attached || held.stub)
+#else
   if (stop.attached)
-    enter_held(pid, held);
+#endif
+    enter_held(game, held);
   else if (!held.started.empty())
     hen_log(ERROR,
             "[Plugins] PID %d: could not stop it again to call plugin_load",
             pid);
 
   entry_release(stop);
+#ifdef __PROSPERO__
+  if (held.closed)
+    stub.gate = 0;
+
+  stub_leave(stub);
+#endif
 
   held_until = uptime_ms() + hold_grace_ms;
+
+  if (held.closed)
+    return true;
 
   hen_log(INFO, "[Plugins] PID %d released %lld ms after launch", pid,
           (long long)process_age_ms(game));
@@ -832,69 +1282,6 @@ static bool load_before_main(const process_info &game,
   loaded = true;
 
   return true;
-}
-
-static constexpr uint64_t restart_window_ms = 5000;
-static constexpr int restart_limit = 2;
-
-struct restart_guard {
-  std::string tid;
-  int64_t stamp = 0;
-  uint64_t released = 0;
-  int quick = 0;
-  bool blocked = false;
-};
-
-static restart_guard entry_guard;
-
-static int64_t plugins_stamp(const std::vector<std::string> &paths) {
-  int64_t stamp = 0;
-
-  for (const std::string &path : paths) {
-    struct stat info {};
-
-    if (!stat(path.c_str(), &info))
-      stamp += (int64_t)info.st_mtime + (int64_t)info.st_size;
-  }
-
-  return stamp;
-}
-
-static bool entry_allowed(const process_info &game,
-                          const std::vector<std::string> &paths) {
-  restart_guard &guard = entry_guard;
-  const int64_t stamp = plugins_stamp(paths);
-
-  if (guard.tid != game.tid || guard.stamp != stamp) {
-    guard = {};
-    guard.tid = game.tid;
-    guard.stamp = stamp;
-  } else if (guard.released &&
-             uptime_ms() - guard.released < restart_window_ms) {
-    guard.quick++;
-  } else {
-    guard.quick = 0;
-  }
-
-  guard.released = 0;
-
-  if (guard.blocked)
-    return false;
-
-  if (guard.quick < restart_limit)
-    return true;
-
-  guard.blocked = true;
-  hen_log(WARN,
-          "[Plugins] %s restarted itself %d times right after its plugins "
-          "loaded at its entry; they load after start-up for this game until "
-          "a plugin file changes",
-          game.tid.c_str(), guard.quick);
-  notify("%s kept restarting with its plugins loaded at start-up; they now "
-         "load a moment later",
-         game.tid.c_str());
-
-  return false;
 }
 
 static void early_load(const process_info &game) {
@@ -906,19 +1293,39 @@ static void early_load(const process_info &game) {
         plugin_auto(&binding, game.tid))
       paths.push_back(binding.path);
 
-  if (paths.empty()) {
+  const bool patching = patches_wanted(game.tid);
+#ifdef __PROSPERO__
+  const bool holding = patching || wants_120hz(game.tid);
+#else
+  const bool holding = patching;
+#endif
+
+  if (paths.empty() && !holding) {
     mount_drives_early(game, true);
 
     return;
   }
 
   bool loaded = false;
+  abi_spoof spoof;
+  std::vector<std::string> loads;
 
-  if (entry_allowed(game, paths) && load_before_main(game, paths, loaded)) {
-    if (loaded)
-      entry_guard.released = uptime_ms();
+  for (const std::string &path : paths)
+    loads.push_back(spoof.path_for(path, game.tid, game.process_id));
 
+  if (load_before_main(game, loads, loaded))
     return;
+
+  if (holding) {
+    hen_log(WARN,
+            "[Patches] %s could not be held at its entry; its patches and "
+            "120Hz were not applied",
+            game.tid.c_str());
+
+    if (patching)
+      notify("Could not apply patches to %s", game.tid.c_str());
+    else
+      notify("Could not turn on 120Hz for %s", game.tid.c_str());
   }
 
   bool ready = false;
@@ -940,7 +1347,7 @@ static void early_load(const process_info &game) {
 
   mount_drives_early(game, false);
 
-  for (const std::string &path : paths) {
+  for (const std::string &path : loads) {
     if (!plugin_visible(game, path))
       continue;
 

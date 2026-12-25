@@ -85,26 +85,4 @@ void patch_bundle_strings(unsigned char *buffer, int *size_ptr,
   replace_all(buffer, size_ptr, actual_size, "icon_setting", RNPS_SICON_NAME);
 }
 
-void dump_rnps_bundle(const unsigned char *bundle, size_t size) {
-  static std::atomic<int> count{0};
-
-  mkdir(RNPS_DUMP_DIR, 0777);
-
-  char path[128];
-
-  snprintf(path, sizeof(path), RNPS_DUMP_DIR "bundle_%d_%lx.rnps", ++count,
-           (unsigned long)size);
-
-  FILE *f = fopen(path, "wb");
-
-  if (!f) {
-    hen_log(ERROR, "[RNPS] Could not create %s (errno %d)", path, errno);
-    return;
-  }
-
-  fwrite(bundle, 1, size, f);
-  fclose(f);
-  hen_log(INFO, "[RNPS] Saved the decrypted bundle to %s", path);
-}
-
 #endif

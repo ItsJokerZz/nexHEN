@@ -51,27 +51,7 @@ log_progress() { log_step INFO "" "$1" "$CYAN"; }
 
 DEPS="$ROOT/assets/deps"
 DEPS_HOST="${DEPS_HOST:-https://github.com}"
-PTRACE_REPO="${PTRACE_REPO:-$DEPS_HOST/ps-payload-dev/lib-ptrace.git}"
-KSTUFF_REPO="${KSTUFF_REPO:-$DEPS_HOST/ps-payload-dev/ps4-kstuff.git}"
-NINES_REPO="${NINES_REPO:-$DEPS_HOST/ps-payload-dev/NineS.git}"
-ELFLDR_REPO="${ELFLDR_REPO:-$DEPS_HOST/ps-payload-dev/elfldr.git}"
-JSON_URL="https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp"
-JSON_SHA256="9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6"
-TINYXML2_REPO="https://github.com/leethomason/tinyxml2.git"
-TINYXML2_REV="9148bdf719e997d1f474be6bcc7943881046dba1"
-XZ_REPO="https://github.com/tukaani-project/xz-embedded.git"
-XZ_REV="ae63ae3a36ed01724674e8f3d750dc47bf125410"
-MINHOOK_REPO="https://github.com/TsudaKageyu/minhook.git"
-MINHOOK_REV="8af6b4acae5a9388fd742b56fa79ece89d96f823"
-TINYAES_REPO="https://github.com/kokke/tiny-AES-c.git"
-TINYAES_REV="23856752fbd139da0b8ca6e471a13d5bcc99a08d"
-BINLDR_REPO="${BINLDR_REPO:-ps-payload-dev/binldr}"
-FTPSRV_REPO="${FTPSRV_REPO:-ps-payload-dev/ftpsrv}"
-KLOGSRV_REPO="${KLOGSRV_REPO:-ps-payload-dev/klogsrv}"
-GDBSRV_REPO="${GDBSRV_REPO:-ps-payload-dev/gdbsrv}"
-WEBSRV_REPO="${WEBSRV_REPO:-ps-payload-dev/websrv}"
-SHSRV_REPO="${SHSRV_REPO:-ps-payload-dev/shsrv}"
-RPCSRV_REPO="${RPCSRV_REPO:-ps-payload-dev/rpcsrv}"
+JSON_RELEASES="https://github.com/nlohmann/json/releases"
 KSTUFF_NG_REPO="EchoStretch/kstuff-ng"
 
 HOST_STATE=""
@@ -129,7 +109,7 @@ stamp_path() {
 deps_state() {
     local dir state=""
 
-    for dir in "${PTRACE_DIR:-$DEPS/lib-ptrace}" "${ELFLDR_DIR:-$DEPS/elfldr}" "${NINES_DIR:-$DEPS/NineS}"; do
+    for dir in "${PTRACE_DIR:-$DEPS/lib-ptrace}" "${ELFLDR_DIR:-$DEPS/elfldr-nxg}" "${NINES_DIR:-$DEPS/NineS}"; do
         state+="$(git -C "$dir" rev-parse --short HEAD 2> /dev/null) "
     done
 
@@ -164,63 +144,47 @@ install_asset() {
         mv "$destination.tmp" "$destination"
 }
 
-fetch_pinned() {
-    local name="$1" repo="$2" rev="$3" check="$4"
-    local dir="$DEPS/$name" tmp
+submodule_url() {
+    git -C "$ROOT" config -f .gitmodules "submodule.$1.url" 2> /dev/null
+}
 
-    if [ -f "$dir/$check" ] && [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" = "$rev" ]; then
-        log_info "$name ${rev:0:12} is up to date"
-        return 0
-    fi
-
-    log_progress "Downloading $name ${rev:0:12}..."
-    mkdir -p "$DEPS" || return 1
-    tmp="$(mktemp -d "$DEPS/.$name.XXXXXX")" || return 1
-
-    if ! { git -C "$tmp" init --quiet &&
-           git -C "$tmp" fetch --quiet --depth 1 "$repo" "$rev" &&
-           git -C "$tmp" checkout --quiet FETCH_HEAD; }; then
-        rm -rf -- "$tmp"
-        log_error "Failed to download $name from $repo"
-        return 1
-    fi
-
-    if [ "$(git -C "$tmp" rev-parse HEAD)" != "$rev" ] || [ ! -f "$tmp/$check" ]; then
-        rm -rf -- "$tmp"
-        log_error "Unexpected content while downloading $name"
-        return 1
-    fi
-
-    rm -rf -- "$dir"
-    mv -- "$tmp" "$dir" || return 1
-    log_success "$name ${rev:0:12}"
+submodule_revision() {
+    git -C "$ROOT" ls-files -s -- "assets/deps/$1" 2> /dev/null | awk '$1 == "160000" { print $2 }'
 }
 
 fetch_json() {
-    local dir="$DEPS/json" file="$DEPS/json/json.h"
+    local dir="$DEPS/json" file="$DEPS/json/json.h" stamp="$DEPS/json/.release" current tag
 
-    if [ -f "$file" ] && [ "$(sha256sum "$file" | awk '{print $1}')" = "$JSON_SHA256" ]; then
-        log_info "nlohmann json 3.11.3 is up to date"
+    current="$(cat "$stamp" 2> /dev/null)"
+    tag="$(curl -fsSIL --connect-timeout 20 --max-time 60 -o /dev/null -w '%{url_effective}' "$JSON_RELEASES/latest" 2> /dev/null)"
+    tag="${tag##*/tag/}"
+
+    if [[ -z "$tag" || "$tag" == http* ]]; then
+        if [ -f "$file" ]; then
+            log_warn "Could not check nlohmann json for a new release; keeping ${current:-the existing copy}"
+            return 0
+        fi
+
+        log_error "Could not find the latest nlohmann json release"
+        return 1
+    fi
+
+    if [ -f "$file" ] && [ "$current" = "$tag" ]; then
+        log_info "nlohmann json $tag is up to date"
         return 0
     fi
 
-    log_progress "Downloading nlohmann json 3.11.3..."
+    log_progress "Downloading nlohmann json $tag..."
     mkdir -p "$dir" || return 1
 
-    if ! curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 -o "$file.part" "$JSON_URL"; then
+    if ! curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 -o "$file.part" "$JSON_RELEASES/download/$tag/json.hpp"; then
         rm -f "$file.part"
-        log_error "Failed to download $JSON_URL"
+        log_error "Failed to download nlohmann json $tag"
         return 1
     fi
 
-    if [ "$(sha256sum "$file.part" | awk '{print $1}')" != "$JSON_SHA256" ]; then
-        rm -f "$file.part"
-        log_error "Checksum mismatch for nlohmann json"
-        return 1
-    fi
-
-    mv -f "$file.part" "$file" || return 1
-    log_success "nlohmann json 3.11.3"
+    mv -f "$file.part" "$file" && printf '%s\n' "$tag" > "$stamp" || return 1
+    log_success "nlohmann json $tag"
 }
 
 sync_checkout() {
@@ -243,86 +207,60 @@ sync_checkout() {
     ) 9>"$lock"
 }
 
-replace_checkout() {
-    local name="$1" repo="$2" check="$3"
-    local dir="$DEPS/$name" tmp backup
-
-    tmp="$(mktemp -d "$DEPS/.$name.XXXXXX")" || return 1
-    rmdir "$tmp" || return 1
-
-    if ! git clone --quiet --depth 1 "$repo" "$tmp" || [ ! -f "$tmp/$check" ]; then
-        rm -rf -- "$tmp"
-        log_error "Failed to download a usable $name from $repo"
-        return 1
-    fi
-
-    backup="$dir.old.$$"
-
-    if ! mv -- "$dir" "$backup" || ! mv -- "$tmp" "$dir"; then
-        [ ! -d "$backup" ] || mv -- "$backup" "$dir"
-        rm -rf -- "$tmp"
-        log_error "Could not replace the $name checkout"
-        return 1
-    fi
-
-    rm -rf -- "$backup"
-}
-
 fetch_latest() {
-    local name="$1" repo="$2" check="$3" override="${4-}"
-    local dir="$DEPS/$name" head
+    local name="$1" check="$2" override="${3-}"
+    local dir="$DEPS/$name" repo head
 
     if [ -n "$override" ]; then
         log_info "Using $name from $override"
         return 0
     fi
 
-    mkdir -p "$DEPS" || return 1
+    repo="$(submodule_url "$name")"
 
-    if [ ! -d "$dir/.git" ]; then
-        if [ -f "$dir/$check" ]; then
-            log_info "Using the existing $name in $dir"
-            return 0
-        fi
+    if [ -z "$repo" ] || [ -z "$(submodule_revision "$name")" ]; then
+        log_error "assets/deps/$name is not a submodule here; clone nexHEN with git"
+        return 1
+    fi
 
+    if [ ! -e "$dir/.git" ]; then
         log_progress "Downloading $name..."
 
-        if ! git clone --quiet --depth 1 "$repo" "$dir"; then
+        if ! git -C "$ROOT" submodule update --init --force --quiet --depth 1 -- "assets/deps/$name"; then
             log_error "Failed to download $repo"
             return 1
         fi
-    else
-        head="$(git -C "$dir" rev-parse HEAD 2> /dev/null)"
+    elif [ "$(git -C "$dir" remote get-url origin 2> /dev/null)" != "$repo" ]; then
+        git -C "$ROOT" submodule sync --quiet -- "assets/deps/$name" || return 1
+    fi
 
-        if [ "$(git -C "$dir" remote get-url origin 2> /dev/null)" != "$repo" ]; then
-            log_progress "Replacing the $name checkout with $repo..."
-            replace_checkout "$name" "$repo" "$check" || return 1
-        elif ! remote_head "$repo"; then
+    head="$(git -C "$dir" rev-parse HEAD 2> /dev/null)"
+
+    if ! remote_head "$repo"; then
+        if [ ! -f "$dir/$check" ]; then
+            log_error "Could not reach $repo and no usable $name exists"
+            return 1
+        fi
+
+        log_warn "Could not check $name against $repo; keeping ${head:0:12}"
+        return 0
+    elif [ "$REMOTE_HEAD" = "$head" ] && [ -f "$dir/$check" ]; then
+        log_info "$name ${head:0:12} is up to date"
+        return 0
+    elif (( ! FORCE )) && [ -n "$(git -C "$dir" status --porcelain --untracked-files=no 2> /dev/null)" ]; then
+        log_warn "$name ${head:0:12} is behind $repo but has local changes; left as it is"
+        return 0
+    else
+        log_progress "Updating $name from $repo..."
+
+        if ! sync_checkout "$name" "$dir"; then
             if [ ! -f "$dir/$check" ]; then
-                log_error "Could not reach $repo and no usable $name exists"
+                log_error "Failed to update $name and no usable copy exists"
                 return 1
             fi
 
-            log_warn "Could not check $name against $repo; keeping ${head:0:12}"
+            log_warn "Could not update $name; keeping ${head:0:12}"
             return 0
-        elif [ "$REMOTE_HEAD" = "$head" ] && [ -f "$dir/$check" ]; then
-            log_info "$name ${head:0:12} is up to date"
-            return 0
-        elif (( ! FORCE )) && [ -n "$(git -C "$dir" status --porcelain --untracked-files=no 2> /dev/null)" ]; then
-            log_warn "$name ${head:0:12} is behind $repo but has local changes; left as it is"
-            return 0
-        else
-            log_progress "Updating $name from $repo..."
-
-            if ! sync_checkout "$name" "$dir"; then
-                if [ ! -f "$dir/$check" ]; then
-                    log_error "Failed to update $name and no usable copy exists"
-                    return 1
-                fi
-
-                log_warn "Could not update $name; keeping ${head:0:12}"
-                return 0
-            fi
         fi
     fi
 
@@ -333,7 +271,13 @@ fetch_hde() {
     local dir="$DEPS/minhook"
     local patch="$ROOT/tools/hde64.patch"
 
-    fetch_pinned minhook "$MINHOOK_REPO" "$MINHOOK_REV" src/hde/hde64.c || return 1
+    if [ -e "$dir/.git" ] && remote_head "$(submodule_url minhook)" &&
+       [ "$REMOTE_HEAD" != "$(git -C "$dir" rev-parse HEAD 2> /dev/null)" ] &&
+       git -C "$dir" apply --ignore-whitespace --reverse --check "$patch" 2> /dev/null; then
+        git -C "$dir" apply --ignore-whitespace --reverse "$patch" || return 1
+    fi
+
+    fetch_latest minhook src/hde/hde64.c || return 1
 
     if git -C "$dir" apply --ignore-whitespace --check "$patch" 2> /dev/null; then
         git -C "$dir" apply --ignore-whitespace "$patch" || {
@@ -341,32 +285,33 @@ fetch_hde() {
             return 1
         }
     elif ! git -C "$dir" apply --ignore-whitespace --reverse --check "$patch" 2> /dev/null; then
-        log_error "tools/hde64.patch no longer applies to MinHook ${MINHOOK_REV:0:12}"
+        log_error "tools/hde64.patch no longer applies to MinHook $(git -C "$dir" rev-parse --short=12 HEAD)"
         return 1
     fi
 }
 
 fetch_elfldr() {
-    fetch_latest elfldr "$ELFLDR_REPO" headers/notify.h "${ELFLDR_DIR-}" || return 1
+    fetch_latest elfldr-nxg headers/notify.h "${ELFLDR_DIR-}" || return 1
 
     if [ -n "${ELFLDR_LOCAL_DIR-}" ]; then
         log_info "Copying the local elfldr from $ELFLDR_LOCAL_DIR"
         (cd "$ELFLDR_LOCAL_DIR" && tar --exclude=.git --exclude=build --exclude=deps --exclude=stress-test -cf - .) |
-            (cd "$DEPS/elfldr" && tar -xmf -) || return 1
-        rm -rf "$DEPS/elfldr/build"
-        find "$DEPS/elfldr" -type f \( -name '*.c' -o -name '*.h' -o -name 'Makefile*' \) -not -path '*/.git/*' -exec sed -i 's/\r$//' {} +
+            (cd "$DEPS/elfldr-nxg" && tar -xmf -) || return 1
+        rm -rf "$DEPS/elfldr-nxg/build"
+        find "$DEPS/elfldr-nxg" -type f \( -name '*.c' -o -name '*.h' -o -name 'Makefile*' \) -not -path '*/.git/*' -exec sed -i 's/\r$//' {} +
     fi
 }
 
 fetch_deps() {
-    fetch_latest lib-ptrace "$PTRACE_REPO" headers/ptrace.h "${PTRACE_DIR-}" &&
-        fetch_latest ps4-kstuff "$KSTUFF_REPO" Makefile "${KSTUFF_DIR-}" &&
-        fetch_latest NineS "$NINES_REPO" headers/nineS.hpp "${NINES_DIR-}" &&
+    fetch_latest lib-ptrace headers/ptrace.h "${PTRACE_DIR-}" &&
+        fetch_latest ps4-kstuff Makefile "${KSTUFF_DIR-}" &&
+        fetch_latest NineS headers/nineS.hpp "${NINES_DIR-}" &&
         fetch_json &&
         fetch_hde &&
-        fetch_pinned tinyxml2 "$TINYXML2_REPO" "$TINYXML2_REV" tinyxml2.h &&
-        fetch_pinned tiny-aes "$TINYAES_REPO" "$TINYAES_REV" aes.c &&
-        fetch_pinned xz-embedded "$XZ_REPO" "$XZ_REV" linux/lib/xz/xz_private.h &&
+        fetch_latest tinyxml2 tinyxml2.h &&
+        fetch_latest tiny-aes aes.c &&
+        fetch_latest zlib inflate.c &&
+        fetch_latest xz-embedded linux/lib/xz/xz_private.h &&
         fetch_elfldr
 }
 
@@ -379,7 +324,7 @@ local_revision() {
 }
 
 make_service() (
-    name="$1"; url="$2"; makefile="$3"; goal="$4"; destination="$PWD/$5"; source_dir="$6"; deps_mode="$7"
+    name="$1"; makefile="$2"; goal="$3"; destination="$PWD/$4"; source_dir="$5"; deps_mode="$6"
     temp_dir="$(mktemp -d)" || exit 1
     trap 'rm -rf -- "$temp_dir"' EXIT
 
@@ -391,8 +336,8 @@ make_service() (
         git -C "$temp_dir/source" init -q &&
             git -C "$temp_dir/source" add -A > /dev/null &&
             git -C "$temp_dir/source" -c user.name=build -c user.email=build@localhost commit -q -m "local source" || exit 1
-    elif ! git clone --quiet --depth 1 "$url" "$temp_dir/source"; then
-        log_error "Could not download $url"
+    elif ! git clone --quiet --no-hardlinks "$DEPS/$name" "$temp_dir/source"; then
+        log_error "Could not copy assets/deps/$name"
         exit 1
     fi
 
@@ -400,8 +345,8 @@ make_service() (
     make_args=()
 
     case "$deps_mode" in
-        env) make_env=("DEPS_DIR=$DEPS") ;;
-        arg) make_args=("DEPS_DIR=$DEPS") ;;
+        env) make_env=("DEPS_DIR=$DEPS" "ELFLDR_DIR=${ELFLDR_DIR:-$DEPS/elfldr-nxg}") ;;
+        arg) make_args=("DEPS_DIR=$DEPS" "ELFLDR_DIR=${ELFLDR_DIR:-$DEPS/elfldr-nxg}") ;;
     esac
 
     env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL "${make_env[@]}" \
@@ -412,21 +357,21 @@ make_service() (
     }
 
     install_asset "$temp_dir/source/$goal" "$destination" || {
-        log_error "Could not install $5"
+        log_error "Could not install $4"
         exit 1
     }
 )
 
 build_service() {
-    local name="$1" repo="$2" makefile="$3" goal="$4" source_dir="${5-}" deps_mode="${6-}"
-    local asset="$ASSET_DIR/$name.elf" url="$DEPS_HOST/$repo.git" revision state
+    local name="$1" makefile="$2" goal="$3" source_dir="${4-}" deps_mode="${5-}"
+    local asset="$ASSET_DIR/${name%-nxg}.elf" revision state
 
     if [ -n "$source_dir" ]; then
         revision="local-$(local_revision "$source_dir")"
-    elif remote_head "$url"; then
-        revision="$REMOTE_HEAD"
+    elif fetch_latest "$name" "$makefile"; then
+        revision="$(git -C "$DEPS/$name" rev-parse HEAD 2> /dev/null)"
     else
-        keep_existing "$asset" "Could not check $name against $url"
+        keep_existing "$asset" "Could not get assets/deps/$name"
         return
     fi
 
@@ -439,7 +384,7 @@ build_service() {
 
     log_progress "Building $name ${revision:0:12}${source_dir:+ from $source_dir}..."
 
-    if ! make_service "$name" "$url" "$makefile" "$goal" "$asset" "$source_dir" "$deps_mode"; then
+    if ! make_service "$name" "$makefile" "$goal" "$asset" "$source_dir" "$deps_mode"; then
         keep_existing "$asset" "Could not build $name"
         return
     fi
@@ -451,19 +396,19 @@ build_service() {
 build_services() {
     local console="$1"
 
-    build_service ftpsrv "$FTPSRV_REPO" "Makefile.$console" "build/$console/ftpsrv-$console.elf" &&
-        build_service klogsrv "$KLOGSRV_REPO" "Makefile.$console" "build/$console/klogsrv-$console.elf" &&
-        build_service websrv "$WEBSRV_REPO" "Makefile.$console" "build/$console/websrv-$console.elf" "" env &&
-        build_service shsrv "$SHSRV_REPO" "Makefile.$console" "build/$console/shsrv-$console.elf" "${SHSRV_LOCAL_DIR-}" env &&
-        build_service rpcsrv "$RPCSRV_REPO" "Makefile.$console" "build/$console/rpcsrv-$console.elf" &&
-        build_service gdbsrv "$GDBSRV_REPO" "Makefile.$console" "build/$console/gdbsrv-$console.elf"
+    build_service ftpsrv-nxg "Makefile.$console" "build/$console/ftpsrv_nxg-$console.elf" &&
+        build_service klogsrv-nxg "Makefile.$console" "build/$console/klogsrv_nxg-$console.elf" &&
+        build_service websrv-nxg "Makefile.$console" "build/$console/websrv_nxg-$console.elf" "" env &&
+        build_service shsrv-nxg "Makefile.$console" "build/$console/shsrv_nxg-$console.elf" "${SHSRV_LOCAL_DIR-}" env &&
+        build_service rpcsrv "Makefile.$console" "build/$console/rpcsrv-$console.elf" &&
+        build_service gdbsrv-nxg "Makefile.$console" "build/$console/gdbsrv_nxg-$console.elf"
 }
 
 build_elfldr() {
     local console="$1" elfldr_dir ptrace_dir make_log entry artifact destination
     shift
 
-    elfldr_dir="$(cd "${ELFLDR_DIR:-$DEPS/elfldr}" && pwd)" || return 1
+    elfldr_dir="$(cd "${ELFLDR_DIR:-$DEPS/elfldr-nxg}" && pwd)" || return 1
     ptrace_dir="$(cd "${PTRACE_DIR:-$DEPS/lib-ptrace}" && pwd)" || return 1
     make_log="$(mktemp)" || return 1
 
@@ -551,19 +496,20 @@ require_assets() {
 }
 
 prerequisites_ps4() {
-    build_elfldr ps4 build/ps4/elfldr-ps4.bin:elfldr-ps4.bin build/ps4/elfldr-ps4.elf:elfldr-ps4.elf &&
-        build_service binldr "$BINLDR_REPO" Makefile.ps4 build/binldr.elf "" arg &&
+    build_elfldr ps4 build/ps4/elfldr_nxg-ps4.bin:elfldr-ps4.bin build/ps4/elfldr_nxg-ps4.elf:elfldr-ps4.elf &&
+        build_service binldr Makefile.ps4 build/binldr.elf "" arg &&
         build_services ps4 &&
         require_assets elfldr-ps4.bin elfldr-ps4.elf binldr.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf \
             rpcsrv.elf gdbsrv.elf
 }
 
 prerequisites_ps5() {
-    build_elfldr ps5 build/ps5/elfldr-ps5.elf:elfldr-ps5.elf &&
+    build_elfldr ps5 build/ps5/elfldr_nxg-ps5.elf:elfldr-ps5.elf &&
         build_services ps5 &&
+        build_service rnps-dumper Makefile bin/rnps-dumper-ps5.elf &&
         FORCE=0 fetch_release "$KSTUFF_NG_REPO" kstuff.elf "$ASSET_DIR/kstuff-ng.elf" &&
         require_assets elfldr-ps5.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf rpcsrv.elf gdbsrv.elf \
-            kstuff-ng.elf
+            rnps-dumper.elf kstuff-ng.elf
 }
 
 fetch_deps || exit 1

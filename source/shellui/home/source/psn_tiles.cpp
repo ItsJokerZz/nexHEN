@@ -230,7 +230,9 @@ static MonoString *hide_psn_titles(MonoString *clause) {
 
   std::string text = Mono_to_String(clause);
 
-  if (text.find("(dispLocation & 1) <> 0") == std::string::npos)
+  if (text.find("(dispLocation & 1) <> 0") == std::string::npos &&
+      text.find("(dispLocation & 4) <> 0") == std::string::npos &&
+      text.find("(presentBoxStatus = 0 )") == std::string::npos)
     return clause;
 
   text += " and (titleId not in (";
@@ -256,6 +258,17 @@ MonoString *home_where_old_detour(MonoObject *accessor) {
 
   return hide_psn_titles(
       original<MonoString *(*)(MonoObject *)>(home_where_old_hook)(accessor));
+}
+
+unsigned home_reorder_hook;
+
+void home_reorder_detour(MonoObject *list, int64_t delay) {
+  MonoHookScope active;
+
+  if (shellui_options() & SHELLUI_OPTION_HIDE_PSN)
+    return;
+
+  original<void (*)(MonoObject *, int64_t)>(home_reorder_hook)(list, delay);
 }
 
 unsigned offline_panel_hook;

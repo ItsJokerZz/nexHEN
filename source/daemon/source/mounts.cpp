@@ -25,6 +25,7 @@ using json = nlohmann::json;
 #endif
 
 #include "config.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "process.h"
@@ -32,6 +33,7 @@ using json = nlohmann::json;
 #include "system_includes.h"
 
 #include <dirent.h>
+#include <sys/event.h>
 #include <sys/mount.h>
 #include <sys/uio.h>
 
@@ -57,6 +59,10 @@ static bool external_drive(const std::string &path) {
       return true;
 
   return false;
+}
+
+static bool game_sandbox(const std::string &name) {
+  return name.starts_with("CUSA") || name.starts_with("PPSA");
 }
 
 #ifdef __ORBIS__
@@ -183,7 +189,6 @@ std::string sync_external_drives(bool enabled) {
 
   auto app = enabled ? front_app() : process_info{};
   bool running = app.process_id > 0;
-
   bool ready = running && (app.state == SRUN || app.state == SSLEEP) &&
                !(app.flags & (P_PPWAIT | P_INEXEC | P_WEXIT | P_WKILLED |
                               P_TRACED | P_STOPPED));
@@ -304,8 +309,8 @@ std::string sync_external_drives(bool enabled) {
           int saved = errno;
 
           rmdir(target.c_str());
-          hen_log(ERROR, "[Mounts] %s -> %s failed: errno=%d", source,
-                  target.c_str(), saved);
+          hen_log(ERROR, "[Mounts] %s -> %s failed: %s", source,
+                  target.c_str(), sce_error(saved).c_str());
           complete = false;
           continue;
         }
@@ -348,6 +353,44 @@ bool drives_settled() {
   std::lock_guard<std::mutex> guard(mount_mutex);
 
   return external_settled;
+}
+
+static void release_game_mounts(const std::string &tid) {
+  std::lock_guard<std::mutex> guard(mount_mutex);
+  const std::string prefix = std::string(SANDBOX_DIR) + tid + "_";
+  json records;
+
+  if (!load_mounts(records))
+    return;
+
+  json kept = json::array();
+
+  for (const auto &entry : records) {
+    const std::string target = entry["target"];
+
+    if (!target.starts_with(prefix)) {
+      kept.push_back(entry);
+      continue;
+    }
+
+    if (unmount(target.c_str(), 0) && errno != EINVAL &&
+        unmount(target.c_str(), MNT_FORCE) && errno != EINVAL) {
+      hen_log(WARN, "[Mounts] Cannot release %s after %s closed (%s)",
+              target.c_str(), tid.c_str(), sce_error(errno).c_str());
+      kept.push_back(entry);
+      continue;
+    }
+
+    hen_log(INFO, "[Mounts] Released %s", target.c_str());
+    std::erase(waiting, target);
+    rmdir(target.c_str());
+    rmdir(target.substr(0, target.find_last_of('/')).c_str());
+  }
+
+  external_settled = false;
+
+  if (kept.size() != records.size())
+    save_mounts(kept);
 }
 
 #endif
@@ -458,10 +501,6 @@ static std::vector<std::string> drive_targets(const std::string &prefix,
   const std::string name = base_name(source);
 
   return {prefix + (external_drive(source) ? drive_folder : "") + name};
-}
-
-static bool game_sandbox(const std::string &name) {
-  return name.starts_with("CUSA") || name.starts_with("PPSA");
 }
 
 static std::mutex waiting_mutex;
@@ -764,6 +803,18 @@ int unmount_drives_in(const std::string &sandbox_tmp) {
   return removed;
 }
 
+static void release_game_mounts(const std::string &tid) {
+  const std::string data = base_name(USER_DATA_DIR);
+
+  for (const std::string &sandbox : sandbox_dirs(tid)) {
+    unmount_drives_in(sandbox);
+    unmount_drive_at(sandbox + "system_tmp/" + data);
+    rmdir((sandbox + drive_folder).c_str());
+  }
+}
+
+#endif
+
 static constexpr int reap_attempts = 30;
 static constexpr uint64_t reap_grace_ms = 45000;
 static std::map<std::string, int> reaping;
@@ -793,8 +844,8 @@ static int release_tree(const std::string &path, bool force) {
     if (!unmount(target.c_str(), force ? MNT_FORCE : 0)) {
       released++;
     } else {
-      hen_log(WARN, "[Mounts] Cannot unmount %s (errno %d%s)", target.c_str(),
-              errno, force ? ", forced" : "");
+      hen_log(WARN, "[Mounts] Cannot unmount %s (%s%s)", target.c_str(),
+              sce_error(errno).c_str(), force ? ", forced" : "");
     }
 
   if (targets.empty())
@@ -805,13 +856,18 @@ static int release_tree(const std::string &path, bool force) {
 
 static bool remove_empty_tree(const std::string &path) {
   std::vector<std::string> names;
+  struct stat root {};
+
+  if (lstat(path.c_str(), &root) || !S_ISDIR(root.st_mode))
+    return false;
 
   if (list_dir(path, names))
     for (const std::string &name : names) {
       const std::string child = path + "/" + name;
       struct stat st {};
 
-      if (!lstat(child.c_str(), &st) && S_ISDIR(st.st_mode))
+      if (!lstat(child.c_str(), &st) && S_ISDIR(st.st_mode) &&
+          st.st_dev == root.st_dev)
         remove_empty_tree(child);
     }
 
@@ -878,12 +934,14 @@ int reap_sandboxes(const std::string &keep) {
       continue;
     }
 
-    hen_log(WARN, "[Mounts] %s not removed yet (attempt %d, errno %d)",
-            path.c_str(), attempt + 1, errno);
+    int error = errno;
+
+    hen_log(WARN, "[Mounts] %s not removed yet (attempt %d, %s)",
+            path.c_str(), attempt + 1, sce_error(error).c_str());
 
     if (++reaping[path] >= reap_attempts) {
-      hen_log(ERROR, "[Mounts] %s will not go away (errno %d)", path.c_str(),
-              errno);
+      hen_log(ERROR, "[Mounts] %s will not go away (%s)", path.c_str(),
+              sce_error(error).c_str());
       reaping.erase(path);
       abandoned.push_back(path);
     }
@@ -899,4 +957,51 @@ int reap_sandboxes(const std::string &keep) {
   return released;
 }
 
-#endif
+static void *exit_watch(void *) {
+  const int queue = kqueue();
+  pid_t watched = -1;
+  std::string tid;
+  int failed = 0;
+
+  if (queue < 0) {
+    hen_log(ERROR, "[Mounts] Cannot watch for game exits (%s)",
+            sce_error(errno).c_str());
+    return nullptr;
+  }
+
+  for (;;) {
+    if (watched < 0) {
+      const process_info app = front_app();
+
+      if (app.process_id > 0 && game_sandbox(app.tid)) {
+        struct kevent change;
+
+        EV_SET(&change, app.process_id, EVFILT_PROC, EV_ADD | EV_ONESHOT,
+               NOTE_EXIT, 0, nullptr);
+
+        if (!kevent(queue, &change, 1, nullptr, 0, nullptr)) {
+          watched = app.process_id;
+          tid = app.tid;
+        } else if (failed != errno) {
+          failed = errno;
+          hen_log(WARN, "[Mounts] Cannot watch %s (PID %d) for exit (%s)",
+                  app.tid.c_str(), (int)app.process_id,
+                  sce_error(failed).c_str());
+        }
+      }
+    }
+
+    struct kevent event;
+    const struct timespec wait = {1, 0};
+
+    if (kevent(queue, nullptr, 0, &event, 1, &wait) == 1 &&
+        (pid_t)event.ident == watched) {
+      release_game_mounts(tid);
+      watched = -1;
+    }
+  }
+
+  return nullptr;
+}
+
+void start_exit_watch() { spawn_thread(exit_watch); }

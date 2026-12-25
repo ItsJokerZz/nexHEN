@@ -17,10 +17,12 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
 #include "sdk_defs.h"
+#include "shellui.h"
 #include "system.h"
 #include "system_includes.h"
 
@@ -61,8 +63,8 @@ static size_t on_download_data(char *data, size_t size, size_t count,
   }
 
   if (!write_all(sink->file, data, bytes)) {
-    hen_log(ERROR, "[HTTP] Download write failed after %zu bytes: errno=%d",
-            sink->total, errno);
+    hen_log(ERROR, "[HTTP] Download write failed after %zu bytes: %s",
+            sink->total, sce_error(errno).c_str());
     sink->failed = true;
     return 0;
   }
@@ -74,11 +76,138 @@ static size_t on_download_data(char *data, size_t size, size_t count,
 
 static std::mutex download_lock;
 
+struct progress_entry {
+  std::string row;
+  int kind;
+  uint64_t done = 0;
+  uint64_t total = 0;
+  uint64_t received = 0;
+  uint64_t entries = 0;
+  uint64_t expected_entries = 0;
+  uint32_t window = 0;
+  std::chrono::steady_clock::time_point started =
+      std::chrono::steady_clock::now();
+};
+
+static std::mutex progress_lock;
+static std::vector<progress_entry> progress_entries;
+static thread_local const char *progress_row;
+
+static progress_entry *current_progress() {
+  for (progress_entry &entry : progress_entries)
+    if (progress_row && entry.row == progress_row)
+      return &entry;
+
+  return nullptr;
+}
+
+void begin_progress(const char *row, bool bytes) {
+  std::lock_guard<std::mutex> guard(progress_lock);
+
+  std::erase_if(progress_entries,
+                [&](const progress_entry &entry) { return entry.row == row; });
+  progress_entries.push_back({row, bytes ? PROGRESS_BYTES : PROGRESS_FILES});
+  progress_row = row;
+}
+
+static void update_progress(bool bytes, uint64_t done, uint64_t total) {
+  std::lock_guard<std::mutex> guard(progress_lock);
+  progress_entry *entry = current_progress();
+
+  if (!entry || entry->kind != (bytes ? PROGRESS_BYTES : PROGRESS_FILES))
+    return;
+
+  entry->done = done;
+  entry->total = total;
+}
+
+static void add_received(const char *data, size_t count) {
+  std::lock_guard<std::mutex> guard(progress_lock);
+  progress_entry *entry = current_progress();
+
+  if (!entry)
+    return;
+
+  entry->received += count;
+
+  for (size_t i = 0; i < count; ++i) {
+    entry->window = entry->window >> 8 | (uint32_t)(uint8_t)data[i] << 24;
+
+    if (entry->window == 0x04034b50)
+      ++entry->entries;
+  }
+}
+
+void expect_entries(uint64_t count) {
+  std::lock_guard<std::mutex> guard(progress_lock);
+
+  if (progress_entry *entry = current_progress())
+    entry->expected_entries = count;
+}
+
+void set_progress(uint64_t done, uint64_t total) {
+  update_progress(false, done, total);
+}
+
+void unpack_progress(uint64_t done, uint64_t total) {
+  std::lock_guard<std::mutex> guard(progress_lock);
+
+  if (progress_entry *entry = current_progress()) {
+    entry->kind = PROGRESS_UNPACK;
+    entry->done = done;
+    entry->total = total;
+  }
+}
+
+void end_progress() {
+  std::lock_guard<std::mutex> guard(progress_lock);
+
+  std::erase_if(progress_entries, [](const progress_entry &entry) {
+    return progress_row && entry.row == progress_row;
+  });
+  progress_row = nullptr;
+}
+
+std::string progress_status() {
+  std::lock_guard<std::mutex> guard(progress_lock);
+  std::string status;
+  const auto now = std::chrono::steady_clock::now();
+
+  for (const progress_entry &entry : progress_entries) {
+    const uint64_t elapsed =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now -
+                                                              entry.started)
+            .count();
+    const uint64_t rate = entry.kind != PROGRESS_UNPACK && elapsed >= 1000
+                              ? entry.received * 1000 / elapsed
+                              : 0;
+    int64_t permille = -1;
+
+    if (entry.total)
+      permille = (int64_t)std::min<uint64_t>(
+          1000, entry.done * 1000 / entry.total);
+    else if (entry.expected_entries)
+      permille = (int64_t)std::min<uint64_t>(
+          1000, entry.entries * 1000 / entry.expected_entries);
+
+    status += entry.row + "\t" + std::to_string(entry.kind) + "\t" +
+              std::to_string(entry.done) + "\t" +
+              std::to_string(entry.total) + "\t" + std::to_string(rate) +
+              "\t" + std::to_string(permille) + "\n";
+  }
+
+  return status;
+}
+
 struct sce_http_api {
   int context = -1;
+  int pool = -1;
 
   sceNetInitFn net_init = nullptr;
   sceNetPoolCreateFn net_pool_create = nullptr;
+  sceNetResolverCreateFn resolver_create = nullptr;
+  sceNetResolverStartNtoaFn resolver_ntoa = nullptr;
+  sceNetResolverDestroyFn resolver_destroy = nullptr;
   sceSslInitFn ssl_init = nullptr;
   sceHttpInitFn http_init = nullptr;
   sceHttpCreateTemplateFn create_template = nullptr;
@@ -90,6 +219,7 @@ struct sce_http_api {
   sceHttpSendRequestFn send_request = nullptr;
   sceHttpGetStatusCodeFn status_code = nullptr;
   sceHttpReadDataFn read_data = nullptr;
+  sceHttpGetResponseContentLengthFn content_length = nullptr;
   sceHttpGetAllResponseHeadersFn all_headers = nullptr;
   sceHttpParseResponseHeaderFn parse_header = nullptr;
   sceHttpSetAutoRedirectFn auto_redirect = nullptr;
@@ -150,8 +280,8 @@ static void trust_bundle(const sce_http_api &api) {
                          nullptr);
 
   if (rc < 0)
-    hen_log(WARN, "[HTTP] Loading %zu trusted roots failed (0x%x)", list.size(),
-            (unsigned)rc);
+    hen_log(WARN, "[HTTP] Loading %zu trusted roots failed (%s)", list.size(),
+            sce_error(rc).c_str());
 }
 
 static int accept_certificate() { return 0; }
@@ -183,8 +313,8 @@ static const sce_http_api *sce_http_client() {
     int rc = sceSysmoduleLoadModuleInternal(modules[i].id);
 
     if (rc)
-      hen_log(WARN, "[HTTP] sysmodule 0x%x did not load (0x%x)", modules[i].id,
-              (unsigned)rc);
+      hen_log(WARN, "[HTTP] sysmodule 0x%x did not load (%s)", modules[i].id,
+              sce_error(rc).c_str());
 
     if (!kernel_dynlib_handle(getpid(), modules[i].name, &handle))
       handles[i] = (int)handle;
@@ -219,6 +349,8 @@ static const sce_http_api *sce_http_client() {
     api.all_headers = nullptr;
 
   resolve_sdk_function(http, "sceHttpSetAutoRedirect", api.auto_redirect);
+  resolve_sdk_function(http, "sceHttpGetResponseContentLength",
+                       api.content_length);
   resolve_sdk_function(http, "sceHttpsSetSslCallback", api.ssl_callback);
   resolve_sdk_function(http, "sceHttpSetResponseHeaderMaxSize", api.header_max);
   resolve_sdk_function(http, "sceHttpSetResolveTimeOut", api.resolve_timeout);
@@ -226,27 +358,37 @@ static const sce_http_api *sce_http_client() {
   resolve_sdk_function(http, "sceHttpSetSendTimeOut", api.send_timeout);
   resolve_sdk_function(http, "sceHttpSetRecvTimeOut", api.recv_timeout);
   resolve_sdk_function(http, "sceHttpsLoadCert", api.load_cert);
+  resolve_sdk_function(net, "sceNetResolverCreate", api.resolver_create);
+  resolve_sdk_function(net, "sceNetResolverStartNtoa", api.resolver_ntoa);
+  resolve_sdk_function(net, "sceNetResolverDestroy", api.resolver_destroy);
 
-  api.net_init();
+  int net_rc = api.net_init();
+
+  if (net_rc < 0)
+    hen_log(DEBUG, "[HTTP] sceNetInit failed (%s)", sce_error(net_rc).c_str());
 
   int pool = api.net_pool_create(NAME, SCE_NET_POOL_SIZE, 0);
 
+  api.pool = pool;
+
   if (pool < 0) {
-    hen_log(ERROR, "[HTTP] sceNetPoolCreate failed (0x%x)", (unsigned)pool);
+    hen_log(ERROR, "[HTTP] sceNetPoolCreate failed (%s)",
+            sce_error(pool).c_str());
     return nullptr;
   }
 
   int tls = api.ssl_init(SCE_SSL_POOL_SIZE);
 
   if (tls < 0) {
-    hen_log(ERROR, "[HTTP] sceSslInit failed (0x%x)", (unsigned)tls);
+    hen_log(ERROR, "[HTTP] sceSslInit failed (%s)", sce_error(tls).c_str());
     return nullptr;
   }
 
   api.context = api.http_init(pool, tls, SCE_HTTP_POOL_SIZE);
 
   if (api.context < 0) {
-    hen_log(ERROR, "[HTTP] sceHttpInit failed (0x%x)", (unsigned)api.context);
+    hen_log(ERROR, "[HTTP] sceHttpInit failed (%s)",
+            sce_error(api.context).c_str());
     return nullptr;
   }
 
@@ -293,15 +435,30 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
     bool done = false;
 
     if (tmpl >= 0) {
-      if (api->auto_redirect)
-        api->auto_redirect(tmpl, api->all_headers ? 0 : 1);
+      if (api->auto_redirect) {
+        int rc = api->auto_redirect(tmpl, api->all_headers ? 0 : 1);
 
-      if (api->header_max)
-        api->header_max(tmpl, SCE_HTTP_HEADER_MAX);
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetAutoRedirect failed (%s)",
+                  sce_error(rc).c_str());
+      }
 
-      if (api->ssl_callback)
-        api->ssl_callback(tmpl, reinterpret_cast<void *>(&accept_certificate),
-                          nullptr);
+      if (api->header_max) {
+        int rc = api->header_max(tmpl, SCE_HTTP_HEADER_MAX);
+
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetResponseHeaderMaxSize failed (%s)",
+                  sce_error(rc).c_str());
+      }
+
+      if (api->ssl_callback) {
+        int rc = api->ssl_callback(
+            tmpl, reinterpret_cast<void *>(&accept_certificate), nullptr);
+
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpsSetSslCallback failed (%s)",
+                  sce_error(rc).c_str());
+      }
 
       connection = api->create_connection(tmpl, url.c_str(), 0);
       result = connection;
@@ -315,17 +472,37 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
     }
 
     if (request >= 0) {
-      if (api->resolve_timeout)
-        api->resolve_timeout(request, SCE_HTTP_TIMEOUT_RESOLVE);
+      if (api->resolve_timeout) {
+        int rc = api->resolve_timeout(request, SCE_HTTP_TIMEOUT_RESOLVE);
 
-      if (api->connect_timeout)
-        api->connect_timeout(request, SCE_HTTP_TIMEOUT_CONNECT);
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetResolveTimeOut failed (%s)",
+                  sce_error(rc).c_str());
+      }
 
-      if (api->send_timeout)
-        api->send_timeout(request, SCE_HTTP_TIMEOUT_IO);
+      if (api->connect_timeout) {
+        int rc = api->connect_timeout(request, SCE_HTTP_TIMEOUT_CONNECT);
 
-      if (api->recv_timeout)
-        api->recv_timeout(request, SCE_HTTP_TIMEOUT_IO);
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetConnectTimeOut failed (%s)",
+                  sce_error(rc).c_str());
+      }
+
+      if (api->send_timeout) {
+        int rc = api->send_timeout(request, SCE_HTTP_TIMEOUT_IO);
+
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetSendTimeOut failed (%s)",
+                  sce_error(rc).c_str());
+      }
+
+      if (api->recv_timeout) {
+        int rc = api->recv_timeout(request, SCE_HTTP_TIMEOUT_IO);
+
+        if (rc < 0)
+          hen_log(DEBUG, "[HTTP] sceHttpSetRecvTimeOut failed (%s)",
+                  sce_error(rc).c_str());
+      }
 
       result = api->send_request(request, nullptr, 0);
     }
@@ -354,6 +531,12 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
       } else if (result >= 0 && status == 200) {
         char buffer[0x4000];
         int count;
+        int known = -1;
+        uint64_t length = 0;
+
+        if (!api->content_length ||
+            api->content_length(request, &known, &length) < 0 || known != 0)
+          length = 0;
 
         while ((count = api->read_data(request, buffer, sizeof(buffer))) > 0) {
           if (on_download_data(buffer, 1, (size_t)count, &sink) !=
@@ -361,6 +544,11 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
             result = -1;
             break;
           }
+
+          if (!sink.text)
+            add_received(buffer, (size_t)count);
+
+          update_progress(true, sink.total, length);
 
           if (sink.limit && sink.total >= sink.limit) {
             count = 0;
@@ -392,8 +580,8 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
       continue;
     }
 
-    hen_log(ERROR, "[HTTP] %s failed (status %d, code 0x%x)", url.c_str(),
-            status, (unsigned)result);
+    hen_log(ERROR, "[HTTP] %s failed (status %d, code %s)", url.c_str(),
+            status, sce_error(result).c_str());
 
     return false;
   }
@@ -408,13 +596,40 @@ static bool perform_download(const char *url, download_sink &sink) {
   return api && run_sce_download(api, url, sink);
 }
 
+bool resolve_host(const char *host, uint32_t &address) {
+  const sce_http_api *api = sce_http_client();
+
+  if (!api || !api->resolver_create || !api->resolver_ntoa ||
+      !api->resolver_destroy)
+    return false;
+
+  const int resolver = api->resolver_create(NAME, api->pool, 0);
+
+  if (resolver < 0) {
+    hen_log(ERROR, "[HTTP] sceNetResolverCreate failed (%s)",
+            sce_error(resolver).c_str());
+    return false;
+  }
+
+  const int rc = api->resolver_ntoa(resolver, host, &address, 2000000, 2, 0);
+
+  api->resolver_destroy(resolver);
+
+  if (rc < 0)
+    hen_log(ERROR, "[HTTP] Could not resolve %s (%s)", host,
+            sce_error(rc).c_str());
+
+  return rc >= 0;
+}
+
 bool Downloader::fetch(const char *url, const char *path, bool quiet) {
   std::lock_guard<std::mutex> guard(download_lock);
 
   int file = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
 
   if (file < 0) {
-    hen_log(ERROR, "[HTTP] Could not open %s", path);
+    hen_log(ERROR, "[HTTP] Could not open %s: %s", path,
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -470,10 +685,65 @@ std::string package_url(const std::string &url) {
   return reached;
 }
 
+uint64_t github_archive_entries(const std::string &url) {
+  const std::string prefix = "https://github.com/";
+  const size_t archive = url.find("/archive/");
+
+  if (!url.starts_with(prefix) || archive == std::string::npos)
+    return 0;
+
+  const std::string tree = "https://api.github.com/repos/" +
+                           url.substr(prefix.size(), archive - prefix.size()) +
+                           "/git/trees/HEAD?recursive=1";
+  Downloader downloader;
+  std::string text;
+
+  if (!downloader.fetch_text(tree.c_str(), text) ||
+      text.find("\"truncated\":false") == std::string::npos) {
+    hen_log(WARN, "[HTTP] Could not count the files in %s", url.c_str());
+    return 0;
+  }
+
+  uint64_t count = 1;
+
+  for (size_t at = 0; (at = text.find("\"path\":", at)) != std::string::npos;
+       at += 7)
+    ++count;
+
+  return count;
+}
+
 static bool download_to(const char *url, const char *path) {
   Downloader downloader;
 
   return downloader.fetch(url, path, false);
+}
+
+static bool download_update(const std::string &url, const char *path) {
+  if (!download_to(url.c_str(), path))
+    return false;
+
+  const std::string zip = read_text_file(path);
+
+  if (!zip.starts_with("PK\x03\x04"))
+    return true;
+
+  std::string elf;
+
+  each_zip_entry(zip, [&](const std::string &name, const std::string &data) {
+    if (name == NAME "-" PLATFORM_NAME ".elf")
+      elf = data;
+  });
+
+  if (!elf.empty() &&
+      write_asset(path, (const uint8_t *)elf.data(), elf.size()))
+    return true;
+
+  hen_log(ERROR, "[Update] %s has no " NAME "-" PLATFORM_NAME ".elf",
+          url.c_str());
+  remove(path);
+
+  return false;
 }
 
 static std::atomic<bool> update_running{false};
@@ -485,8 +755,13 @@ static void *update_thread(void *) {
 
   hen_log(INFO, "[Update] Downloading %s", url.c_str());
   notify("Downloading the latest " NAME_SYM "...");
+  begin_progress(SHELLUI_ROW_UPDATE, true);
 
-  if (!download_to(url.c_str(), UPDATE_FILE ".tmp")) {
+  const bool downloaded = download_update(url, UPDATE_FILE ".tmp");
+
+  end_progress();
+
+  if (!downloaded) {
     notify("The update download failed");
   } else if (!apply_update(UPDATE_FILE ".tmp", message)) {
     hen_log(INFO, "[Update] %s", message.c_str());
@@ -515,9 +790,12 @@ bool start_update(const std::string &url, std::string &message) {
 
   pthread_t thread;
 
-  if (pthread_create(&thread, nullptr, update_thread, nullptr) != 0) {
+  int rc = pthread_create(&thread, nullptr, update_thread, nullptr);
+
+  if (rc != 0) {
     update_running = false;
-    hen_log(ERROR, "[Update] Could not start the update thread");
+    hen_log(ERROR, "[Update] Could not start the update thread: %s",
+            sce_error(rc).c_str());
     message = "Could not start the update thread";
 
     return false;
@@ -530,6 +808,8 @@ bool start_update(const std::string &url, std::string &message) {
 }
 
 static void *update_check_thread(void *) {
+  const bool nightly = config_enabled("debug.nightly");
+  const char *channel = nightly ? "nightly" : "release";
   std::string head;
   Downloader downloader;
   bool fetched = false;
@@ -539,33 +819,64 @@ static void *update_check_thread(void *) {
     if (attempt)
       sleep(UPDATE_CHECK_DELAY);
 
-    fetched = downloader.fetch_text(UPDATE_URL, head, UPDATE_CHECK_BYTES);
+    fetched = nightly ? download_update(NIGHTLY_URL, UPDATE_FILE ".tmp")
+                      : downloader.fetch_text(UPDATE_URL, head,
+                                              UPDATE_CHECK_BYTES);
   }
 
   if (!fetched) {
-    hen_log(WARN, "[Update] Could not check for a newer release");
+    hen_log(WARN, "[Update] Could not check for a newer %s build", channel);
     return nullptr;
   }
+
+  if (nightly)
+    head = read_text_file(UPDATE_FILE ".tmp");
 
   const release_tag latest = image_release(
       reinterpret_cast<const uint8_t *>(head.data()), head.size());
   const release_tag running = running_release();
 
-  if (latest.build < 0) {
-    hen_log(WARN, "[Update] The latest release has no " PLATFORM_NAME " tag");
+  head.clear();
+
+  if (latest.build < 0 || compare_release(latest, running) <= 0) {
+    if (latest.build < 0)
+      hen_log(WARN, "[Update] The latest %s build has no " PLATFORM_NAME
+                    " tag", channel);
+    else
+      hen_log(INFO, "[Update] Up to date (%s, latest %s %s)",
+              release_text(running).c_str(), channel,
+              release_text(latest).c_str());
+
+    remove(UPDATE_FILE ".tmp");
     return nullptr;
   }
 
-  if (compare_release(latest, running) <= 0) {
-    hen_log(INFO, "[Update] Up to date (%s, latest %s)",
-            release_text(running).c_str(), release_text(latest).c_str());
-    return nullptr;
-  }
-
-  hen_log(PASS, "[Update] %s is available, running %s",
+  hen_log(PASS, "[Update] %s %s is available, running %s", channel,
           release_text(latest).c_str(), release_text(running).c_str());
-  notify(NAME_SYM " %s is available. Update it from the toolbox",
-         release_text(latest).c_str());
+
+  if (!config_enabled("debug.auto_update")) {
+    remove(UPDATE_FILE ".tmp");
+    notify(NAME_SYM " %s is available. Update it from the toolbox",
+           release_text(latest).c_str());
+    return nullptr;
+  }
+
+  std::string message;
+
+  if (!nightly) {
+    if (!start_update(UPDATE_URL, message))
+      hen_log(WARN, "[Update] %s", message.c_str());
+
+    return nullptr;
+  }
+
+  notify("Updating " NAME_SYM " to %s...", release_text(latest).c_str());
+
+  if (!apply_update(UPDATE_FILE ".tmp", message)) {
+    hen_log(WARN, "[Update] %s", message.c_str());
+    notify("%s", message.c_str());
+    remove(UPDATE_FILE ".tmp");
+  }
 
   return nullptr;
 }

@@ -29,18 +29,20 @@ along with this program; see the file COPYING. If not, see
 #include "funcs.h"
 #include "helpers.h"
 #include "overlay.h"
+#include "shellui_hooks.h"
 #include "toolbox_internal.h"
+#include "ui.h"
+#include "utilities.h"
 
 #ifdef __PROSPERO__
 std::vector<pkg_file_ident> pkg_files;
 std::vector<pkg_file_ident> pkg_queue_rows;
 #endif
 
-namespace {
-std::string file_name(const std::string &path) {
-  std::string name = path.substr(path.find_last_of('/') + 1);
+static std::map<std::string, size_t> &package_pages() {
+  static std::map<std::string, size_t> pages;
 
-  return name.empty() ? path : name;
+  return pages;
 }
 
 std::string human_size(size_t bytes) {
@@ -63,6 +65,13 @@ std::string human_size(size_t bytes) {
            units[unit]);
 
   return out;
+}
+
+namespace {
+std::string file_name(const std::string &path) {
+  std::string name = path.substr(path.find_last_of('/') + 1);
+
+  return name.empty() ? path : name;
 }
 
 #ifdef __PROSPERO__
@@ -131,13 +140,14 @@ struct QueueEntry {
   std::string target;
   std::string message;
   unsigned percent = 0;
+  size_t speed = 0;
 };
 
 std::vector<QueueEntry> package_queue() {
   std::vector<QueueEntry> queue;
 
   for (const std::string &line : split_lines(daemon_list(LIST_QUEUE))) {
-    std::vector<std::string> fields = split_fields(line, 4);
+    std::vector<std::string> fields = split_fields(line, 5);
 
     if (fields.empty())
       continue;
@@ -148,6 +158,7 @@ std::vector<QueueEntry> package_queue() {
     entry.percent = (unsigned)strtoul(fields[1].c_str(), nullptr, 10);
     entry.target = fields[2];
     entry.message = fields[3];
+    entry.speed = (size_t)strtoull(fields[4].c_str(), nullptr, 10);
     queue.push_back(entry);
   }
 
@@ -155,7 +166,11 @@ std::vector<QueueEntry> package_queue() {
 }
 
 std::string package_status_text(const QueueEntry &entry) {
+  const std::string speed = human_size(entry.speed);
   std::string percent = std::to_string(entry.percent) + "%";
+
+  if (!speed.empty())
+    percent += " · " + speed + "/s";
 
   if (entry.state == "installing")
     return "Installing " + percent;
@@ -253,14 +268,18 @@ struct PackageSource {
 std::vector<PackageSource> package_sources() {
   std::vector<PackageSource> sources;
 
-  for (const char *folder : {PKGS_DIR, DATA_DIR "pkgs"}) {
-    std::string root = folder;
+  for (const std::string &root : storage_folders("pkgs")) {
+    if (!root.starts_with(DATA_DIR))
+      continue;
 
-    while (root.size() > 1 && root.back() == '/')
-      root.pop_back();
+    const std::string project = root.substr(
+        strlen(DATA_DIR), root.size() - strlen(DATA_DIR) - strlen("/pkgs"));
+    const char *key = sources.empty()       ? "hen"
+                      : sources.size() == 1 ? "data"
+                                            : "";
 
-    sources.push_back(
-        {sources.empty() ? "hen" : "data", display_dir(root), root, "folder"});
+    sources.push_back({*key ? key : hex_id("d", project),
+                       *key ? display_dir(root) : project, root, "folder"});
   }
 
   for (const char *family : {"usb", "ext"})
@@ -272,6 +291,8 @@ std::vector<PackageSource> package_sources() {
                              std::to_string(index),
                          "/mnt/" + name, *family == 'u' ? "usb" : "drive"});
     }
+
+  sources.push_back({"disc", "Disc", "/mnt/disc", "disc"});
 
   return sources;
 }
@@ -302,7 +323,15 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
 
   const std::vector<QueueEntry> queue = package_queue();
   const std::vector<PackageFile> files = source_files(source, package_files());
+  const size_t pages = (files.size() + kMaxRows - 1) / kMaxRows;
+  size_t &page = package_pages()[source.key];
   size_t count = 0;
+
+  if (page >= pages)
+    page = pages ? pages - 1 : 0;
+
+  const size_t first = page * kMaxRows;
+  const size_t last = std::min(first + kMaxRows, files.size());
 
   if (!files.empty()) {
     const std::string what =
@@ -314,9 +343,15 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
     list->LastChildElement()->SetAttribute("confirm_phrase", kConfirmPhrase);
   }
 
-  for (const PackageFile &file : files) {
-    if (count >= kMaxRows)
-      break;
+  if (page)
+    add_row(doc, list, "button", kPackagePreviousPrefix + source.key,
+            "Previous Page",
+            "Packages " + std::to_string(first - kMaxRows + 1) + "–" +
+                std::to_string(first),
+            "package");
+
+  for (size_t at = first; at < last; at++) {
+    const PackageFile &file = files[at];
 
     if (file.path.size() > 1023)
       continue;
@@ -344,12 +379,20 @@ void append_package_source(XMLDocument &doc, XMLElement *list,
     count++;
   }
 
+  if (page + 1 < pages)
+    add_row(doc, list, "button", kPackageNextPrefix + source.key, "Next Page",
+            "Packages " + std::to_string(last + 1) + "–" +
+                std::to_string(std::min(last + kMaxRows, files.size())),
+            "package");
+
   if (!count)
     add_label(doc, list, "id_no_pkgs_label", "No packages here");
-  else if (files.size() > count)
+  else if (pages > 1)
     add_label(doc, list, "id_more_pkgs_label",
-              "Showing " + std::to_string(count) + " of " +
-                  std::to_string(files.size()) +
+              "Page " + std::to_string(page + 1) + " of " +
+                  std::to_string(pages) + " · Showing " +
+                  std::to_string(first + 1) + "–" + std::to_string(last) +
+                  " of " + std::to_string(files.size()) +
                   " · Install All queues every one");
 }
 }
@@ -383,6 +426,51 @@ void append_packages(XMLDocument &doc, XMLElement *list) {
     add_label(doc, list, "id_no_pkgs_label", "No packages found on any drive");
 
   add_label(doc, list, "id_pkg_upload_hint", package_upload_hint());
+}
+
+std::vector<std::string> package_row_ids() {
+  std::vector<std::string> ids;
+
+#ifdef __ORBIS__
+  for (uint32_t handle : package_elements) {
+    MonoRoot element(handle_target(handle));
+
+    if (element.get())
+      ids.push_back(get_property_value(element.get(), "Id"));
+  }
+#endif
+#ifdef __PROSPERO__
+  for (const auto *rows : {&pkg_files, &pkg_queue_rows})
+    for (const pkg_file_ident &row : *rows)
+      ids.push_back(row.ident);
+#endif
+
+  return ids;
+}
+
+std::vector<row_progress> package_progress() {
+  std::vector<row_progress> rows;
+
+  for (const QueueEntry &entry : package_queue()) {
+    if (entry.state != "installing" && entry.state != "uploading")
+      continue;
+
+    const float fraction = std::min(entry.percent, 100u) / 100.0f;
+    const std::string text = package_status_text(entry);
+
+#ifdef __ORBIS__
+    for (const char *prefix : {kPackagePrefix, kQueuePrefix})
+      rows.push_back({row_id(prefix, entry.target, 0), fraction, text});
+#endif
+#ifdef __PROSPERO__
+    for (const auto *list : {&pkg_files, &pkg_queue_rows})
+      for (const pkg_file_ident &row : *list)
+        if (row.full_path == entry.target)
+          rows.push_back({row.ident, fraction, text});
+#endif
+  }
+
+  return rows;
 }
 
 bool package_failed(const std::string &target) {
@@ -479,6 +567,24 @@ std::string package_source_root(const std::string &id) {
       return source.root;
 
   return {};
+}
+
+bool turn_package_page(const std::string &id) {
+  const bool next = id.starts_with(kPackageNextPrefix);
+
+  if (!next && !id.starts_with(kPackagePreviousPrefix))
+    return false;
+
+  const std::string key =
+      id.substr(strlen(next ? kPackageNextPrefix : kPackagePreviousPrefix));
+  size_t &page = package_pages()[key];
+
+  if (next)
+    page++;
+  else if (page)
+    page--;
+
+  return true;
 }
 
 #ifdef __ORBIS__

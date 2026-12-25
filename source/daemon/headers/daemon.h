@@ -21,9 +21,12 @@ along with this program; see the file COPYING. If not, see
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <sys/types.h>
 #include <vector>
+
+#include <sys/elf64.h>
 
 #include "mounts.h"
 #include "nineS.hpp"
@@ -32,6 +35,9 @@ along with this program; see the file COPYING. If not, see
 #define UPDATE_URL                                                             \
   "https://github.com/ItsJokerZz/nexHEN/releases/latest/download/" NAME        \
   "-" PLATFORM_NAME ".elf"
+#define NIGHTLY_URL                                                            \
+  "https://nightly.link/ItsJokerZz/nexHEN/workflows/build.yml/nightly/" NAME   \
+  "-" PLATFORM_NAME ".zip"
 
 struct IpcListeners {
   int network = -1;
@@ -57,6 +63,8 @@ extern std::atomic_bool shellui_restart_requested;
 
 void start_etahen_ipc();
 bool decrypt_game_selfs(const std::string &target, int &decrypted, int &failed);
+bool self_program_headers(const std::string &path,
+                          std::vector<Elf64_Phdr> &phdrs);
 #endif
 
 bool restart_allowed(bool daemon, std::string &message);
@@ -65,6 +73,14 @@ void restart_now(bool daemon);
 bool mount_drives(bool wanted, std::string &message);
 
 void arm_disc_pass();
+bool resolve_host(const char *host, uint32_t &address);
+void begin_progress(const char *row, bool bytes);
+void set_progress(uint64_t done, uint64_t total);
+void end_progress();
+void expect_entries(uint64_t count);
+void unpack_progress(uint64_t done, uint64_t total);
+uint64_t github_archive_entries(const std::string &url);
+std::string progress_status();
 bool sync_clock(std::string &message);
 void sync_clock_at_start();
 
@@ -81,6 +97,7 @@ std::string list_payloads();
 bool set_payload_autoload(const std::string &name, bool enabled);
 bool set_payload_order(const std::string &names);
 void autoload_payloads();
+void *payload_watch_thread(void *);
 
 bool set_payload_running(const std::string &name, int wanted,
                          std::string &message);
@@ -88,6 +105,9 @@ bool launch_payload(const std::string &name, const std::string &path,
                     std::string &message);
 
 std::string read_package_sfo(const std::string &path);
+std::string read_package_version(const std::string &path);
+std::string read_package_content_id(const std::string &path);
+uint64_t read_package_size(const std::string &path);
 
 uint8_t *mc4_decrypt(const uint8_t *data, size_t size, size_t *out_size);
 void sha256_digest(const uint8_t *data, size_t size, uint8_t digest[32]);
@@ -101,7 +121,6 @@ bool app_is_unjailed(pid_t pid);
 std::string file_extension(const std::string &name);
 bool payload_extension(const std::string &extension);
 std::string find_packages();
-std::vector<std::string> storage_folders(const char *name);
 std::vector<std::string> found_payloads();
 std::vector<std::string> found_plugins();
 void rescan_storage(bool limited = true);
@@ -110,6 +129,8 @@ void await_storage_scan();
 std::string describe_packages(const std::string &list);
 
 std::string list_plugins();
+std::string list_processes();
+void *process_autoload_thread(void *);
 bool set_plugin(pid_t pid, const std::string &path, bool enabled,
                 std::string &message);
 bool set_plugin_rule(const std::string &name, const std::string &title,
@@ -117,23 +138,66 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
 void log_plugin_call(const char *action, const std::string &path, pid_t pid,
                      const PluginCall &call);
 void make_plugin_executable(const std::string &path);
+std::string spoof_path(const std::string &path);
+
+struct abi_spoof {
+  std::vector<std::string> made;
+
+  abi_spoof() = default;
+  abi_spoof(const abi_spoof &) = delete;
+  abi_spoof &operator=(const abi_spoof &) = delete;
+  ~abi_spoof();
+
+  std::string path_for(const std::string &path, const std::string &tid,
+                       pid_t pid);
+};
+struct process_info;
+bool plugin_visible(const process_info &game, const std::string &path);
 void start_early_load_watch();
 pid_t held_game_pid();
+long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
+                 const char *source);
 
 #ifdef __ORBIS__
 void autoload_plugins();
+void start_module_service();
 #endif
 
 void update_fan_control();
 bool set_fan_target(unsigned target, std::string &error);
 
+std::string json_text(const std::string &text);
 void warm_cheats(const std::string &tid);
 int reload_cheats();
 std::string cheat_list_status();
 std::string title_versions();
+std::string installed_size(const std::string &tid);
+std::vector<int> version_parts(const std::string &text);
+std::string installed_version(const std::string &tid, const char *base = "");
 bool toggle_cheat(size_t index);
 bool download_cheats(int source, const std::string &title_id = "",
                      bool everything = false);
+
+std::string patch_list_status(const std::string &tid);
+int each_zip_entry(
+    const std::string &zip,
+    const std::function<void(const std::string &, const std::string &)> &visit);
+bool set_patch(const std::string &request, bool enabled);
+bool download_patches(int source);
+bool patches_wanted(const std::string &tid);
+struct process_info;
+void apply_patches(const process_info &game);
+
+#ifdef __PROSPERO__
+bool wants_120hz(const std::string &tid);
+void enable_120hz(const process_info &game);
+void allow_high_resolution(const process_info &game);
+#endif
+
+enum patch_result { PATCH_DONE, PATCH_UNVERIFIED, PATCH_FAILED };
+
+patch_result write_patch(pid_t pid, uintptr_t addr,
+                         const std::vector<uint8_t> &bytes, bool verify);
 
 struct MappedFile {
   uint8_t *data = nullptr;
@@ -181,3 +245,7 @@ void stop_fps();
 bool headset_loaded(pid_t pid);
 bool headset_open(pid_t pid);
 void *headset_thread(void *);
+#ifdef __PROSPERO__
+void *game_memory_thread(void *);
+void wait_game_flexible(pid_t pid);
+#endif

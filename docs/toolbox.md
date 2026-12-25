@@ -18,7 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 # nexHEN toolbox
 
-The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 the quick menu also has shortcuts straight to Toolbox, Payloads, Plugins, Cheats, Package Installer and Configuration. Defaults and the `config.ini` keys behind each option are in [configuration.md](configuration.md#configini).
+The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 the quick menu also has shortcuts straight to Toolbox, Payloads, Plugins, Cheats & Patches, Package Installer and Configuration. Defaults and the `config.ini` keys behind each option are in [configuration.md](configuration.md#configini).
 
 - [Pages](#pages)
 - [Configuration](#configuration)
@@ -27,30 +27,37 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
   - [System](#system)
   - [Date and Time](#date-and-time)
   - [Controller Shortcuts](#controller-shortcuts)
-  - [Debug](#debug)
+- [Debug Settings](#debug-settings)
 
 ## Pages
 
 - **Package Installer**: every package found, grouped by where it is ([where nexHEN looks](configuration.md#where-nexhen-looks-for-files))
   - **Install All**: installs every package in that group
-  - Each package: press to install or queue it; its row shows Queued, Installing with progress, Paused, Installed or Install failed; press a finished one to install it again
-  - The address to upload a package or add a link from a browser
+  - Each package: press to install or queue it; its row updates while it installs and shows Queued, Installing with a progress bar, Paused, Installed or Install failed; press a finished one to install it again
+  - A drive with more than 64 packages gets **Previous Page** and **Next Page** rows, so every package can be picked
+  - The address to upload a package or add a link from a browser; uploads show their speed, and packages installed from a URL show their download speed, in the web page and the toolbox Package Queue
   - **Installation Queue**: waiting, installing and finished packages
     - **Clear Queue**: removes every entry and cancels the one installing
     - Each entry: press a failed one to retry it; remove it with Square
 - **Payloads**
-  - **Installed Payloads**: every payload found outside Payload Manager's folders; press one to start or stop it
-  - **Payload Manager** (PS5): payloads installed with Payload Manager, from `/data/pldmgr/payloads`; shown only when there are any
-  - **Load at Startup**: press a payload to load it whenever nexHEN loads; reorder with L1 and R1
-- **Plugins**: every plugin found; press one to load or unload it in the running game. ELF plugins stay loaded until the game closes
-  - **Plugin Autoload**: pick **Every title** or an installed game, then press a plugin to load it by itself when that title starts
-- **Cheats**: the cheats for the running game; press one to turn it on or off, switch cheat files with L1 and R1
-  - **Cheat Source**: etaHEN, GoldHEN or OnionHEN (the HEN Cheats Collection). The PS4 skips PS5 titles; the PS5 gets cheats for both consoles
-  - **Download Cheats**: the latest cheats for the running game. On PS4, cheats already in `/data/GoldHEN/cheats` are read too
-  - **Download All Cheats**: every cheat there is, no game needed
-- **Configuration**: [Services](#services), [Game Overlay](#game-overlay), [System](#system), [Date and Time](#date-and-time), [Controller Shortcuts](#controller-shortcuts), [Debug](#debug)
-- **Debug Settings**: the console's own debug settings, behind a one-time warning
-- **Update nexHEN**: downloads `nexHEN-PS4.elf` or `nexHEN-PS5.elf` from the latest GitHub release and loads it only when its version and build are newer than the running one (needs the ELF Loader on)
+  - A page for each folder with payloads: **nexHEN Payloads** (`/data/nexHEN/payloads`), **Data Payloads** (`/data/payloads`), a drive's `payloads` folder, or another HEN's or app's folder such as `/data/recompstore/payloads` or Payload Manager's `/data/pldmgr/payloads`; press a payload to start or stop it
+  - **Load at Startup**: every payload, from any folder; press one to load it whenever nexHEN loads; reorder with L1 and R1
+- **Plugins**
+  - **Plugin Autoload**: pick **Every title** or an installed game, listed with its icon, then press a plugin to load it by itself when that title starts. **System Processes**, under Every title, does the same for a process such as ShellUI, loading the plugin whenever that process starts (saved in `plugins.ini` under the process name, such as `[SCESHELLUI]`; `[DEFAULT]` plugins never load into processes)
+  - **Running Processes**: the system processes that are running, such as ShellUI, with how many plugins each has loaded; open one and press a plugin to load or unload it in that process
+  - A page for each folder with plugins, such as **nexHEN Plugins** (`/data/nexHEN/plugins`) or `/data/GoldHEN/plugins`; with a game running, press a plugin to load or unload it. ELF plugins stay loaded until the game closes
+- **Cheats & Patches**: the cheats for the running game; press one to turn it on or off, switch cheat files with L1 and R1
+  - **Plugins**: the same page as the game's row in Plugin Autoload. Opened from a game's options menu, this is for that game, running or not
+  - **Patches**: the patches for the game's installed version, in the format of illusionyy's [ps-patch-system](https://github.com/illusionyy/ps-patch-system); press one to turn it on or off. It applies the next time the game starts and stays applied in that game until it closes. Turning it off stops it being applied the next time the game starts; it does not undo it in the running game. Opened from a game's options menu, this shows that game's patches, running or not
+    - **Download Patches**: the latest patches from the Patch Source, into its own folder in `/data/nexHEN/patches`. Downloading from one source removes the patches downloaded from the other
+    - **Patch Source**: illusionyy ([PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch)) or [shadPS4](https://github.com/shadps4-emu/ps4_cheats). From illusionyy, the PS4 keeps the PS4 patches and the PS5 keeps the patches for both consoles; shadPS4 has PS4 patches only
+  - **Download Cheats**: shown while a game is running; the latest cheats for that game, saved in a folder for the Cheat Source, such as `/data/nexHEN/cheats/GoldHEN`. Cheats already in any other `cheats` folder, such as `/data/GoldHEN/cheats`, are read too
+  - **Download All Cheats**: shown when no game is running; every cheat there is
+  - While cheats, patches or an update download, their row shows a progress bar with how much has been downloaded, the speed and the percentage
+  - **Cheat Source**: etaHEN, GoldHEN, OnionHEN (the HEN Cheats Collection) or [shadPS4](https://github.com/shadps4-emu/ps4_cheats). The PS4 skips PS5 titles; the PS5 gets cheats for both consoles
+- **Configuration**: [Services](#services), [Game Overlay](#game-overlay), [System](#system), [Date and Time](#date-and-time), [Controller Shortcuts](#controller-shortcuts)
+- **Debug Settings**: the console's own debug settings, behind a one-time warning, with a **nexHEN** section at the top
+- **Update nexHEN**: asks **NIGHTLY** or **RELEASE**, remembers the choice in **Nightly Builds**, then downloads `nexHEN-PS4.elf` or `nexHEN-PS5.elf` from the latest nightly build (through [nightly.link](https://nightly.link)) or the latest GitHub release and loads it only when its version and build are newer than the running one (needs the ELF Loader on)
   - Once per boot nexHEN checks the latest release in the background and shows a notification when it is newer than the running one
   - The download is kept as `/data/nexHEN/latest.elf`. Each time nexHEN loads, it starts that file instead if it is newer, and deletes it if it is older, so a build you send yourself is never replaced by a stale one
   - To boot the build you send even when `latest.elf` is newer, set [`load_latest`](configuration.md#generaldebug) to `false`
@@ -62,7 +69,7 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
 
 ### Services
 
-A switch for each service in the [README](../README.md#services); each one starts with nexHEN while it is on.
+A switch for each service in the [service list](features.md#services); each one starts with nexHEN while it is on.
 
 ### Game Overlay
 
@@ -92,14 +99,17 @@ A switch for each service in the [README](../README.md#services); each one start
 
 | Option | What it does |
 | --- | --- |
-| Fan Target | Temperature the fan works to hold, 50 to 95 °C |
+| Fan Target | Temperature the fan works to hold, 45 to 95 °C on PS4 and 50 to 95 °C on PS5. A target another app sets is shown here and kept |
 | Reset Fan Target | Restores the stock temperature target |
 | Console Info Overlay | Console information on the home screen |
 | Mount USB and External Drives | Makes connected drives available to apps |
 | Show Title IDs on Home Screen | Title ID on each game tile |
-| Hide PSN Tiles on Home Screen | PS4 only: removes What's New, PlayStation Store and Live from PlayStation from the home row, Friends, Events, Messages and Party from the top bar, the "Sign in to PlayStation Network" message, Friends, Online Status, Broadcast, Party and Share Play from the quick menu, the account section and Purchased from the Library, and System Software Update, Notifications When Friends Go Online, Saved Data in Online Storage, Auto-Upload and Transfer Data from Another PS4 from Settings |
+| Hide PSN Tiles on Home Screen | PS5: removes PlayStation Plus, PlayStation Store, Welcome, Discover and Live TV on PS5 from the home screen. PS4: removes What's New, PlayStation Store and Live from PlayStation from the home row, Friends, Events, Messages and Party from the top bar, the "Sign in to PlayStation Network" message, Friends, Online Status, Broadcast, Party and Share Play from the quick menu, the account section and Purchased from the Library, and System Software Update, Notifications When Friends Go Online, Saved Data in Online Storage, Auto-Upload and Transfer Data from Another PS4 from Settings |
 | Close Disc Player on Load | Closes the disc player once nexHEN has loaded from it |
 | Eject Disc on Load | Ejects the disc nexHEN was loaded from |
+| 120Hz for PS4 Games | PS5 only: asks the display for 120Hz when a PS4 game starts. A notification says when it is on, once if the display does not support it, and at every start of a game that cannot run at it |
+| Extra Memory for PS4 Games | PS5 only: when on, gives a PS4 game all the extra memory the kernel allows when it starts (about 5.7 GB on 4.03, 256 MB of it as flexible memory); off by default |
+| Turn Off Instead of Rest Mode | The console turns off whenever it would go into rest mode, from the power menu or the rest timer. Off by default |
 | Remote Play | Pair a phone, PC or handheld with the console |
 | Debug Menu | Off, Mini Menu or Full Menu of the console's own debug menu |
 
@@ -108,7 +118,7 @@ A switch for each service in the [README](../README.md#services); each one start
 | Option | What it does |
 | --- | --- |
 | Update Date and Time | Sets the clock now from the chosen source |
-| Update Source | Network (time1.google.com) or Fake Date (2025/01/01) |
+| Update Source | Google (time.google.com), Fake Date (2025/01/01), NTP Pool (pool.ntp.org), Cloudflare (time.cloudflare.com) or Alibaba (ntp.aliyun.com) |
 | Update at Startup | Sets the clock every time nexHEN loads |
 
 ### Controller Shortcuts
@@ -116,11 +126,13 @@ A switch for each service in the [README](../README.md#services); each one start
 | Option | What it does |
 | --- | --- |
 | Open Toolbox | Opens the toolbox, even in a game |
-| Open Cheats | Opens cheats for the running game |
+| Open Cheats & Patches | Opens cheats and patches for the running game |
 
 Both take Off, Hold Share / Create or Tap Share / Create; PS4 also has Double-tap Share and Double-press PS.
 
-### Debug
+### Debug Settings
+
+The console's own debug settings, behind a one-time warning. A **nexHEN** section, with the nexHEN logo, appears at the top of that page. **PS4**: it is a **nexHEN** row that opens its own page.
 
 | Option | What it does |
 | --- | --- |
@@ -128,5 +140,10 @@ Both take Off, Hold Share / Create or Tap Share / Create; PS4 also has Double-ta
 | Reload ShellUI | Reloads ShellUI with nexHEN in it |
 | Restart Daemon | Restarts nexHEN while keeping service payloads running |
 | Load into ShellUI | Off leaves ShellUI stock from the next load, without the toolbox; turn it back on in `config.ini` |
-| Dump System UI Bundles | **PS5:** saves each system UI bundle to `/data/nexHEN/dumps/` as it loads; off again the next time nexHEN loads |
+| Debug Logs | Writes detailed debug lines to the logs; off keeps the logs short. On by default |
+| Nightly Builds | Updates install the latest nightly build instead of the latest release. **Update nexHEN** turns it on or off to match the channel you pick. Off by default |
+| Auto Update | The first time nexHEN loads after a boot, a newer build of the chosen channel is downloaded and installed; off only shows a notification. On by default |
+| Disable Rest Mode Support | When the console wakes from rest, nexHEN unloads: ShellUI is left stock and the daemon exits. Off by default |
+| Dump System UI Bundles | **PS5:** runs [rnps-dumper](https://github.com/ps-payload-dev/rnps-dumper), which decrypts every system UI bundle to `/data/rnps_dumps/`; a notification says when it is done |
 | Log Registry Reads | **PS5:** logs every registry key ShellUI reads; off again the next time nexHEN loads |
+| Debug Notifications | **PS5:** off hides the "Debug:" notifications payloads send and writes them to the ShellUI log instead, from the start of every load |

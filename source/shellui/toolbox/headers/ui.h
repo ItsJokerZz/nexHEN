@@ -20,9 +20,7 @@ along with this program; see the file COPYING. If not, see
 
 #ifdef __ORBIS__
 
-inline shellui_feature *features() {
-  return (shellui_feature *)((char *)api + SHELLUI_FEATURE_OFFSET);
-}
+inline shellui_feature *features() { return (shellui_feature *)api->features; }
 
 template <typename T> inline T original(unsigned index) {
   return reinterpret_cast<T>(features()[index].code.hook.trampoline);
@@ -55,6 +53,7 @@ void sync_slider_rows();
 
 void handle_pad_buttons();
 void refresh_soon();
+void refresh_now();
 void sync_debug_row();
 void sync_footer_hints();
 void sync_setting_elements();

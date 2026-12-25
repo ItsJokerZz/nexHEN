@@ -76,6 +76,19 @@ void refresh_toolbox_shortcut() {
     if (!ok || !set_property_value(label.get(), "Text", title.get()))
       return;
 
+    MonoClass *label_class = mono_object_get_class(label.get());
+    MonoClass *image_class = mono_object_get_class(image.get());
+    const float fitted = Call<float>(
+        nullptr, find_method(label_class, "GetTextWidth", 0), label.get());
+    const float center =
+        Get_Property<float>(image_class, image.get(), "X") +
+        Get_Property<float>(image_class, image.get(), "Width") / 2.0f;
+
+    if (fitted > 0.0f) {
+      Set_Property(label_class, label.get(), "Width", fitted);
+      Set_Property(label_class, label.get(), "X", center - fitted / 2.0f);
+    }
+
     release_toolbox_shortcut();
     shortcut_handle = mono_gchandle_new(icon.get(), 0);
 

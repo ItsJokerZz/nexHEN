@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
@@ -31,8 +32,11 @@ along with this program; see the file COPYING. If not, see
 bool spawn_thread(void *(*entry)(void *)) {
   pthread_t thread;
 
-  if (pthread_create(&thread, nullptr, entry, nullptr)) {
-    hen_log(ERROR, "[Daemon] A worker thread could not be started");
+  int rc = pthread_create(&thread, nullptr, entry, nullptr);
+
+  if (rc) {
+    hen_log(ERROR, "[Daemon] A worker thread could not be started: %s",
+            sce_error(rc).c_str());
     return false;
   }
 
@@ -81,6 +85,8 @@ void daemon_idle() {
     hen_log(INFO, "[Mounts] %s", result.c_str());
 
   mount_error = failed ? result : "";
+
+  reap_sandboxes();
 
   autoload_plugins();
 #endif
@@ -154,7 +160,8 @@ void arm_disc_pass() {
   int fd = open(DISC_PASS_MARKER, O_WRONLY | O_CREAT | O_TRUNC, 0666);
 
   if (fd < 0) {
-    hen_log(ERROR, "[Disc] Could not arm the disc pass: %s", strerror(errno));
+    hen_log(ERROR, "[Disc] Could not arm the disc pass: %s",
+            sce_error(errno).c_str());
     return;
   }
 
@@ -232,8 +239,8 @@ bool apply_update(const char *path, std::string &message) {
 
   if (rename(path, UPDATE_FILE))
     hen_log(WARN,
-            "[Update] Could not keep the update as " UPDATE_FILE ": errno=%d",
-            errno);
+            "[Update] Could not keep the update as " UPDATE_FILE ": %s",
+            sce_error(errno).c_str());
 
   notify("Starting the update...");
 
@@ -263,7 +270,15 @@ bool apply_update(const char *path, std::string &message) {
   return true;
 }
 
-static constexpr const char *ntp_servers[] = {"216.239.35.0", "216.239.35.4"};
+static const struct {
+  unsigned source;
+  const char *servers[2];
+} ntp_sources[] = {
+    {SHELLUI_CLOCK_GOOGLE, {"216.239.35.0", "216.239.35.4"}},
+    {SHELLUI_CLOCK_POOL, {"pool.ntp.org", "0.pool.ntp.org"}},
+    {SHELLUI_CLOCK_CLOUDFLARE, {"time.cloudflare.com", "162.159.200.1"}},
+    {SHELLUI_CLOCK_ALIBABA, {"ntp.aliyun.com", "203.107.6.88"}},
+};
 static constexpr uint16_t ntp_port = 123;
 static constexpr int ntp_wait_ms = 2000;
 static constexpr int64_t ntp_unix_offset = 2208988800LL;
@@ -287,7 +302,8 @@ static bool ask_ntp(const char *server, int64_t &seconds) {
 
   packet[0] = 0x1b;
 
-  bool ok = inet_pton(AF_INET, server, &address.sin_addr) == 1 &&
+  bool ok = (inet_pton(AF_INET, server, &address.sin_addr) == 1 ||
+             resolve_host(server, address.sin_addr.s_addr)) &&
             sendto(fd, packet, sizeof(packet), 0,
                    reinterpret_cast<sockaddr *>(&address),
                    sizeof(address)) == (ssize_t)sizeof(packet);
@@ -310,10 +326,15 @@ static bool ask_ntp(const char *server, int64_t &seconds) {
   return seconds > earliest_plausible;
 }
 
-static bool network_time(int64_t &seconds) {
-  for (const char *server : ntp_servers)
-    if (ask_ntp(server, seconds))
-      return true;
+static bool network_time(unsigned source, int64_t &seconds) {
+  for (const auto &entry : ntp_sources) {
+    if (entry.source != source)
+      continue;
+
+    for (const char *server : entry.servers)
+      if (ask_ntp(server, seconds))
+        return true;
+  }
 
   return false;
 }
@@ -329,15 +350,17 @@ static bool leave_marker(const std::string &text) {
 bool sync_clock(std::string &message) {
   std::lock_guard<std::mutex> guard(clock_mutex);
 
-  if (config_integer("datetime.source", SHELLUI_CLOCK_NETWORK) ==
-      (int)SHELLUI_CLOCK_FAKE) {
+  const unsigned source =
+      (unsigned)config_integer("datetime.source", SHELLUI_CLOCK_GOOGLE);
+
+  if (source == SHELLUI_CLOCK_FAKE) {
     message = "Fake date " SHELLUI_CLOCK_FAKE_TEXT " queued";
     return leave_marker("fake\n");
   }
 
   int64_t seconds = 0;
 
-  if (!network_time(seconds)) {
+  if (!network_time(source, seconds)) {
     message = "The time server did not answer";
     return false;
   }

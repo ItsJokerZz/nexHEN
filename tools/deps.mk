@@ -23,7 +23,8 @@ TINYXML2_DIR ?= $(DEPS_DIR)/tinyxml2
 XZ_DIR ?= $(DEPS_DIR)/xz-embedded
 MINHOOK_DIR ?= $(DEPS_DIR)/minhook
 TINYAES_DIR ?= $(DEPS_DIR)/tiny-aes
-ELFLDR_DIR ?= $(DEPS_DIR)/elfldr
+ZLIB_DIR ?= $(DEPS_DIR)/zlib
+ELFLDR_DIR ?= $(DEPS_DIR)/elfldr-nxg
 KSTUFF_DIR ?= $(DEPS_DIR)/ps4-kstuff
 NINES_DIR ?= $(DEPS_DIR)/NineS
 
@@ -41,7 +42,7 @@ XZ_CONFIG := $(XZ_DIR)/userspace
 XZ_SRC := $(XZ_DIR)/linux/lib/xz
 XZ_INC := $(XZ_DIR)/linux/include/linux $(XZ_SRC) $(XZ_CONFIG)
 
-DEPS_REQUIRED := $(PTRACE_DIR)/headers/ptrace.h $(JSON_DIR)/json.h $(TINYXML2_DIR)/tinyxml2.h $(XZ_SRC)/xz_private.h $(XZ_CONFIG)/xz_config.h $(HDE_DIR)/hde64.c $(TINYAES_DIR)/aes.c $(ELFLDR_DIR)/source/shared/elfldr.c $(ELFLDR_DIR)/source/shared/mem.c $(ELFLDR_DIR)/source/$(ELFLDR_PLATFORM)/elfldr.c $(NINES_DIR)/headers/nineS.hpp
+DEPS_REQUIRED := $(PTRACE_DIR)/headers/ptrace.h $(JSON_DIR)/json.h $(TINYXML2_DIR)/tinyxml2.h $(XZ_SRC)/xz_private.h $(XZ_CONFIG)/xz_config.h $(HDE_DIR)/hde64.c $(TINYAES_DIR)/aes.c $(ZLIB_DIR)/inflate.c $(ELFLDR_DIR)/source/shared/elfldr.c $(ELFLDR_DIR)/source/shared/mem.c $(ELFLDR_DIR)/source/$(ELFLDR_PLATFORM)/elfldr.c $(NINES_DIR)/headers/nineS.hpp
 ifeq ($(PLATFORM),PS4)
     DEPS_REQUIRED += $(KSTUFF_DIR)/Makefile
 endif
@@ -52,7 +53,7 @@ ifneq ($(DEPS_MISSING),)
 endif
 
 PTRACE_INC := $(PTRACE_DIR)/headers
-DEPS_INC := $(PTRACE_INC) $(JSON_DIR) $(TINYXML2_DIR) $(HDE_DIR) $(TINYAES_DIR) $(ELFLDR_INC) $(NINES_DIR)/headers
+DEPS_INC := $(PTRACE_INC) $(JSON_DIR) $(TINYXML2_DIR) $(HDE_DIR) $(TINYAES_DIR) $(ZLIB_DIR) $(ELFLDR_INC) $(NINES_DIR)/headers
 AES_FLAGS := -DCBC=1 -DECB=0 -DCTR=0 -DAES256=1
 
 comma := ,

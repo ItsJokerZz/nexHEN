@@ -17,6 +17,8 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "log.h"
+#include "config.h"
+#include "errors.h"
 #include "globals.h"
 
 #include <errno.h>
@@ -37,11 +39,27 @@ along with this program; see the file COPYING. If not, see
 #include <string>
 #endif
 
-#ifdef __ORBIS__
 #include <atomic>
-#endif
 
 static constexpr size_t LOG_LINE_MAX = 2048;
+static constexpr time_t DEBUG_LOGS_RECHECK = 2;
+
+static bool debug_logs_on() {
+  static std::atomic<bool> enabled{false};
+  static std::atomic<time_t> next_check{0};
+  struct timespec now;
+
+  clock_gettime(CLOCK_MONOTONIC, &now);
+
+  if (now.tv_sec >= next_check.load(std::memory_order_relaxed)) {
+    next_check.store(now.tv_sec + DEBUG_LOGS_RECHECK,
+                     std::memory_order_relaxed);
+    enabled.store(config_enabled("debug.debug_logs"),
+                  std::memory_order_relaxed);
+  }
+
+  return enabled.load(std::memory_order_relaxed);
+}
 
 static void echo_to_klog(log_level level, const char *line, size_t prefix) {
   static const char *const level_colours[] = {
@@ -61,6 +79,11 @@ void hen_log(log_level level, const char *format, ...) {
   va_list args;
 
   level = hen_log_clamp(level);
+
+  if (level == DEBUG && !debug_logs_on()) {
+    errno = saved;
+    return;
+  }
 
   va_start(args, format);
 
@@ -95,7 +118,8 @@ static void append_text(const char *text, size_t size, bool sync) {
   int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
 
   if (fd < 0) {
-    klog_printf("[Log] Cannot open %s: errno %d\n", log_path, errno);
+    klog_printf("[Log] Cannot open %s: %s\n", log_path,
+                sce_error(errno).c_str());
     return;
   }
 
@@ -272,7 +296,8 @@ static void store_line(log_level level, const char *line, size_t size) {
 
     if (!log_stream && !log_warned) {
       log_warned = true;
-      klog_printf("[Log] Could not open %s (errno %d)\n", path.c_str(), errno);
+      klog_printf("[Log] Could not open %s (%s)\n", path.c_str(),
+                  sce_error(errno).c_str());
     }
   }
 

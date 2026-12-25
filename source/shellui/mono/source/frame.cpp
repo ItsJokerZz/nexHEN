@@ -81,6 +81,7 @@ void on_render_detour(MonoObject *instance) {
     }
   } else {
     update_quick_menu();
+    run_keyboard();
 
     sync_slider_rows();
     handle_pad_buttons();
@@ -88,6 +89,8 @@ void on_render_detour(MonoObject *instance) {
     sync_footer_hints();
     sync_debug_row();
     run_clock_pass();
+    poll_update_prompt();
+    sync_progress_bars();
 
     if (debug_notice_accepted())
       open_debug_settings();
@@ -139,12 +142,6 @@ static const char *refresh_key_for_page(const std::string &id) {
   if (id == "id_cheats")
     return "cheats";
 
-  if (id == "id_payload_list")
-    return "payload_list";
-
-  if (id == "id_manager_payloads")
-    return "manager_payloads";
-
   if (id == "id_auto_payloads")
     return "auto_payloads";
 
@@ -170,6 +167,11 @@ static const char *refresh_key_for_page(const std::string &id) {
     return keyed.c_str();
   }
 
+  if (id.starts_with(kStorageFolderPage)) {
+    keyed = kStorageFolderFile + id.substr(strlen(kStorageFolderPage));
+    return keyed.c_str();
+  }
+
   return nullptr;
 }
 
@@ -192,16 +194,10 @@ std::string focused_item_id() {
   if (!manager)
     return std::string();
 
-  MonoClass *focused_class =
-      find_method_class(manager, "GetFocusedMenuItem", 0);
+  MonoRoot focused(call_method(manager, "GetFocusedMenuItem", 0));
 
-  if (!focused_class)
-    return std::string();
-
-  MonoObject *focused = Invoke<MonoObject *>(pui_img, focused_class, manager,
-                                             "GetFocusedMenuItem");
-
-  return focused ? get_property_value(focused, "Id") : std::string();
+  return focused.get() ? get_property_value(focused.get(), "Id")
+                       : std::string();
 }
 
 static bool remove_focused_queue_entry() {
@@ -354,12 +350,16 @@ void on_render_detour(MonoObject *Instance) {
 
   flush_sliders();
   run_pending_folder_edit();
+  run_keyboard();
 
   align_right_hints();
   poll_hint_buttons();
   run_pending_page_refresh();
   sync_debug_row();
   run_clock_pass();
+  pump_debug_notifications();
+  poll_update_prompt();
+  sync_progress_bars();
 
   if (debug_notice_accepted())
     open_debug_settings();

@@ -19,12 +19,16 @@ along with this program; see the file COPYING. If not, see
 
 #pragma once
 
+#include <functional>
+
 #define ARRAY_COUNT(arry) sizeof(arry) / sizeof(arry[0])
 
 void ui_notify(const char *text);
 MonoObject *show_message_dialog(MonoObject *scene, const char *title,
-                                const char *message, const char *button);
+                                const char *message, const char *button,
+                                const char *negative = nullptr);
 int message_dialog_answer(MonoObject *dialog, bool &shown);
+int alert_dialog_choice(MonoObject *dialog, bool &shown);
 
 std::string Mono_to_String(MonoString *str);
 std::string stream_to_string(MonoObject *stream);
@@ -46,6 +50,7 @@ MonoClass *find_method_class(MonoObject *instance, const char *method,
 MonoClass *find_property_class(MonoObject *instance, const char *property);
 
 MonoMethod *find_method(MonoClass *klass, const char *name, int argc);
+const char *widget_family(MonoObject *widget);
 MonoMethod *property_accessor(MonoClass *klass, const char *name, bool setter);
 
 MonoObject *invoke_managed(MonoMethod *method, void *instance,
@@ -228,3 +233,12 @@ void scale_widget(MonoObject *widget, float scale);
 bool widget_append_child(MonoObject *widget, MonoObject *child);
 
 int read_pad_buttons_down();
+
+using KeyboardDone =
+    std::function<void(bool accepted, const std::string &text)>;
+
+int foreground_user(int &user);
+void request_keyboard(const char *title, const std::string &initial,
+                      uint16_t length, int delay, bool settle,
+                      KeyboardDone done);
+void run_keyboard();

@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "hooks.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "process.h"
@@ -211,8 +212,8 @@ static bool register_original(pid_t pid, persistent_hook_t &original) {
   if (!load_registry(pid, path, records)) {
     int error = errno;
 
-    hen_log(ERROR, "[Hook] Cannot read registry for pid=%d: errno=%d", pid,
-            error);
+    hen_log(ERROR, "[Hook] Cannot read registry for pid=%d: %s", pid,
+            sce_error(error).c_str());
     errno = error;
 
     return false;
@@ -272,7 +273,8 @@ static bool register_original(pid_t pid, persistent_hook_t &original) {
   if (!write_asset(path.c_str(), bytes.data(), bytes.size(), false)) {
     int error = errno ? errno : EIO;
 
-    hen_log(ERROR, "[Hook] Cannot save %s: errno=%d", path.c_str(), error);
+    hen_log(ERROR, "[Hook] Cannot save %s: %s", path.c_str(),
+            sce_error(error).c_str());
     errno = error;
 
     return false;
@@ -316,8 +318,9 @@ uintptr_t detour_function(pid_t pid, detour_hook *hook) {
   undo_kstuff_stub(pid, hook->original.address);
 
   if (pt_copyout(pid, hook->original.address, code, MAX_HOOK_LENGTH)) {
-    hen_log(ERROR, "[Hook] Cannot read code at 0x%lx in pid=%d: errno=%d",
-            (unsigned long)hook->original.address, (int)pid, errno);
+    hen_log(ERROR, "[Hook] Cannot read code at 0x%lx in pid=%d: %s",
+            (unsigned long)hook->original.address, (int)pid,
+            sce_error(errno).c_str());
     return 0;
   }
 
@@ -463,9 +466,10 @@ int commit_detour(pid_t pid, detour_hook *hook) {
     hook->installed = 0;
 
   hen_log(ERROR,
-          "[Hook] Writing the jump at 0x%lx in pid=%d failed: errno=%d; the "
+          "[Hook] Writing the jump at 0x%lx in pid=%d failed: %s; the "
           "original bytes were %s",
-          (unsigned long)hook->original.address, (int)pid, error,
+          (unsigned long)hook->original.address, (int)pid,
+          sce_error(error).c_str(),
           hook->installed ? "not restored" : "restored");
   errno = error;
 
@@ -640,12 +644,24 @@ int record_patch(pid_t pid, uintptr_t address, size_t length,
 
 bool has_hv_bypass = false;
 
-static bool make_rwx(uint64_t addr, size_t length) {
+bool make_rwx(uint64_t addr, size_t length) {
   uint64_t page = addr & ~(PAGE_SIZE - 1);
   size_t size = ((addr + length - page + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1));
 
-  if (has_hv_bypass && sceKernelMprotect((void *)page, size, PROT_RWX) == 0)
-    return true;
+  if (has_hv_bypass) {
+    int result = sceKernelMprotect((void *)page, size, PROT_RWX);
+
+    if (result == 0)
+      return true;
+
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[HOOK] sceKernelMprotect failed at 0x%lX: %s",
+              (unsigned long)page, sce_error(result).c_str());
+    }
+  }
 
   if (kernel_mprotect(getpid(), page, size, PROT_RWX) == 0)
     return true;
@@ -676,6 +692,15 @@ static size_t emit_jump(uint8_t *out, uint64_t destination) {
 static void write_jump(uint64_t address, uint64_t destination) {
   make_rwx(address, MIN_HOOK_LENGTH);
   emit_jump((uint8_t *)address, destination);
+}
+
+static void emit_entry_jump(uint8_t *out, uint64_t destination) {
+  const uint8_t tail[] = {0x41, 0xFF, 0xE3, 0x90};
+
+  out[0] = 0x49;
+  out[1] = 0xBB;
+  memcpy(out + 2, &destination, sizeof(destination));
+  memcpy(out + 10, tail, sizeof(tail));
 }
 
 static inline size_t calc_hook_length(uint64_t address) {
@@ -979,15 +1004,303 @@ void *detour_function(uint64_t address, void *destination) {
             "anyway, the page is usually already writable",
             (unsigned long)address, has_hv_bypass);
 
-  uint8_t xo_jump[MIN_HOOK_LENGTH] = {0x49, 0xBB};
-  const uint8_t xo_tail[] = {0x41, 0xFF, 0xE3, 0x90};
-  const uint64_t xo_target = (uint64_t)destination;
+  uint8_t entry_jump[MIN_HOOK_LENGTH];
 
-  memcpy(xo_jump + 2, &xo_target, sizeof(xo_target));
-  memcpy(xo_jump + 10, xo_tail, sizeof(xo_tail));
-  memcpy((void *)address, xo_jump, sizeof(xo_jump));
+  emit_entry_jump(entry_jump, (uint64_t)destination);
+  memcpy((void *)address, entry_jump, sizeof(entry_jump));
 
   return (void *)trampoline;
+}
+
+static const uint8_t notify_stub_code[] = {
+    0x57, 0x56, 0x52, 0xff, 0x15, 0x07, 0x01, 0x00, 0x00, 0x5a, 0x5e, 0x5f,
+    0x48, 0x3d, 0x30, 0x0c, 0x00, 0x00, 0x7c, 0x67, 0x48, 0x81, 0xfa, 0x00,
+    0x00, 0x01, 0x00, 0x75, 0x5e, 0x3b, 0x3d, 0xe1, 0x00, 0x00, 0x00, 0x75,
+    0x56, 0x83, 0x3d, 0xd4, 0x00, 0x00, 0x00, 0x00, 0x74, 0x4d, 0x44, 0x8b,
+    0x05, 0xd3, 0x00, 0x00, 0x00, 0x45, 0x89, 0xc1, 0x41, 0x83, 0xe1, 0x0f,
+    0x41, 0xc1, 0xe1, 0x08, 0x4c, 0x8d, 0x1d, 0xf9, 0x00, 0x00, 0x00, 0x4d,
+    0x01, 0xcb, 0x48, 0x83, 0xc6, 0x2d, 0x31, 0xc9, 0x8a, 0x04, 0x0e, 0x41,
+    0x88, 0x04, 0x0b, 0x84, 0xc0, 0x74, 0x0f, 0xff, 0xc1, 0x81, 0xf9, 0xff,
+    0x00, 0x00, 0x00, 0x72, 0xeb, 0x41, 0xc6, 0x04, 0x0b, 0x00, 0x41, 0xff,
+    0xc0, 0x44, 0x89, 0x05, 0x94, 0x00, 0x00, 0x00, 0x48, 0xc7, 0xc0, 0xff,
+    0xff, 0xff, 0xff, 0xc3, 0xeb, 0x82, 0x72, 0x02, 0xeb, 0x8a, 0x48, 0xc7,
+    0xc0, 0xff, 0xff, 0xff, 0xff, 0xc3};
+
+static constexpr intptr_t NOTIFY_STUB_RESUME = 0x7E;
+static constexpr intptr_t READ_SYSCALL = 10;
+static constexpr intptr_t READ_SYSCALL_RETURN = 12;
+
+static void move_waiting_reader(pid_t pid, intptr_t read_address,
+                                intptr_t page, int32_t fd) {
+  uint64_t thread = 0;
+  const uint64_t proc = kernel_get_proc(pid);
+  int moved = 0;
+
+  if (!proc || kernel_copyout(proc + 0x10, &thread, sizeof(thread))) {
+    hen_log(WARN, "[Notify] The thread list of pid %d is unreadable", (int)pid);
+    return;
+  }
+
+  for (int count = 0; thread && count < 1024; ++count) {
+    int32_t tid = 0;
+    struct reg regs;
+
+    if (kernel_copyout(thread + KERNEL_OFFSET_THREAD_TD_TID, &tid,
+                       sizeof(tid)))
+      return;
+
+    if (tid > 0 && !pt_getregs(tid, &regs) && (int32_t)regs.r_rdi == fd) {
+      if (regs.r_rip != read_address + READ_SYSCALL &&
+          regs.r_rip != read_address + READ_SYSCALL_RETURN) {
+        hen_log(INFO, "[Notify] Thread %d uses fd %d at rip 0x%lX, read+%ld",
+                (int)tid, (int)fd, (unsigned long)regs.r_rip,
+                (long)(regs.r_rip - read_address));
+      } else {
+        regs.r_rip = regs.r_rip == read_address + READ_SYSCALL
+                         ? page
+                         : page + NOTIFY_STUB_RESUME;
+
+        if (pt_setregs(tid, &regs)) {
+          hen_log(WARN, "[Notify] Thread %d is still waiting in the old read",
+                  (int)tid);
+        } else {
+          hen_log(INFO, "[Notify] Thread %d now waits in the read stub",
+                  (int)tid);
+          ++moved;
+        }
+      }
+    }
+
+    if (kernel_copyout(thread + 0x10, &thread, sizeof(thread)))
+      break;
+  }
+
+  if (!moved)
+    hen_log(INFO, "[Notify] No thread of pid %d was waiting in read", (int)pid);
+}
+
+static_assert(offsetof(notify_stub_state, fd) == 0x04);
+static_assert(offsetof(notify_stub_state, head) == 0x08);
+static_assert(offsetof(notify_stub_state, read_fn) == 0x10);
+static_assert(offsetof(notify_stub_state, ring) == 0x40);
+
+static constexpr size_t NOTIFY_STUB_SIZE = 2 * PAGE_SIZE;
+static constexpr intptr_t NOTIFY_STUB_SCRATCH = 0x1800;
+static const char notify_stub_magic[8] = {'n', 'x', 'N', 'o', 't', 'i', 'f', 'y'};
+
+static_assert(NOTIFY_STUB_STATE + sizeof(notify_stub_state) <=
+              (size_t)NOTIFY_STUB_SCRATCH);
+
+static int copy_memory(pid_t pid, bool write, intptr_t address, void *buffer,
+                       size_t length) {
+  if (pid != getpid())
+    return write ? pt_copyin(pid, buffer, address, length)
+                 : pt_copyout(pid, address, buffer, length);
+
+  if (write)
+    memcpy((void *)address, buffer, length);
+  else
+    memcpy(buffer, (const void *)address, length);
+
+  return 0;
+}
+
+static intptr_t saved_notify_stub(pid_t pid) {
+  FILE *file = fopen(SYS_TMP "notify_stub", "r");
+
+  if (!file)
+    return 0;
+
+  int owner = 0;
+  unsigned long page = 0;
+  const bool read = fscanf(file, "%d %lx", &owner, &page) == 2;
+
+  fclose(file);
+
+  if (!read || owner != (int)pid || !page)
+    return 0;
+
+  uint8_t code[sizeof(notify_stub_code)];
+  char magic[sizeof(notify_stub_magic)];
+
+  if (copy_memory(pid, false, (intptr_t)page, code, sizeof(code)) ||
+      copy_memory(pid, false,
+                  (intptr_t)page + NOTIFY_STUB_STATE +
+                      offsetof(notify_stub_state, magic),
+                  magic, sizeof(magic)) ||
+      memcmp(code, notify_stub_code, sizeof(code)) ||
+      memcmp(magic, notify_stub_magic, sizeof(magic)))
+    return 0;
+
+  return (intptr_t)page;
+}
+
+static int notification_fd(pid_t pid, intptr_t scratch) {
+  struct stat device {};
+
+  if (stat("/dev/notification0", &device) != 0)
+    return -1;
+
+  intptr_t remote_fstat = 0;
+
+  if (pid != getpid() &&
+      !(remote_fstat = find_symbol(pid,
+                                   {"libkernel_sys.sprx", "libkernel.sprx",
+                                    "libkernel_web.sprx"},
+                                   "fstat")))
+    return -1;
+
+  for (int fd = 0; fd < 1024; ++fd) {
+    struct stat info {};
+
+    if (!remote_fstat) {
+      if (fstat(fd, &info) != 0)
+        continue;
+    } else {
+      const uint64_t args[6] = {(uint64_t)fd, (uint64_t)scratch};
+      intptr_t result = -1;
+
+      if (pt_call(pid, remote_fstat, args, &result) || result != 0 ||
+          pt_copyout(pid, scratch, &info, sizeof(info)))
+        continue;
+    }
+
+    if (S_ISCHR(info.st_mode) && info.st_rdev == device.st_rdev)
+      return fd;
+  }
+
+  return -1;
+}
+
+static bool hook_entry(pid_t pid, intptr_t address, intptr_t destination) {
+  uint8_t current[MIN_HOOK_LENGTH], entry_jump[MIN_HOOK_LENGTH];
+
+  emit_entry_jump(entry_jump, (uint64_t)destination);
+
+  if (pid == getpid() ? !make_rwx((uint64_t)address, sizeof(entry_jump))
+                      : kernel_mprotect(pid,
+                                        address & ~(intptr_t)(PAGE_SIZE - 1),
+                                        2 * PAGE_SIZE, PROT_RWX) != 0) {
+    hen_log(ERROR, "[Notify] read at 0x%lX cannot be made writable in pid %d",
+            (unsigned long)address, (int)pid);
+    return false;
+  }
+
+  if (!copy_memory(pid, false, address, current, sizeof(current)) &&
+      !memcmp(current, entry_jump, sizeof(entry_jump)))
+    return true;
+
+  if (copy_memory(pid, true, address, entry_jump, sizeof(entry_jump))) {
+    hen_log(ERROR, "[Notify] Could not write the read hook in pid %d: %s",
+            (int)pid, sce_error(errno).c_str());
+    return false;
+  }
+
+  return true;
+}
+
+intptr_t install_notify_stub(pid_t pid, bool hide) {
+  const bool local = pid == getpid();
+  const intptr_t read_address = find_symbol(
+      pid, {"libkernel_sys.sprx", "libkernel.sprx", "libkernel_web.sprx"},
+      "read");
+  const intptr_t raw_read_address = find_symbol(
+      pid, {"libkernel_sys.sprx", "libkernel.sprx", "libkernel_web.sprx"},
+      "_read");
+
+  if (!read_address || !raw_read_address ||
+      read_address == raw_read_address) {
+    hen_log(ERROR, "[Notify] read 0x%lX and _read 0x%lX are unusable in pid %d",
+            (unsigned long)read_address, (unsigned long)raw_read_address,
+            (int)pid);
+    return 0;
+  }
+
+  if (!local && pt_attach(pid)) {
+    hen_log(ERROR, "[Notify] Could not attach to pid %d", (int)pid);
+    return 0;
+  }
+
+  intptr_t page = saved_notify_stub(pid);
+  const bool fresh = !page;
+  bool ready = true;
+
+  if (fresh) {
+    page = local ? (intptr_t)mmap(nullptr, NOTIFY_STUB_SIZE,
+                                  PROT_READ | PROT_WRITE,
+                                  MAP_ANON | MAP_PRIVATE, -1, 0)
+                 : pt_mmap(pid, 0, NOTIFY_STUB_SIZE, PROT_READ | PROT_WRITE,
+                           MAP_ANON | MAP_PRIVATE, -1, 0);
+
+    ready = page != (intptr_t)MAP_FAILED && page != 0 &&
+            (local ? make_rwx((uint64_t)page, NOTIFY_STUB_SIZE)
+                   : kernel_mprotect(pid, page, NOTIFY_STUB_SIZE, PROT_RWX) ==
+                         0);
+
+    if (!ready)
+      hen_log(ERROR, "[Notify] No executable page for the read stub in pid %d",
+              (int)pid);
+  }
+
+  int32_t fd = -1;
+
+  if (ready) {
+    const intptr_t state = page + NOTIFY_STUB_STATE;
+    fd = notification_fd(pid, page + NOTIFY_STUB_SCRATCH);
+    int32_t hidden = hide ? 1 : 0;
+
+    if (fresh) {
+      notify_stub_state header{};
+
+      header.hide = hidden;
+      header.fd = fd;
+      header.read_fn = (uint64_t)raw_read_address;
+      memcpy(header.magic, notify_stub_magic, sizeof(header.magic));
+
+      ready = !copy_memory(pid, true, state, &header,
+                           offsetof(notify_stub_state, ring)) &&
+              !copy_memory(pid, true, page, (void *)notify_stub_code,
+                           sizeof(notify_stub_code));
+
+      if (!ready)
+        hen_log(ERROR, "[Notify] Could not write the read stub in pid %d: %s",
+                (int)pid, sce_error(errno).c_str());
+
+      if (ready) {
+        if (FILE *file = fopen(SYS_TMP "notify_stub", "w")) {
+          fprintf(file, "%d %lx\n", (int)pid, (unsigned long)page);
+          fclose(file);
+        }
+      }
+    } else {
+      ready = !copy_memory(pid, true, state + offsetof(notify_stub_state, fd),
+                           &fd, sizeof(fd)) &&
+              !copy_memory(pid, true,
+                           state + offsetof(notify_stub_state, hide), &hidden,
+                           sizeof(hidden));
+    }
+
+    if (fd < 0)
+      hen_log(WARN, "[Notify] /dev/notification0 is not open in pid %d",
+              (int)pid);
+  }
+
+  if (ready)
+    ready = hook_entry(pid, read_address, page);
+
+  if (ready && !local && fd >= 0)
+    move_waiting_reader(pid, raw_read_address, page, fd);
+
+  if (!local)
+    pt_detach(pid, 0);
+
+  if (!ready) {
+    hen_log(ERROR, "[Notify] The read stub could not be set up in pid %d",
+            (int)pid);
+    return 0;
+  }
+
+  return page;
 }
 
 #endif

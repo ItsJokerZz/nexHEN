@@ -301,6 +301,60 @@ std::vector<payload_entry> payload_entries() {
   return entries;
 }
 
+void replace_old_payloads() {
+  static const char *const services[] = {"elfldr", "ftpsrv", "klogsrv",
+                                         "websrv", "shsrv",  "gdbsrv"};
+  std::vector<payload_entry> entries = payload_entries();
+  const std::string console = PLATFORM_TAG;
+  bool listed = false;
+
+  for (const char *folder : {PAYLOAD_DIR, DATA_DIR "payloads/"})
+    for (const char *service : services)
+      for (const char *extension : {".elf", ".bin"}) {
+        const std::string old_name =
+            std::string(service) + "-" + console + extension;
+        const std::string old_path = folder + old_name;
+
+        if (!path_exists(old_path.c_str()))
+          continue;
+
+        std::string new_name = std::string(service) + "_nxg" + extension;
+
+        if (!path_exists((SERVICES_DIR + new_name).c_str()))
+          new_name = std::string(service) + "_nxg.elf";
+
+        const std::string asset = SERVICES_DIR + new_name;
+        std::vector<uint8_t> data;
+
+        if (!read_payload(asset.c_str(), data) ||
+            !write_asset((folder + new_name).c_str(), data.data(),
+                         data.size())) {
+          hen_log(WARN, "[Boot] Could not replace %s with %s", old_path.c_str(),
+                  new_name.c_str());
+          continue;
+        }
+
+        unlink(old_path.c_str());
+        hen_log(INFO, "[Boot] Replaced %s with %s", old_path.c_str(),
+                new_name.c_str());
+
+        if (payload_entry *entry = find_entry(entries, old_name)) {
+          entry->name = new_name;
+          listed = true;
+        }
+      }
+
+  if (listed)
+    save_payloads(entries);
+
+  for (const service_definition &service : service_payloads)
+    if (!unlink((std::string(ASSETS_DIR) + service.file).c_str()))
+      hen_log(INFO, "[Boot] Removed the old %s%s", ASSETS_DIR, service.file);
+
+  if (!unlink(ASSETS_DIR "elfldr.bin"))
+    hen_log(INFO, "[Boot] Removed the old " ASSETS_DIR "elfldr.bin");
+}
+
 bool save_order(const std::vector<std::string> &names) {
   std::vector<payload_entry> current = payload_entries();
   std::vector<payload_entry> ordered;

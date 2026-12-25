@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #ifdef __ORBIS__
 
 #include "config.h"
+#include "errors.h"
 #include "ipc.h"
 #include "log.h"
 #include "sdk_defs.h"
@@ -56,7 +57,12 @@ void notify_line(const char *text) {
   nexhen_notification request{};
 
   prepare_notification(&request, text);
-  api->notify_fn(0, &request, sizeof(request), 0);
+
+  int result = api->notify_fn(0, &request, sizeof(request), 0);
+
+  if (result)
+    hen_log(WARN, "[ShellUI] sceKernelSendNotificationRequest failed: %s",
+            sce_error(result).c_str());
 }
 
 static bool first_load_since_boot() {
@@ -77,7 +83,8 @@ static void notify_loaded(const char *message) {
   prepare_notification(&request, message);
   api->notification_result = api->notify_fn(0, &request, sizeof(request), 0);
   if (api->notification_result)
-    hen_log(FAIL, "[ShellUI] Notification failed");
+    hen_log(FAIL, "[ShellUI] Notification failed: %s",
+            sce_error(api->notification_result).c_str());
 }
 
 void *shellui_worker(void *argument) {

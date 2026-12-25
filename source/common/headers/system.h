@@ -102,11 +102,16 @@ void block_updates();
 
 bool path_exists(const char *path);
 bool touch_file(const char *path);
+int lock_file(const char *path);
 size_t fsize(const char *path);
 uint64_t fnv_hash(const void *data, size_t size);
 bool list_dir(const std::string &path, std::vector<std::string> &names);
+std::vector<std::string> storage_folders(const char *name);
+std::vector<std::string> storage_files(const char *name, int depth);
 std::string read_text_file(const std::string &path);
+void grow_system_tmp();
 std::string sfo_text(const std::string &sfo, const char *wanted);
+std::string json_value(const std::string &json, const char *key);
 bool write_asset(const char *path, const uint8_t *data, size_t size,
                  bool durable = true);
 
@@ -130,6 +135,10 @@ int connect_local(int port, int seconds = 0);
 int listen_on(uint32_t host, int port, int backlog = 4,
               bool reuse_port = false);
 bool port_open(int port);
+
+#ifdef __ORBIS__
+bool goldhen_loaded();
+#endif
 
 #ifdef __PROSPERO__
 

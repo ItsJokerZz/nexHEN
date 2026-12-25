@@ -17,7 +17,9 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "config.h"
+#include "errors.h"
 #include "log.h"
+#include "process.h"
 #include "sdk_defs.h"
 #include "shellui.h"
 #include "system.h"
@@ -116,8 +118,17 @@ std::string net_text(int code) {
 
   int result = api->net_info ? api->net_info(code, &info) : -1;
 
-  if (result)
+  if (result) {
+    static bool reported = false;
+
+    if (api->net_info && !reported) {
+      reported = true;
+      hen_log(WARN, "[Overlay] sceNetCtlGetInfo(%d) failed: %s", code,
+              sce_error(result).c_str());
+    }
+
     return wants_address ? outbound_address() : "";
+  }
 
   info.bytes[sizeof(info.bytes) - 1] = 0;
 
@@ -134,9 +145,19 @@ std::string net_text(int code) {
 #endif
 #ifdef __PROSPERO__
   SceNetCtlInfo info{};
+  int result = sceNetCtlGetInfo(code, &info);
 
-  if (sceNetCtlGetInfo(code, &info) < 0)
+  if (result < 0) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[Overlay] sceNetCtlGetInfo(%d) failed: %s", code,
+              sce_error(result).c_str());
+    }
+
     return "";
+  }
 
   const char *text = (const char *)info._pad;
 
@@ -146,10 +167,20 @@ std::string net_text(int code) {
 
 std::string system_name_text() {
   char name[65]{};
+  int result = sceSystemServiceParamGetString(
+      SYSTEM_SERVICE_PARAM_ID_SYSTEM_NAME, name, sizeof(name));
 
-  if (sceSystemServiceParamGetString(SYSTEM_SERVICE_PARAM_ID_SYSTEM_NAME, name,
-                                     sizeof(name)) != 0)
+  if (result != 0) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[Overlay] sceSystemServiceParamGetString failed: %s",
+              sce_error(result).c_str());
+    }
+
     return "";
+  }
 
   return std::string(name, strnlen(name, sizeof(name) - 1));
 }
@@ -674,12 +705,14 @@ unsigned fit_text_size(unsigned wanted, uint64_t options, float screen_height) {
 void sample_overlay(time_t now) {
   static int last_app = 0;
   static time_t started = 0;
+  static pid_t game_process = 0;
 
   int app = running_app();
 
   if (app != last_app) {
     last_app = app;
     started = now;
+    game_process = app > 0 ? front_app().process_id : 0;
   }
 
   uint64_t options = overlay_settings().options;
@@ -731,16 +764,20 @@ void sample_overlay(time_t now) {
       snprintf(next.value[kAverage], kReadingSize, "%.0f%%", load.average);
   }
 
-  int vm = 0;
+  int vm = 0, game_mb = 0;
 
-  if (options & (SHELLUI_OPTION_RAM | SHELLUI_OPTION_VRAM))
+  if (options & (SHELLUI_OPTION_RAM | SHELLUI_OPTION_VRAM)) {
     vm = game_vm();
+    game_mb = game_memory_mb(game_process);
+  }
 
   if (options & SHELLUI_OPTION_RAM)
-    write_memory(next.value[kRam], vm, 1, overlay_ram_choice(options));
+    write_memory(next.value[kRam], vm, 1, overlay_ram_choice(options),
+                 game_mb);
 
   if (options & SHELLUI_OPTION_VRAM)
-    write_memory(next.value[kVram], vm, 2, overlay_vram_choice(options));
+    write_memory(next.value[kVram], vm, 2, overlay_vram_choice(options),
+                 game_mb);
 
   if (options & SHELLUI_OPTION_IP) {
     std::string address = net_text(NET_CTL_INFO_IP_ADDRESS);
@@ -883,8 +920,8 @@ float safe_area_ratio() {
     memcpy(seen, now_seen, sizeof(seen));
     hen_log(INFO,
             "[Overlay] Display area is now %.0f%% of the screen (layout %.3f, "
-            "system %.3f status 0x%08x)",
-            read * 100.0f, layout, system, status);
+            "system %.3f status %s)",
+            read * 100.0f, layout, system, sce_error(status).c_str());
   }
 
   ratio = read;

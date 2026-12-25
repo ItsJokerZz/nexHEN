@@ -22,7 +22,14 @@ along with this program; see the file COPYING. If not, see
   var LABEL_DIGITS = 9;
   var SPACE = "game";
   var SPACES = ["game", "media"];
-  var HIDDEN = {NPXS40047: true, NPXS40056: true};
+  var HIDDEN = {NPXS40056: true};
+  var PSN_TILES = {
+    NPXS40037: true,
+    NPXS40047: true,
+    NPXS40053: true,
+    NPXS40063: true,
+    NPXS40305: true
+  };
   var LIBRARY_TITLES = {game: "NPXS40071", media: "NPXS40139"};
   var LIBRARY_SCHEME = "pslibraryhub:";
   var LIBRARY_HUB = "pslibraryhub:main?space=";
@@ -61,6 +68,11 @@ along with this program; see the file COPYING. If not, see
       NX.log("folders", text);
   }
 
+  function debug(text) {
+    if (NX)
+      NX.trace("folders", text);
+  }
+
   if (!NX) {
     return;
   }
@@ -87,6 +99,8 @@ along with this program; see the file COPYING. If not, see
   }
 
   var folders = readFolders(g.__nexhenFolders);
+  var names = NX.titleNames();
+  var renamed = {};
   var instance = g.__nexhenInstance || 0;
   var version = g.__nexhenFoldersVersion || 0;
   var versionAtom = null;
@@ -119,11 +133,16 @@ along with this program; see the file COPYING. If not, see
     return typeof id === "string" && id.indexOf(FOLDER_PREFIX) === 0;
   }
 
+  function isHidden(tile) {
+    return !!tile && (HIDDEN[tile.titleId] === true ||
+                      (!!g.__nexhenHidePsn && PSN_TILES[tile.titleId] === true));
+  }
+
   function hide(list) {
     var out = null;
 
     for (var i = 0; i < list.length; i++)
-      if (list[i] && HIDDEN[list[i].titleId]) {
+      if (isHidden(list[i])) {
         if (!out)
           out = list.slice(0, i);
       } else if (out) {
@@ -216,7 +235,7 @@ along with this program; see the file COPYING. If not, see
               " row: " + tile);
 
     if (hub !== (libraryHubs[space] || LIBRARY_HUB + space))
-      log("library hub " + hub);
+      debug("library hub " + hub);
 
     libraryHubs[space] = hub;
   }
@@ -226,8 +245,7 @@ along with this program; see the file COPYING. If not, see
     var join = base.indexOf("?") === -1 ? "?" : "&";
 
     return base + join + "nexhenFolder=" +
-           encodeURIComponent(folders[index].name) + "&nexhenTitles=" +
-           folders[index].titles.join(",");
+           encodeURIComponent(folders[index].name);
   }
 
   function folderTile(index, members, template, space) {
@@ -274,6 +292,36 @@ along with this program; see the file COPYING. If not, see
     return null;
   }
 
+  function renameTiles(list) {
+    if (!names || !list)
+      return list;
+
+    var out = [];
+
+    for (var i = 0; i < list.length; i++) {
+      var tile = list[i];
+      var name = tile && !isFolder(tile.id) && NX.has(names, tile.titleId)
+                     ? names[tile.titleId] : null;
+
+      if (name && tile.experienceName !== name) {
+        var cached = renamed[tile.id];
+
+        if (!cached || cached.from !== tile || cached.name !== name) {
+          var copy = NX.copy(tile);
+
+          copy.experienceName = name;
+          cached = renamed[tile.id] = {from: tile, name: name, tile: copy};
+        }
+
+        tile = cached.tile;
+      }
+
+      out.push(tile);
+    }
+
+    return out;
+  }
+
   function fold(source, space) {
     for (var i = 0; source && i < source.length; i++) {
       if (!source[i]) {
@@ -282,10 +330,23 @@ along with this program; see the file COPYING. If not, see
       }
     }
 
-    var out = foldList(source, space);
+    var out;
+
+    try {
+      out = renameTiles(foldList(source, space));
+    } catch (e) {
+      delete foldedLists[space];
+      log(space + " row could not be folded, showing it unchanged: " + e);
+      return source;
+    }
 
     if (out && out.length) {
+      var before = focusLost(space, out) ? snapshotIds() : null;
+
       foldedLists[space] = out;
+
+      if (before)
+        refocusLater(before);
 
       if (space === SPACE)
         nudgeHome();
@@ -304,18 +365,18 @@ along with this program; see the file COPYING. If not, see
     homeNudged = true;
     g.setTimeout(function () {
       if (lastFocus) {
-        log("home already focused, no nudge needed");
+        debug("home already focused, no nudge needed");
         return;
       }
 
       if (!focusDefault) {
-        log("home nudge skipped, space focus unavailable");
+        debug("home nudge skipped, space focus unavailable");
         return;
       }
 
       try {
         focusDefault(SPACE);
-        log("home nudged to the " + SPACE + " space");
+        debug("home nudged to the " + SPACE + " space");
       } catch (e) {
         log("nudging the home failed: " + e);
       }
@@ -410,6 +471,28 @@ along with this program; see the file COPYING. If not, see
     return "";
   }
 
+  function keptFolder(args) {
+    var id = args.selectedExperienceId;
+    var experiences = args.experiences;
+
+    if (!isFolder(id) || !Array.isArray(experiences))
+      return "";
+
+    for (var i = 0; i < experiences.length; i++)
+      if (experiences[i] && experiences[i].id === id)
+        return "";
+
+    for (var space in foldedLists)
+      for (var j = 0; j < foldedLists[space].length; j++)
+        if (foldedLists[space][j] && foldedLists[space][j].id === id) {
+          trace("keep|" + id, "focus kept on folder " + id +
+                                  " while its row was rewritten");
+          return id;
+        }
+
+    return "";
+  }
+
   function foldedSelection(args) {
     var experiences = args.experiences;
 
@@ -487,12 +570,17 @@ along with this program; see the file COPYING. If not, see
 
         for (var i = 0; i < args.experiences.length; i++)
           if (args.experiences[i] && args.experiences[i].id === id) {
-            log("space focus moved to new folder " + id);
+            debug("space focus moved to " + id);
             return id;
           }
 
-        log("new folder " + id + " is not in the experiences yet");
+        debug(id + " is not in the experiences yet");
       }
+
+      var kept = args && keptFolder(args);
+
+      if (kept)
+        return kept;
 
       var folded = args && foldedSelection(args);
 
@@ -552,6 +640,35 @@ along with this program; see the file COPYING. If not, see
     return true;
   }
 
+  var refocusPending = false;
+
+  function hasTile(list, id) {
+    for (var i = 0; list && i < list.length; i++)
+      if (list[i] && list[i].id === id)
+        return true;
+
+    return false;
+  }
+
+  function focusLost(space, out) {
+    var id = lastFocus && lastFocus.item && lastFocus.item.id;
+
+    return !!id && hasTile(foldedLists[space], id) && !hasTile(out, id);
+  }
+
+  function refocusLater(before) {
+    if (refocusPending || typeof g.setTimeout !== "function")
+      return;
+
+    refocusPending = true;
+    debug("focused tile " + lastFocus.item.id + " left the row");
+
+    g.setTimeout(function () {
+      refocusPending = false;
+      refocusHub(before);
+    }, REFOCUS_DELAY);
+  }
+
   function snapshotIds() {
     var out = {};
 
@@ -590,7 +707,7 @@ along with this program; see the file COPYING. If not, see
       }
 
       focusDefault(space);
-      log("space focus restored for " + space);
+      debug("space focus restored for " + space);
     } catch (e) {
       log("restoring the space focus failed: " + e);
     }
@@ -600,7 +717,7 @@ along with this program; see the file COPYING. If not, see
     if (resetVertical) {
       try {
         resetVertical();
-        log("home layout reset");
+        debug("home layout reset");
       } catch (e) {
         log("resetting the home layout failed: " + e);
       }
@@ -617,28 +734,26 @@ along with this program; see the file COPYING. If not, see
         space = s;
 
     var created = createdFolder(before);
-
-    restoreSpace(space, created);
-
-    if (created)
-      return;
-
     var list = foldedLists[space];
+    var index = -1;
 
-    if (!list || !list.length)
+    if (!created && list && list.length) {
+      index = list.findIndex(function(tile) {
+        return tile && tile.id === previous.item.id;
+      });
+
+      if (index < 0)
+        index = Math.max(0, Math.min(previous.index, list.length - 1));
+    }
+
+    var item = index >= 0 ? list[index] : null;
+
+    restoreSpace(space, created || (item ? {space: space, id: item.id} : null));
+
+    if (created || !item || (item === previous.item && index === previous.index))
       return;
 
-    var index = list.findIndex(function(tile) {
-      return tile && tile.id === previous.item.id;
-    });
-    if (index < 0)
-      index = Math.max(0, Math.min(previous.index, list.length - 1));
-    var item = list[index];
-
-    if (!item || (item === previous.item && index === previous.index))
-      return;
-
-    log("focus moved from " + previous.item.id + " to " + item.id +
+    debug("focus moved from " + previous.item.id + " to " + item.id +
         " at tile " + index);
 
     lastFocus = {item: item, index: index};
@@ -662,7 +777,7 @@ along with this program; see the file COPYING. If not, see
     });
 
     tileLimit = found.length ? found[0].exports.DEFAULT_MAX_TILES : TILE_LIMIT;
-    log("home row holds " + tileLimit + " tile(s)" +
+    debug("home row holds " + tileLimit + " tile(s)" +
         (found.length ? " (module " + found[0].id + ")" : " (default)"));
 
     return tileLimit;
@@ -776,11 +891,15 @@ along with this program; see the file COPYING. If not, see
 
     var list = hide(source);
 
-    hiddenFirst[space] = !!(source[0] && HIDDEN[source[0].titleId]);
+    hiddenFirst[space] = isHidden(source[0]);
 
     remember(list, space);
 
     if (!folders.length) {
+      if (surplus[space])
+        list = fitRow(list.slice(), space,
+                      Math.max(homeTileLimit(), source.length - surplus[space]));
+
       trace("fold|" + space, space + " row: " + list.length +
                                  " tile(s), no folders saved");
       return list;
@@ -788,7 +907,7 @@ along with this program; see the file COPYING. If not, see
 
     if (!rowLogged[space]) {
       rowLogged[space] = true;
-      log(space + " row " + describe(list));
+      debug(space + " row " + describe(list));
     }
 
     findLibraryHub(list, space);
@@ -909,7 +1028,7 @@ along with this program; see the file COPYING. If not, see
     var probe = original({spaceId: SPACE});
 
     if (!probe || String(probe.key).indexOf(HAUL.key) !== 0) {
-      log("module " + HAUL.list + " is not the tile list, skipped");
+      debug("module " + HAUL.list + " is not the tile list, skipped");
       return false;
     }
 
@@ -964,7 +1083,7 @@ along with this program; see the file COPYING. If not, see
       return true;
 
     if (typeof original !== "function") {
-      log("module " + id + " has no default function, skipped");
+      debug("module " + id + " has no default function, skipped");
       return false;
     }
 
@@ -972,7 +1091,7 @@ along with this program; see the file COPYING. If not, see
 
     if (!jotai || typeof jotai.atom !== "function" || !probe ||
         !Array.isArray(probe.init) || typeof probe.write !== "function") {
-      log("module " + id + " is not the tile list, skipped: atom maker " +
+      debug("module " + id + " is not the tile list, skipped: atom maker " +
           typeof (jotai && jotai.atom) + ", probe " +
           (probe && typeof probe === "object" ? NX.names(probe).join(",")
                                               : NX.show(probe, 80)));
@@ -1046,6 +1165,8 @@ along with this program; see the file COPYING. If not, see
 
   var labelStyled = false;
   var labelStyle = null;
+  var labelStyles = [];
+  var nativeUi = null;
   var labelDrawn = false;
   var labelGate = null;
   var labelFades = [];
@@ -1053,6 +1174,24 @@ along with this program; see the file COPYING. If not, see
   function isNative(exports) {
     return NX.has(exports, "Text") && NX.has(exports, "View") &&
            NX.has(exports, "StyleSheet") && NX.has(exports, "Animated");
+  }
+
+  function nativeModule() {
+    if (nativeUi)
+      return nativeUi;
+
+    var first = requireQuiet(1);
+
+    if (first && isNative(first)) {
+      nativeUi = first;
+      return nativeUi;
+    }
+
+    var found = NX.modules(isNative).concat(NX.modules(isNative, true));
+
+    nativeUi = found.length ? found[0].exports : null;
+
+    return nativeUi;
   }
 
   function isLabelSwitch(exports) {
@@ -1085,7 +1224,7 @@ along with this program; see the file COPYING. If not, see
     } catch (e) {}
 
     labelFades.push({styles: styles, fade: fade});
-    log("title ID label " + (fade ? "fades" : "stays") + " when the hub opens");
+    debug("title ID label " + (fade ? "fades" : "stays") + " when the hub opens");
 
     return fade;
   }
@@ -1097,19 +1236,62 @@ along with this program; see the file COPYING. If not, see
                ? id + "  v" + versions[id] : id;
   }
 
-  function labelGateFor(React, native) {
-    if (labelGate)
-      return labelGate;
+  function isJotaiLabelSwitch(exports) {
+    var atom = exports.default;
+
+    return atom && typeof atom.read === "function" &&
+           String(atom.read).indexOf("isHomeTitleIdDisplayEnabled") !== -1;
+  }
+
+  function hasAtomValue(exports) {
+    return typeof exports.useAtomValue === "function";
+  }
+
+  function savedSwitch() {
+    return !!g.__nexhenTitleIds;
+  }
+
+  function labelSwitchReader() {
+    if (!access.haul)
+      return savedSwitch;
 
     var recoil = access.require(4);
     var found = NX.modules(isLabelSwitch);
 
-    if (!recoil || typeof recoil.useRecoilValueLoadable !== "function" ||
-        !found.length)
-      return null;
+    if (recoil && typeof recoil.useRecoilValueLoadable === "function" &&
+        found.length) {
+      var recoilShown = found[0].exports.default;
 
-    var shown = found[0].exports.default;
-    var sizes = (access.require(5) || {}).FontSizePS;
+      return function () {
+        var state = recoil.useRecoilValueLoadable(recoilShown);
+
+        return state.state === "hasValue" && !!state.contents;
+      };
+    }
+
+    var jotai = NX.modules(hasAtomValue);
+    var switches = NX.modules(isJotaiLabelSwitch);
+
+    if (!jotai.length || !switches.length)
+      return savedSwitch;
+
+    var useAtomValue = jotai[0].exports.useAtomValue;
+    var jotaiShown = switches[0].exports.default;
+    var reader = function () {
+      return !!useAtomValue(jotaiShown);
+    };
+
+    reader.suspends = true;
+
+    return reader;
+  }
+
+  function labelGateFor(React, native) {
+    if (labelGate)
+      return labelGate;
+
+    var shown = labelSwitchReader();
+    var sizes = (requireQuiet(5) || {}).FontSizePS || native.FontSizePS;
     var text = {
       color: "#ffffff",
       fontSize: sizes && typeof sizes.SizeSmall === "number" ? sizes.SizeSmall
@@ -1118,17 +1300,15 @@ along with this program; see the file COPYING. If not, see
       textAlign: "center"
     };
 
-    log("title ID label font size " + text.fontSize);
+    debug("title ID label font size " + text.fontSize);
 
-    labelGate = function (props) {
-      var state = recoil.useRecoilValueLoadable(shown);
-
-      if (state.state !== "hasValue" || !state.contents)
+    var label = function (props) {
+      if (!shown())
         return null;
 
       if (!labelDrawn) {
         labelDrawn = true;
-        log("title ID drawn under the focused tile, first " + props.id);
+        debug("title ID drawn under the focused tile, first " + props.id);
       }
 
       return React.createElement(
@@ -1138,21 +1318,25 @@ along with this program; see the file COPYING. If not, see
                               labelText(props.id)));
     };
 
+    labelGate = shown.suspends
+                    ? function (props) {
+                        return React.createElement(
+                            React.Suspense, {fallback: null},
+                            React.createElement(label, props));
+                      }
+                    : label;
+
     return labelGate;
   }
 
   function stripLabel(React, create, props, made) {
-    var native = access.require(1);
+    var native = nativeModule();
     var id = labelFor(props.experience);
 
-    if (!native || !isNative(native) || !id)
+    if (!native || !id)
       return made;
 
     var Gate = labelGateFor(React, native);
-
-    if (!Gate)
-      return made;
-
     var key = made && made.key !== null && made.key !== undefined
                   ? made.key : "nexhen-" + props.index;
 
@@ -1207,8 +1391,7 @@ along with this program; see the file COPYING. If not, see
 
       var made = create.apply(this, args);
 
-      if (!props || !props.animatedStyles || !props.experience ||
-          typeof props.index !== "number")
+      if (!props || !isTileTitle(props))
         return made;
 
       try {
@@ -1240,11 +1423,36 @@ along with this program; see the file COPYING. If not, see
            NX.has(styles, "image");
   }
 
+  function isTitleStyle(exports) {
+    var styles = exports.default;
+
+    return styles && typeof styles === "object" &&
+           NX.has(styles, "experienceTitleContainer");
+  }
+
+  function isTileTitle(props) {
+    return props.animatedStyles && props.experience &&
+           typeof props.index === "number";
+  }
+
+  function moveLabels() {
+    var React = NX.react();
+
+    if (!React || !nativeModule() || !NX.modules(isTitleStyle).length)
+      return false;
+
+    return NX.finishElements(function (type, props, made) {
+      return isTileTitle(props)
+                 ? stripLabel(React, React.createElement, props, made) : made;
+    });
+  }
+
   function styleLabel() {
     if (labelStyled)
       return true;
 
     var found = NX.modules(isTileStyle);
+    var moved = !access.haul && found.length > 0 && moveLabels();
 
     for (var i = 0; i < found.length; i++) {
       var styles = found[i].exports.default;
@@ -1252,9 +1460,21 @@ along with this program; see the file COPYING. If not, see
       if (access.haul) {
         labelStyle = styles.titleId;
         labelStyled = plateLabels();
-        log(labelStyled ? "title ID label moved under the tile, module " +
+        debug(labelStyled ? "title ID label moved under the tile, module " +
                               found[i].id
                         : "title ID label could not hook elements");
+
+        continue;
+      }
+
+      if (moved) {
+        labelStyles.push(styles.titleId);
+
+        if (styles.titleIdBackgroundColor)
+          labelStyles.push(styles.titleIdBackgroundColor);
+
+        labelStyled = true;
+        debug("title ID label moved under the tile, module " + found[i].id);
 
         continue;
       }
@@ -1265,9 +1485,9 @@ along with this program; see the file COPYING. If not, see
 
       if (styles.titleId && styles.titleId[1] === LABEL_BACK) {
         labelStyled = true;
-        log("title ID background added in module " + found[i].id);
+        debug("title ID background added in module " + found[i].id);
       } else {
-        log("title ID style in module " + found[i].id +
+        debug("title ID style in module " + found[i].id +
             " could not be replaced");
       }
     }
@@ -1280,7 +1500,7 @@ along with this program; see the file COPYING. If not, see
       return;
 
     if (left <= 0 || typeof g.setTimeout !== "function") {
-      log("title ID style not found, labels keep no background");
+      debug("title ID style not found, labels keep no background");
       return;
     }
 
@@ -1324,6 +1544,10 @@ along with this program; see the file COPYING. If not, see
   var HIDDEN_MENU = {MENU_ID_ADD_TO_PLAYLIST_MENU: true};
 
   function labelElement(type, props) {
+    if (props.style && labelStyles.indexOf(props.style) !== -1 &&
+        savedSwitch())
+      return NX.DROP;
+
     var plain = untagged(props);
 
     if (plain)
@@ -1405,23 +1629,23 @@ along with this program; see the file COPYING. If not, see
 
         if (id === HAUL.image && listPatched && !imagePatched) {
           imagePatched = patchImage(entry.exports);
-          log("tile image " + (imagePatched ? "patched" : "not patched"));
+          debug("tile image " + (imagePatched ? "patched" : "not patched"));
         }
 
         if (id === HAUL.viewer && !viewerPatched) {
           viewerPatched = patchHubViewer(entry.exports);
-          log("hub viewer " + (viewerPatched ? "patched" : "not patched"));
+          debug("hub viewer " + (viewerPatched ? "patched" : "not patched"));
         }
 
         if (id === HAUL.select && !selectPatched) {
           selectPatched = patchSelectedExperience(entry.exports);
-          log("selected experience " +
+          debug("selected experience " +
               (selectPatched ? "patched" : "not patched"));
         }
 
         if (id === HAUL.space && !spacePatched) {
           spacePatched = patchSpaceFocus(entry.exports);
-          log("space focus " + (spacePatched ? "patched" : "not patched"));
+          debug("space focus " + (spacePatched ? "patched" : "not patched"));
         }
       } catch (e) {
         log("patching module " + id + " failed: " + e);
@@ -1457,7 +1681,7 @@ along with this program; see the file COPYING. If not, see
 
         log("tile list patched");
         imagePatched = imagePatched || NX.elements(labelElement);
-        log("tile image " + (imagePatched ? "patched" : "not patched"));
+        debug("tile image " + (imagePatched ? "patched" : "not patched"));
         styleLabelLater(LABEL_TRIES);
       }, LIST_RETRY_DELAY);
     }
@@ -1541,14 +1765,14 @@ along with this program; see the file COPYING. If not, see
     for (var i = 0; i < lists.length; i++)
       ids.push(lists[i].id);
 
-    log("modules scanned: " + families.length + " atom families, " +
+    debug("modules scanned: " + families.length + " atom families, " +
         lists.length + " list families (" + ids.join(",") + "), jotai " +
         (jotai.length ? "in module " + jotai[0].id : "missing"));
 
     if (lists.length !== 1 || !jotai.length)
       return false;
 
-    log("tile list found in module " + lists[0].id);
+    debug("tile list found in module " + lists[0].id);
 
     return patchListJotai(lists[0].exports, jotai[0].exports, lists[0].id);
   }
@@ -1562,7 +1786,7 @@ along with this program; see the file COPYING. If not, see
     }
 
     if (!listPatched) {
-      log(describeModule(WEBPACK.list));
+      debug(describeModule(WEBPACK.list));
 
       try {
         listPatched = discoverList();
@@ -1574,14 +1798,14 @@ along with this program; see the file COPYING. If not, see
     log("tile list " + (listPatched ? "patched" : "not patched"));
 
     imagePatched = NX.elements(labelElement);
-    log("tile image " + (imagePatched ? "patched" : "not patched"));
+    debug("tile image " + (imagePatched ? "patched" : "not patched"));
     styleLabelLater(LABEL_TRIES);
   }
 
   NX.watch("useTileOptionsMenu", function (exports, id) {
     try {
       optionsPatched = patchOptions(exports) || optionsPatched;
-      log("tile options " + (optionsPatched ? "patched" : "not patched") +
+      debug("tile options " + (optionsPatched ? "patched" : "not patched") +
           " in module " + id);
     } catch (e) {
       log("patching tile options failed: " + e);
@@ -1590,7 +1814,7 @@ along with this program; see the file COPYING. If not, see
 
   NX.watch("BROKEN_HUB_URI", function (exports, id) {
     try {
-      log("tile fetch " + (patchLoader(exports) ? "widened" : "not widened") +
+      debug("tile fetch " + (patchLoader(exports) ? "widened" : "not widened") +
           " in module " + id);
     } catch (e) {
       log("widening the tile fetch failed: " + e);
@@ -1600,7 +1824,7 @@ along with this program; see the file COPYING. If not, see
   NX.watch("useHubViewer", function (exports, id) {
     try {
       viewerPatched = patchHubViewer(exports) || viewerPatched;
-      log("hub viewer " + (viewerPatched ? "patched" : "not patched") +
+      debug("hub viewer " + (viewerPatched ? "patched" : "not patched") +
           " in module " + id);
     } catch (e) {
       log("patching the hub viewer failed: " + e);
@@ -1610,7 +1834,7 @@ along with this program; see the file COPYING. If not, see
   NX.watch("findSelectedExperienceId", function (exports, id) {
     try {
       selectPatched = patchSelectedExperience(exports) || selectPatched;
-      log("selected experience " + (selectPatched ? "patched" : "not patched") +
+      debug("selected experience " + (selectPatched ? "patched" : "not patched") +
           " in module " + id);
     } catch (e) {
       log("patching the selected experience failed: " + e);
@@ -1620,7 +1844,7 @@ along with this program; see the file COPYING. If not, see
   NX.watch("useSpaceFocus", function (exports, id) {
     try {
       spacePatched = patchSpaceFocus(exports) || spacePatched;
-      log("space focus " + (spacePatched ? "patched" : "not patched") +
+      debug("space focus " + (spacePatched ? "patched" : "not patched") +
           " in module " + id);
     } catch (e) {
       log("patching the space focus failed: " + e);
@@ -1646,6 +1870,8 @@ along with this program; see the file COPYING. If not, see
     var before = snapshotIds();
 
     folders = readFolders(syncSaved);
+    names = NX.titleNames();
+    renamed = {};
     tiles = {};
     version = syncNext;
     trace("sync", "applying version " + syncNext + ": " + NX.summary(folders));
@@ -1663,7 +1889,7 @@ along with this program; see the file COPYING. If not, see
         refocusHub(before);
       }, REFOCUS_DELAY);
 
-    log("synced version " + syncNext + ", " + folders.length + " folder(s), " +
+    debug("synced version " + syncNext + ", " + folders.length + " folder(s), " +
         setters.length + " row(s) refreshed");
   }
 

@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "payload.h"
@@ -37,8 +38,6 @@ static const std::vector<std::string> &payload_directories() {
 
     for (std::string &folder : list)
       folder += '/';
-
-    list.insert(list.begin() + 1, PLUGIN_DIR);
 
     return list;
   }();
@@ -239,7 +238,8 @@ MappedFile::MappedFile(const std::string &path, int flags) {
   int fd = open(path.c_str(), O_RDONLY | flags);
 
   if (fd < 0) {
-    hen_log(ERROR, "[File] Unable to open %s: errno=%d", path.c_str(), errno);
+    hen_log(ERROR, "[File] Unable to open %s: %s", path.c_str(),
+            sce_error(errno).c_str());
 
     return;
   }
@@ -254,7 +254,8 @@ MappedFile::MappedFile(const std::string &path, int flags) {
       data = static_cast<uint8_t *>(image);
       size = st.st_size;
     } else {
-      hen_log(ERROR, "[File] Unable to map %s: errno=%d", path.c_str(), errno);
+      hen_log(ERROR, "[File] Unable to map %s: %s", path.c_str(),
+              sce_error(errno).c_str());
     }
   } else {
     hen_log(WARN, "[File] %s is not a readable regular file of a usable size",
@@ -269,6 +270,291 @@ MappedFile::~MappedFile() {
     munmap(data, size);
 }
 
+struct tracked_payload {
+  process_info process;
+  std::vector<std::string> names;
+};
+
+static constexpr size_t payload_name_limit = 8;
+static constexpr useconds_t payload_watch_us = 1000000;
+
+static std::mutex tracked_mutex;
+
+static std::map<std::string, tracked_payload> &tracked_payloads() {
+  static std::map<std::string, tracked_payload> tracked;
+
+  return tracked;
+}
+
+static std::string pid_path(const std::string &name) {
+  return PAYLOAD_TMP + name + ".pid";
+}
+
+static std::string names_path(const std::string &name) {
+  return PAYLOAD_TMP + name + ".names";
+}
+
+static bool save_text(const std::string &path, const std::string &text) {
+  hen_tmp_prepare();
+
+  return write_asset(path.c_str(),
+                     reinterpret_cast<const uint8_t *>(text.data()),
+                     text.size(), false);
+}
+
+static bool save_process(const std::string &name, const process_info &process) {
+  return save_text(pid_path(name),
+                   std::to_string(process.process_id) + " " +
+                       std::to_string(process.born_microseconds) + "\n");
+}
+
+static tracked_payload &tracked_entry(const std::string &name) {
+  auto &tracked = tracked_payloads();
+  const auto known = tracked.find(name);
+
+  if (known != tracked.end())
+    return known->second;
+
+  tracked_payload &payload = tracked[name];
+  int pid = -1;
+  long long born = 0;
+
+  if (sscanf(read_text_file(pid_path(name)).c_str(), "%d %lld", &pid, &born) >=
+          1 &&
+      pid > 1) {
+    payload.process.process_id = pid;
+    payload.process.born_microseconds = born;
+  } else {
+    remove(pid_path(name).c_str());
+  }
+
+  const std::string names = read_text_file(names_path(name));
+
+  for (size_t start = 0; start < names.size();) {
+    const size_t end = std::min(names.find('\n', start), names.size());
+
+    if (end > start)
+      payload.names.push_back(names.substr(start, end - start));
+
+    start = end + 1;
+  }
+
+  return payload;
+}
+
+static bool shared_process_name(const std::string &name) {
+  static constexpr const char *shared[] = {
+      "payload",    "payload.elf", "payload.bin",
+      "elfldr.elf", "binldr.elf",  "eboot.bin"};
+
+  if (name.empty() || name.starts_with("Sce"))
+    return true;
+
+  for (const char *other : shared)
+    if (!strcasecmp(name.c_str(), other))
+      return true;
+
+  return false;
+}
+
+static void note_process_name(const std::string &name, tracked_payload &payload,
+                              const std::string &running_as) {
+  if (running_as == name || shared_process_name(running_as) ||
+      payload.names.size() >= payload_name_limit ||
+      std::find(payload.names.begin(), payload.names.end(), running_as) !=
+          payload.names.end())
+    return;
+
+  payload.names.push_back(running_as);
+
+  std::string text;
+
+  for (const std::string &known : payload.names)
+    text += known + "\n";
+
+  save_text(names_path(name), text);
+  hen_log(INFO, "[Payload] %s (PID %d) runs under the name %s", name.c_str(),
+          (int)payload.process.process_id, running_as.c_str());
+}
+
+static bool same_payload(const process_info &noted,
+                         const process_info &process) {
+  return noted.born_microseconds ? same_instance(noted, process)
+                                 : noted.process_id == process.process_id;
+}
+
+static std::vector<process_info> &stuck_processes() {
+  static std::vector<process_info> stuck;
+
+  return stuck;
+}
+
+static bool can_be_payload(const process_info &process) {
+  if (process.process_id == getpid() || process.state == SSTOP ||
+      (process.flags & (P_STOPPED | P_WEXIT | P_WKILLED)))
+    return false;
+
+  for (const process_info &stuck : stuck_processes())
+    if (same_instance(stuck, process))
+      return false;
+
+  return true;
+}
+
+static bool owned_by_another(const std::string &name,
+                             const process_info &process) {
+  for (const auto &[other, payload] : tracked_payloads())
+    if (other != name && payload.process.process_id > 0 &&
+        same_payload(payload.process, process))
+      return true;
+
+  return false;
+}
+
+static pid_t payload_pid(const std::string &name,
+                         const std::vector<process_info> &processes) {
+  std::lock_guard<std::mutex> lock(tracked_mutex);
+
+  tracked_payload &payload = tracked_entry(name);
+  const pid_t noted = payload.process.process_id;
+
+  if (noted > 0) {
+    process_info current;
+
+    for (const process_info &process : processes)
+      if (same_payload(payload.process, process))
+        current = process;
+
+    if (current.process_id <= 0) {
+      const process_info fresh = get_process(noted);
+
+      if (fresh.process_id > 0 && same_payload(payload.process, fresh))
+        current = fresh;
+    }
+
+    if (current.process_id > 0) {
+      payload.process = current;
+      note_process_name(name, payload, current.name);
+
+      return noted;
+    }
+  }
+
+  const process_info *found = nullptr;
+
+  for (const process_info &process : processes) {
+    if (!can_be_payload(process) || process.process_id == noted ||
+        shared_process_name(process.name) ||
+        (process.name != name &&
+         std::find(payload.names.begin(), payload.names.end(), process.name) ==
+             payload.names.end()) ||
+        owned_by_another(name, process))
+      continue;
+
+    if (!found || process.born_microseconds > found->born_microseconds)
+      found = &process;
+  }
+
+  if (!found) {
+    if (noted > 0) {
+      payload.process = {};
+      remove(pid_path(name).c_str());
+    }
+
+    return -1;
+  }
+
+  payload.process = *found;
+  save_process(name, *found);
+
+  if (noted > 0)
+    hen_log(INFO, "[Payload] %s replaced itself: PID %d is now PID %d (%s)",
+            name.c_str(), (int)noted, (int)found->process_id,
+            found->name.c_str());
+  else
+    hen_log(INFO, "[Payload] %s is running as PID %d (%s)", name.c_str(),
+            (int)found->process_id, found->name.c_str());
+
+  return found->process_id;
+}
+
+static void forget_stuck_payload(const std::string &name) {
+  std::lock_guard<std::mutex> lock(tracked_mutex);
+
+  tracked_payload &payload = tracked_entry(name);
+  const process_info &process = payload.process;
+
+  hen_log(WARN,
+          "[Payload] %s (PID %d) was killed but has not exited: state %d, "
+          "flags %#llx, waiting on \"%s\" \"%s\"",
+          name.c_str(), (int)process.process_id, process.state,
+          (unsigned long long)process.flags, process.wmesg.c_str(),
+          process.lockname.c_str());
+
+  stuck_processes().push_back(process);
+  payload.process = {};
+  remove(pid_path(name).c_str());
+}
+
+static bool record_payload(const std::string &name, pid_t pid) {
+  std::lock_guard<std::mutex> lock(tracked_mutex);
+
+  tracked_payload &payload = tracked_entry(name);
+
+  payload.process = get_process(pid);
+  payload.process.process_id = pid;
+
+  if (!save_process(name, payload.process))
+    return false;
+
+  note_process_name(name, payload, payload.process.name);
+
+  return true;
+}
+
+static void resume_tracking() {
+  std::vector<std::string> files;
+
+  list_dir(PAYLOAD_TMP, files);
+
+  std::lock_guard<std::mutex> lock(tracked_mutex);
+
+  for (const std::string &file : files)
+    for (const std::string ending : {".pid", ".names"})
+      if (file.size() > ending.size() && file.ends_with(ending))
+        tracked_entry(file.substr(0, file.size() - ending.size()));
+}
+
+void *payload_watch_thread(void *) {
+  resume_tracking();
+
+  for (;;) {
+    std::vector<std::string> names;
+
+    usleep(payload_watch_us);
+
+    {
+      std::lock_guard<std::mutex> lock(tracked_mutex);
+
+      for (const auto &entry : tracked_payloads())
+        names.push_back(entry.first);
+    }
+
+    if (names.empty())
+      continue;
+
+    const auto processes = proc_list_light();
+
+    if (processes.empty())
+      continue;
+
+    for (const std::string &name : names)
+      payload_pid(name, processes);
+  }
+
+  return nullptr;
+}
+
 template <typename Relay> static pid_t launch_through_loader(Relay relay) {
   pid_t loader = find_proc_by_name("elfldr.elf");
 
@@ -277,6 +563,10 @@ template <typename Relay> static pid_t launch_through_loader(Relay relay) {
             "[Payload] elfldr.elf is not running; the payload was not sent");
     return -1;
   }
+
+  if (!wait_for(10000, 250, [] { return port_open(ELFLDR_PORT); }))
+    hen_log(WARN, "[Payload] elfldr.elf (PID %d) is not listening on %d yet",
+            (int)loader, ELFLDR_PORT);
 
   const auto before = proc_list();
 
@@ -310,73 +600,6 @@ template <typename Relay> static pid_t launch_through_loader(Relay relay) {
 }
 
 #ifdef __ORBIS__
-
-struct PayloadProcess {
-  uint64_t magic;
-  int64_t pid, born;
-  char name[256];
-};
-
-static constexpr uint64_t process_magic = 0x4e48504c50494431ULL;
-
-static std::string pid_path(const std::string &name) {
-  char path[128];
-
-  snprintf(path, sizeof(path), PAYLOAD_TMP "nexhen-payload-%016llx.pid",
-           (unsigned long long)fnv_hash(name.data(), name.size()));
-  return path;
-}
-
-static pid_t payload_pid(const std::string &name,
-                         const std::vector<process_info> &processes) {
-  const std::string path = pid_path(name);
-
-  int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW);
-
-  if (fd < 0)
-    return -1;
-
-  PayloadProcess record{};
-  ssize_t size = read(fd, &record, sizeof(record));
-
-  close(fd);
-
-  if (size == sizeof(record) && record.magic == process_magic &&
-      memchr(record.name, 0, sizeof(record.name)) && name == record.name &&
-      record.pid > 1 && record.pid != getpid()) {
-    process_info noted;
-
-    noted.process_id = (pid_t)record.pid;
-    noted.born_microseconds = record.born;
-
-    for (const process_info &process : processes)
-      if (same_instance(noted, process))
-        return process.process_id;
-  }
-
-  unlink(path.c_str());
-
-  return -1;
-}
-
-static int record_payload(const std::string &name, pid_t pid) {
-  for (const process_info &process : proc_list()) {
-    if (process.process_id != pid)
-      continue;
-
-    PayloadProcess record{process_magic, pid, process.born_microseconds, {0}};
-
-    memcpy(record.name, name.c_str(), name.size() + 1);
-
-    return write_asset(pid_path(name).c_str(),
-                       reinterpret_cast<const uint8_t *>(&record),
-                       sizeof(record))
-               ? 1
-               : -1;
-  }
-
-  return 0;
-}
 
 static pid_t launch_image(const uint8_t *data, size_t size,
                           std::string &message) {
@@ -421,52 +644,6 @@ static bool forward_payload(const std::string &name, const uint8_t *data,
 #endif
 
 #ifdef __PROSPERO__
-
-static std::string pid_path(const std::string &name) {
-  return PAYLOAD_TMP + name + ".pid";
-}
-
-static int record_payload(const std::string &name, pid_t pid) {
-  hen_tmp_prepare();
-
-  FILE *f = fopen(pid_path(name).c_str(), "w");
-
-  if (!f)
-    return -1;
-
-  fprintf(f, "%d", pid);
-
-  return fclose(f) == 0 ? 1 : -1;
-}
-
-static pid_t payload_pid(const std::string &name,
-                         const std::vector<process_info> &processes) {
-  pid_t recorded = -1;
-
-  if (FILE *f = fopen(pid_path(name).c_str(), "r")) {
-    if (fscanf(f, "%d", &recorded) != 1)
-      recorded = -1;
-
-    fclose(f);
-  }
-
-  pid_t named = -1;
-
-  for (const process_info &process : processes) {
-    if (recorded > 0 && process.process_id == recorded)
-      return recorded;
-
-    if (process.name == name)
-      named = process.process_id;
-  }
-
-  if (named > 0)
-    record_payload(name, named);
-  else
-    remove(pid_path(name).c_str());
-
-  return named;
-}
 
 static pid_t launch(const std::string &name, const MappedFile &image,
                     std::string &message) {
@@ -528,23 +705,30 @@ static bool switch_payload(const std::string &name, int wanted,
   bool start = wanted < 0 ? pid <= 0 : wanted != 0;
 
   if (!start) {
-    if (pid > 0 && kill(pid, SIGKILL) && errno != ESRCH) {
-      hen_log(ERROR, "[Payload] Could not stop %s (PID %d): errno=%d",
-              name.c_str(), (int)pid, errno);
-      message = "Cannot stop payload";
-      return false;
-    }
-
     for (unsigned i = 0; pid > 0 && i < 20; ++i) {
+      if (kill(pid, SIGKILL) && errno != ESRCH) {
+        hen_log(ERROR, "[Payload] Could not stop %s (PID %d): %s", name.c_str(),
+                (int)pid, sce_error(errno).c_str());
+        message = "Cannot stop payload";
+        return false;
+      }
+
       pid = payload_pid(name, proc_list());
 
       if (pid > 0)
         usleep(50000);
     }
 
-    message = pid > 0 ? "Payload has not exited yet" : "0";
+    if (pid > 0) {
+      forget_stuck_payload(name);
+      notify("%s was stopped but is stuck closing. Restart the console to "
+             "clear it.",
+             name.c_str());
+    }
 
-    return pid <= 0;
+    message = "0";
+
+    return true;
   }
 
   if (pid > 0) {
@@ -564,9 +748,7 @@ static bool switch_payload(const std::string &name, int wanted,
   if (pid <= 0)
     return false;
 
-  int recorded = record_payload(name, pid);
-
-  if (recorded < 0) {
+  if (!record_payload(name, pid)) {
     hen_log(ERROR,
             "[Payload] Could not record PID %d for %s; stopping it again",
             (int)pid, name.c_str());
@@ -575,10 +757,8 @@ static bool switch_payload(const std::string &name, int wanted,
     return false;
   }
 
-  if (recorded)
-    hen_log(PASS, "[Payload] Started %s pid=%d", name.c_str(), pid);
-
-  message = recorded ? "1" : "0";
+  hen_log(PASS, "[Payload] Started %s pid=%d", name.c_str(), pid);
+  message = "1";
 
   return true;
 }
@@ -633,27 +813,53 @@ bool launch_payload(const std::string &name, const std::string &requested,
   return forward_payload(name, image.data, image.size, message);
 }
 
+static constexpr const char *autoloaded_path = PAYLOAD_TMP "autoloaded.txt";
+
+static bool autoloaded_since_boot(const std::string &list,
+                                  const std::string &name) {
+  return ("\n" + list).find("\n" + name + "\n") != std::string::npos;
+}
+
+static void remember_autoload(std::string &list, const std::string &name) {
+  list += name + "\n";
+  hen_tmp_prepare();
+  write_asset(autoloaded_path, reinterpret_cast<const uint8_t *>(list.data()),
+              list.size(), false);
+}
+
 static void autoload() {
   init_payload_ini();
   await_storage_scan();
 
   const std::vector<payload_entry> entries = payload_entries();
+  std::string autoloaded = read_text_file(autoloaded_path);
 
   for (const std::string &name : sort_payloads(payload_files())) {
     if (!entry_auto(entries, name))
       continue;
+
+    if (autoloaded_since_boot(autoloaded, name)) {
+      hen_log(DEBUG,
+              "[Payload] Autoload skips %s: it was started once since "
+              "boot",
+              name.c_str());
+      continue;
+    }
 
     pid_t running = payload_pid(name, proc_list());
 
     if (running > 0) {
       hen_log(DEBUG, "[Payload] Autoload skips %s: already running as PID %d",
               name.c_str(), (int)running);
+      remember_autoload(autoloaded, name);
       continue;
     }
 
     std::string message;
 
-    if (!switch_payload(name, 1, message))
+    if (switch_payload(name, 1, message))
+      remember_autoload(autoloaded, name);
+    else
       hen_log(FAIL, "[Payload] Autoload %s failed (%s)", name.c_str(),
               message.c_str());
 

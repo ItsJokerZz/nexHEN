@@ -14,5 +14,8 @@
 # along with this program; see the file COPYING. If not, see
 # <http://www.gnu.org/licenses/>.
 
-/assets
+/assets/*
+!/assets/deps
+/assets/deps/json
+/assets/deps/.*
 /output

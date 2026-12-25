@@ -31,7 +31,7 @@ constexpr const char *credit_lines[] = {
     "earthonion   OSM (Master Odin)   SiSTRo   Flatz   qwertyoruiopz",
     "fail0verflow   Kiwidog   ChendoChap   Drakmor   Buzzer-re   Znullptr",
     "Al-Azif   BestPig   Sonic-Iso   zecoxao   SocraticBliss   Biorn1950",
-    "idc   Joonie   Vortex   red_prig   Kernel Panic   TheMagịcalBlob",
+    "idc   Joonie   xvortex   red_prig   Kernel Panic   TheMagịcalBlob",
     "Niels Lohmann   Lee Thomason   kokke   Lasse Collin   Igor Pavlov",
     "Tsuda Kageyu   Michael Maltsev   Andrey Unis   Vyacheslav Patkov",
     "illusionyy   Bucanero   ... and everyone else <3"};
@@ -44,6 +44,7 @@ constexpr const char *tester_lines[] = {
 constexpr const char *reference_lines[] = {
     "etaHEN (+ its forks)   PS4-HEN   Orbis Toolbox",
     "kstuff   NineS   OpenOrbis", "PS4/PS5 Payload SDK   elfldr   StubMaker",
+    "ps-patch-system   PS-Game-Patch (illusionyy)",
     "MinHook   nlohmann/json   TinyXML-2",
     "tiny-AES-c   XZ Embedded   psdevwiki.com"};
 

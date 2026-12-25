@@ -27,10 +27,6 @@ along with this program; see the file COPYING. If not, see
 #include "helpers.h"
 #include "toolbox_internal.h"
 
-namespace {
-#ifdef __ORBIS__
-constexpr const char *kSettingsPlugin = "settings_root_plugin";
-
 std::string hex_id(const char *prefix, const std::string &text) {
   static const char hex[] = "0123456789abcdef";
   std::string id = prefix;
@@ -42,6 +38,39 @@ std::string hex_id(const char *prefix, const std::string &text) {
 
   return id;
 }
+
+std::string decode_hex_id(const std::string &id, const char *prefix) {
+  const size_t length = strlen(prefix);
+
+  if (id.compare(0, length, prefix))
+    return {};
+
+  std::string encoded = id.substr(length), result;
+
+  if (encoded.empty() || encoded.size() > 2046 || encoded.size() % 2)
+    return {};
+
+  auto digit = [](char c) {
+    return c >= '0' && c <= '9'   ? c - '0'
+           : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                                  : -1;
+  };
+
+  for (size_t i = 0; i < encoded.size(); i += 2) {
+    int a = digit(encoded[i]), b = digit(encoded[i + 1]);
+
+    if (a < 0 || b < 0 || a * 16 + b < 32 || a * 16 + b == 127)
+      return {};
+
+    result += char(a * 16 + b);
+  }
+
+  return result;
+}
+
+namespace {
+#ifdef __ORBIS__
+constexpr const char *kSettingsPlugin = "settings_root_plugin";
 #endif
 
 #ifdef __PROSPERO__
@@ -101,8 +130,14 @@ std::string daemon_list(int command) {
   case LIST_PLUGINS:
     return plugin_catalogue_copy();
 
+  case LIST_PROCESSES:
+    return process_catalogue_copy();
+
   case LIST_QUEUE:
     return package_queue_copy();
+
+  case LIST_PROGRESS:
+    return progress_catalogue_copy();
 
   default:
     return {};
@@ -178,8 +213,30 @@ XMLElement *begin_settings_doc(XMLDocument &doc, const char *id,
   return list;
 }
 
+static void focus_first_rows(XMLElement *element) {
+  for (XMLElement *child = element->FirstChildElement(); child;
+       child = child->NextSiblingElement())
+    focus_first_rows(child);
+
+  if (strcmp(element->Name(), "setting_list") &&
+      strcmp(element->Name(), "link"))
+    return;
+
+  for (XMLElement *row = element->FirstChildElement(); row;
+       row = row->NextSiblingElement()) {
+    if (!strcmp(row->Name(), "label") || !row->Attribute("id"))
+      continue;
+
+    element->SetAttribute("initial_focus_to", row->Attribute("id"));
+    return;
+  }
+}
+
 std::string print_settings_doc(XMLDocument &doc) {
   XMLPrinter printer;
+
+  if (XMLElement *root = doc.RootElement())
+    focus_first_rows(root);
 
   doc.Print(&printer);
 
@@ -210,35 +267,6 @@ void append_footer(XMLDocument &doc, XMLElement *list) {
   }
 
   list->InsertEndChild(footer);
-}
-
-std::string decode_hex_id(const std::string &id, const char *prefix) {
-  const size_t length = strlen(prefix);
-
-  if (id.compare(0, length, prefix))
-    return {};
-
-  std::string encoded = id.substr(length), result;
-
-  if (encoded.empty() || encoded.size() > 2046 || encoded.size() % 2)
-    return {};
-
-  auto digit = [](char c) {
-    return c >= '0' && c <= '9'   ? c - '0'
-           : c >= 'a' && c <= 'f' ? c - 'a' + 10
-                                  : -1;
-  };
-
-  for (size_t i = 0; i < encoded.size(); i += 2) {
-    int a = digit(encoded[i]), b = digit(encoded[i + 1]);
-
-    if (a < 0 || b < 0 || a * 16 + b < 32 || a * 16 + b == 127)
-      return {};
-
-    result += char(a * 16 + b);
-  }
-
-  return result;
 }
 
 #endif
@@ -292,6 +320,33 @@ std::string doubled_slashes(const std::string &path) {
   return doubled;
 }
 #endif
+
+std::string title_icon_path(const std::string &title) {
+  for (const std::string &file :
+       {"/user/appmeta/" + title + "/icon0.png",
+        "/user/appmeta/external/" + title + "/icon0.png"}) {
+    if (access(file.c_str(), R_OK))
+      continue;
+
+#ifdef __ORBIS__
+    return "file://" + file;
+#endif
+#ifdef __PROSPERO__
+    return doubled_slashes(file);
+#endif
+  }
+
+  return {};
+}
+
+std::string logo_path() {
+#ifdef __ORBIS__
+  return LOGO_URI;
+#endif
+#ifdef __PROSPERO__
+  return doubled_slashes(ICONS_DIR "logo_small.png");
+#endif
+}
 
 std::string icon_path(const char *name) {
 #ifdef __ORBIS__

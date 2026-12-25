@@ -25,14 +25,23 @@ along with this program; see the file COPYING. If not, see
 #include "system.h"
 #include "system_includes.h"
 
+static pid_t service_pid(const service_definition &service) {
+  for (const ProcInfo &proc : list_procs())
+    if (!strcmp(proc.name, service.file) ||
+        !strcmp(proc.thread_name, service.file))
+      return proc.pid;
+
+  return -1;
+}
+
 #ifdef __PROSPERO__
 
 static bool running(const service_definition &service) {
-  return find_proc_by_name(service.file) > 0;
+  return service_pid(service) > 0;
 }
 
 static bool launch(const service_definition &service, std::string &) {
-  std::string path = std::string(ASSETS_DIR) + service.file;
+  std::string path = std::string(SERVICES_DIR) + service.asset;
 
   return run_payload(service.file, service.port, path.c_str());
 }
@@ -43,7 +52,7 @@ static bool launch(const service_definition &service, std::string &) {
 
 static bool running(const service_definition &service) {
   return service.id == ELFLDR ? port_open(service.port)
-                              : find_proc_by_name(service.file) > 0;
+                              : service_pid(service) > 0;
 }
 
 static bool start_elfldr_process(std::string &message) {
@@ -66,7 +75,7 @@ static bool launch(const service_definition &service, std::string &message) {
   if (service.id == ELFLDR)
     return start_elfldr_process(message);
 
-  std::string path = std::string(ASSETS_DIR) + service.file;
+  std::string path = std::string(SERVICES_DIR) + service.asset;
   MappedFile elf(path, 0);
 
   if (!elf.data) {
@@ -107,7 +116,7 @@ static bool stop_service(const service_definition &service,
                          std::string &message) {
   pid_t pid;
 
-  for (int round = 0; round < 4 && (pid = find_proc_by_name(service.file)) > 0;
+  for (int round = 0; round < 4 && (pid = service_pid(service)) > 0;
        round++) {
     for (int sig : {SIGTERM, SIGKILL}) {
       if (kill(pid, sig) && errno != ESRCH) {
@@ -115,14 +124,14 @@ static bool stop_service(const service_definition &service,
         return false;
       }
 
-      for (int i = 0; i < 20 && find_proc_by_name(service.file) == pid; i++)
+      for (int i = 0; i < 20 && service_pid(service) == pid; i++)
         usleep(100000);
 
-      if (find_proc_by_name(service.file) != pid)
+      if (service_pid(service) != pid)
         break;
     }
 
-    if (find_proc_by_name(service.file) == pid) {
+    if (service_pid(service) == pid) {
       message = std::string(service.key) + " has not exited";
       return false;
     }
@@ -166,6 +175,12 @@ static bool start_service(const service_definition &service,
 
   if (wait_until(service, true)) {
     message = std::string(service.key) + " running on port " +
+              std::to_string(service.port);
+    return true;
+  }
+
+  if (service.id != ELFLDR && running(service)) {
+    message = std::string(service.key) + " is starting on port " +
               std::to_string(service.port);
     return true;
   }

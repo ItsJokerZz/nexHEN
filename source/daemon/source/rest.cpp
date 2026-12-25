@@ -16,7 +16,9 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "hooks.h"
 #include "log.h"
 #include "payload.h"
@@ -36,6 +38,7 @@ static constexpr int64_t kSuspendGapSeconds = 20;
 
 static std::atomic_bool resting{false};
 static std::atomic<int64_t> resting_since{0};
+static bool turn_off_asked = false;
 
 static int64_t uptime_seconds() {
   struct timespec now {};
@@ -108,8 +111,8 @@ static void continue_services() {
       continue;
 
     if (kill(pid, SIGCONT))
-      hen_log(ERROR, "[Rest] Could not continue %s (pid %d): errno=%d",
-              kPausedServices[i], (int)pid, errno);
+      hen_log(ERROR, "[Rest] Could not continue %s (pid %d): %s",
+              kPausedServices[i], (int)pid, sce_error(errno).c_str());
   }
 }
 
@@ -147,7 +150,12 @@ static bool user_signed_in() {
     user_service_params init{0x100};
 
     initialized = true;
-    sceUserServiceInitialize(&init);
+    int rc = sceUserServiceInitialize(&init);
+
+    if (rc < 0 && (uint32_t)rc != 0x80960003)
+      hen_log(DEBUG, "[Rest] sceUserServiceInitialize failed: %s",
+              sce_error(rc).c_str());
+
     result = sceUserServiceGetForegroundUser(&user);
   }
 #endif
@@ -181,8 +189,27 @@ void prepare_for_rest(const char *why) {
 #endif
 }
 
+static void turn_off_instead() {
+  if (turn_off_asked || !config_enabled("power.skip_rest"))
+    return;
+
+  turn_off_asked = true;
+
+  const int result = sceSystemStateMgrTurnOff();
+
+  if (result)
+    hen_log(ERROR,
+            "[Rest] Turn Off Instead of Rest Mode could not turn the "
+            "console off: %s",
+            sce_error(result).c_str());
+  else
+    hen_log(INFO, "[Rest] Turn Off Instead of Rest Mode is on; turning the "
+                  "console off");
+}
+
 static void resume_after_rest(const char *why) {
   resting = false;
+  turn_off_asked = false;
   hen_log(INFO, "[Rest] %s; resuming", why);
 
 #ifdef __ORBIS__
@@ -191,12 +218,17 @@ static void resume_after_rest(const char *why) {
 
   spawn_thread(revive_after_rest);
 
+  if (goldhen_loaded()) {
+    hen_log(INFO, "[Rest] GoldHEN is loaded; its ShellCore patches stay");
+    return;
+  }
+
   kstuff_set_logger([](const char *line) { hen_log(INFO, "%s", line); });
   kstuff_set_patch_hook(record_patch);
 
   if (kstuff_reapply_shellcore())
-    hen_log(ERROR, "[Rest] ShellCore patches were not re-checked: errno=%d",
-            errno);
+    hen_log(ERROR, "[Rest] ShellCore patches were not re-checked: %s",
+            sce_error(errno).c_str());
 #endif
 }
 
@@ -221,6 +253,7 @@ static void *rest_watch(void *) {
     if (rest_state(state)) {
       rested = true;
       awake_since = 0;
+      turn_off_instead();
       prepare_for_rest("The console is going to rest");
     } else if (resting && !rested) {
       if (now - resting_since > kNeverRestedSeconds) {
@@ -235,6 +268,14 @@ static void *rest_watch(void *) {
           (user_signed_in() || now - awake_since >= kAwakeUserWaitSeconds)) {
         rested = false;
         awake_since = 0;
+
+        if (config_enabled("debug.no_rest")) {
+          hen_log(INFO, "[Rest] The console is awake; Disable Rest Mode "
+                        "Support is on, so ShellUI is left stock and the "
+                        "daemon unloads");
+          _exit(0);
+        }
+
         resume_after_rest("The console is awake");
       }
     } else {

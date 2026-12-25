@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "config.h"
 #include "daemon.h"
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "pkg.h"
@@ -28,6 +29,7 @@ along with this program; see the file COPYING. If not, see
 #include <atomic>
 #include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <climits>
 #include <memory>
 #include <mutex>
@@ -258,6 +260,9 @@ struct QItem {
   QState state = QState::Waiting;
   uint64_t sent = 0;
   uint64_t size = 0;
+  uint64_t speed = 0;
+  uint64_t window_sent = 0;
+  std::chrono::steady_clock::time_point window_start;
   double pct = 0;
   std::string msg;
 
@@ -270,6 +275,10 @@ static std::vector<QItem> g_queue;
 static int g_next_id = 1;
 
 using MtxGuard = std::lock_guard<std::mutex>;
+
+static bool showing_speed(const QItem &it) {
+  return it.state == QState::Uploading || it.state == QState::Installing;
+}
 
 static bool finished_state(QState s) {
   return s == QState::Done || s == QState::Error;
@@ -307,11 +316,49 @@ bool item_exists(int id) {
   return find_item(id) != nullptr;
 }
 
+static void measure(QItem *it, uint64_t sent) {
+  const auto now = std::chrono::steady_clock::now();
+  const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           now - it->window_start)
+                           .count();
+
+  if (it->window_start.time_since_epoch().count() == 0 || sent < it->sent) {
+    it->window_start = now;
+    it->window_sent = sent;
+  } else if (elapsed >= 1000) {
+    const uint64_t rate = (sent - it->window_sent) * 1000 / (uint64_t)elapsed;
+
+    it->speed = it->speed ? (it->speed + rate) / 2 : rate;
+    it->window_start = now;
+    it->window_sent = sent;
+  }
+
+  it->sent = sent;
+}
+
 static void set_sent(int id, uint64_t sent) {
   MtxGuard lk(g_mtx);
 
   if (QItem *it = find_item(id))
-    it->sent = sent;
+    measure(it, sent);
+}
+
+void set_download(int id, uint64_t done, uint64_t total) {
+  MtxGuard lk(g_mtx);
+  QItem *it = find_item(id);
+
+  if (!it)
+    return;
+
+  it->size = total;
+
+  if (total && done >= total) {
+    it->sent = done;
+    it->speed = 0;
+    return;
+  }
+
+  measure(it, done);
 }
 
 void set_state(int id, QState st, const std::string &msg) {
@@ -324,6 +371,11 @@ void set_state(int id, QState st, const std::string &msg) {
   if (it->cancel_req && finished_state(st)) {
     g_queue.erase(g_queue.begin() + (it - g_queue.data()));
     return;
+  }
+
+  if (it->state != st) {
+    it->speed = 0;
+    it->window_start = {};
   }
 
   it->state = st;
@@ -364,6 +416,8 @@ static std::string state_json() {
     s += ",\"state\":\"" + std::string(state_name(it.state)) + "\"";
     s += ",\"sent\":" + std::to_string((unsigned long long)it.sent);
     s += ",\"size\":" + std::to_string((unsigned long long)it.size);
+    s += ",\"speed\":" +
+         std::to_string((unsigned long long)(showing_speed(it) ? it.speed : 0));
     s += ",\"pct\":" + std::string(pct);
     s += ",\"msg\":\"" + jesc(it.msg) + "\"}";
   }
@@ -405,6 +459,9 @@ std::string pkg_queue_status() {
     out += status_field(it.target);
     out += '\t';
     out += status_field(it.msg);
+    out += '\t';
+    out += std::to_string(
+        (unsigned long long)(showing_speed(it) ? it.speed : 0));
     out += '\n';
   }
 
@@ -881,13 +938,13 @@ static void *upload_thread(void *argument) {
   int out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0777);
 
   if (out < 0)
-    error = "Cannot create the package file: " + std::string(strerror(errno));
+    error = "Cannot create the package file: " + sce_error(errno);
 
   auto store = [&](const char *data, size_t count) {
     if (write_all(out, data, count))
       return true;
 
-    error = "Cannot write the package: " + std::string(strerror(errno));
+    error = "Cannot write the package: " + sce_error(errno);
 
     return false;
   };
@@ -903,7 +960,7 @@ static void *upload_thread(void *argument) {
   std::vector<char> buffer(1 << 20);
   const uint64_t report_every = 4u << 20;
   uint64_t next_report = received + report_every;
-  time_t last = time(nullptr);
+  time_t last = time(nullptr), reported = last;
 
   while (error.empty() && received < job->size) {
     if (stopping) {
@@ -918,7 +975,7 @@ static void *upload_thread(void *argument) {
       continue;
 
     if (rc < 0) {
-      error = "Connection error: " + std::string(strerror(errno));
+      error = "Connection error: " + sce_error(errno);
       break;
     }
 
@@ -949,7 +1006,7 @@ static void *upload_thread(void *argument) {
     received += (uint64_t)n;
     last = time(nullptr);
 
-    if (received >= next_report) {
+    if (received >= next_report || last != reported) {
       if (!item_exists(job->id)) {
         error = "Upload stopped";
         break;
@@ -957,16 +1014,17 @@ static void *upload_thread(void *argument) {
 
       set_sent(job->id, received);
       next_report = received + report_every;
+      reported = last;
     }
   }
 
   set_sent(job->id, received);
 
   if (out >= 0 && close(out) && error.empty())
-    error = "Cannot finish the package file: " + std::string(strerror(errno));
+    error = "Cannot finish the package file: " + sce_error(errno);
 
   if (error.empty() && rename(part.c_str(), job->path.c_str()))
-    error = "Cannot store the package: " + std::string(strerror(errno));
+    error = "Cannot store the package: " + sce_error(errno);
 
   if (error.empty()) {
     set_state(job->id, QState::Waiting);
@@ -1030,10 +1088,12 @@ static bool start_upload(int c, Request &rq) {
 
   ++upload_threads;
 
-  if (pthread_create(&thread, nullptr, upload_thread, job)) {
+  int rc = pthread_create(&thread, nullptr, upload_thread, job);
+
+  if (rc) {
     --upload_threads;
-    hen_log(ERROR, "[PKG] Could not start the upload thread for %s",
-            full.c_str());
+    hen_log(ERROR, "[PKG] Could not start the upload thread for %s: %s",
+            full.c_str(), sce_error(rc).c_str());
     delete job;
     set_state(id, QState::Error, "Upload failed");
     http_error(c, 400, "Cannot start the upload");
@@ -1234,7 +1294,7 @@ static void *listener_thread(void *) {
     if (s < 0) {
       if (!complained) {
         hen_log(ERROR, "[PKG] Cannot listen on %u: %s; retrying", server_port,
-                strerror(errno));
+                sce_error(errno).c_str());
         complained = true;
       }
 
@@ -1278,11 +1338,13 @@ static void *listener_thread(void *) {
       usleep(100000);
     }
 
+    int error = errno;
+
     close(s);
 
     if (!stopping) {
-      hen_log(ERROR, "[PKG] The listener on %u was lost (errno %d); reopening",
-              server_port, errno);
+      hen_log(ERROR, "[PKG] The listener on %u was lost (%s); reopening",
+              server_port, sce_error(error).c_str());
       sleep(1);
     }
   }
@@ -1298,12 +1360,16 @@ bool start_pkg_server() {
 
   stopping = false;
   start_storage_scan();
-  worker_started = !pthread_create(&worker, nullptr, worker_thread, nullptr);
-  listener_started =
-      !pthread_create(&listener, nullptr, listener_thread, nullptr);
+  int worker_rc = pthread_create(&worker, nullptr, worker_thread, nullptr);
+  int listener_rc =
+      pthread_create(&listener, nullptr, listener_thread, nullptr);
+
+  worker_started = !worker_rc;
+  listener_started = !listener_rc;
 
   if (!worker_started || !listener_started)
-    hen_log(ERROR, "[PKG] Could not start the installer threads");
+    hen_log(ERROR, "[PKG] Could not start the installer threads: %s",
+            sce_error(worker_rc ? worker_rc : listener_rc).c_str());
 
   return worker_started && listener_started;
 }

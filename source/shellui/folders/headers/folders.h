@@ -78,9 +78,12 @@ void folder_note_spaces(const std::string &text);
 bool folder_matches_pick(const FolderSummary &folder);
 void folder_icons_prune(const std::vector<std::string> &keep);
 std::string home_folders_data(unsigned *version = nullptr);
+std::string title_versions_data(bool fresh);
 std::string home_folders_update(unsigned instance, unsigned seen,
                                 unsigned *version);
 void home_folders_synced(unsigned version);
+void refresh_home_folders();
+void push_title_names();
 bool close_settings_page();
 bool settings_page_open();
 std::string folder_sort_xml();

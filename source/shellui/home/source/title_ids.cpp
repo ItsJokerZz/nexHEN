@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "json.h"
 
+#include "errors.h"
 #include "ipc.h"
 #include "log.h"
 #include "sdk_defs.h"
@@ -41,6 +42,8 @@ static uint32_t title_generation;
 
 static constexpr float title_gap = 10.0f;
 static constexpr float title_pad_x = 4.0f;
+static constexpr float title_pad_min = 1.0f;
+static constexpr float title_spill = 2.0f;
 static constexpr float title_pad_y = 2.0f;
 static constexpr int64_t versions_retry_ms = 10000;
 
@@ -83,11 +86,21 @@ static void refresh_versions() {
   versions_asked = now;
 
   pthread_t thread;
+  int result = pthread_create(&thread, nullptr, versions_thread, nullptr);
 
-  if (pthread_create(&thread, nullptr, versions_thread, nullptr))
+  if (result) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[TitleIDs] Could not start the app version thread: %s",
+              sce_error(result).c_str());
+    }
+
     versions_busy = false;
-  else
+  } else {
     pthread_detach(thread);
+  }
 }
 
 static std::string title_text(const char *id) {
@@ -107,11 +120,13 @@ static int title_font_size() {
 
   if (!size) {
     OrbisKernelSwVersion sw{};
+    int result = sceKernelGetSystemSwVersion(&sw);
 
-    size = !sceKernelGetSystemSwVersion(&sw) && sw.version &&
-                   sw.version < 0x07000000
-               ? 13
-               : 19;
+    if (result)
+      hen_log(WARN, "[TitleIDs] sceKernelGetSystemSwVersion failed: %s",
+              sce_error(result).c_str());
+
+    size = !result && sw.version && sw.version < 0x07000000 ? 13 : 19;
   }
 
   return size;
@@ -148,7 +163,9 @@ static void place_title(MonoObject *owner, MonoObject *start, MonoObject *panel,
   const float width = widget_float(owner, "Width");
   const float text_w = widget_float(label, "Width");
   const float text_h = widget_float(label, "Height");
-  const float panel_w = text_w + title_pad_x * 2.0f;
+  const float pad = std::clamp((width + title_spill - text_w) / 2.0f,
+                               title_pad_min, title_pad_x);
+  const float panel_w = text_w + pad * 2.0f;
   float bottom = widget_float(owner, "Height");
 
   if (start && widget_float(start, "Height") > bottom)
@@ -156,7 +173,7 @@ static void place_title(MonoObject *owner, MonoObject *start, MonoObject *panel,
 
   MonoClass *klass = mono_object_get_class(panel);
 
-  Set_Property(mono_object_get_class(label), label, "X", title_pad_x);
+  Set_Property(mono_object_get_class(label), label, "X", pad);
   Set_Property(mono_object_get_class(label), label, "Y", title_pad_y);
   Set_Property(klass, panel, "Width", panel_w);
   Set_Property(klass, panel, "Height", text_h + title_pad_y * 2.0f);
@@ -224,9 +241,9 @@ static void title_for_item(MonoObject *item) {
       slot->full_width = 0.0f;
     }
 
-    const bool narrow =
-        slot->full_width > 0.0f &&
-        slot->full_width + title_pad_x * 2.0f > widget_float(owner, "Width");
+    const bool narrow = slot->full_width > 0.0f &&
+                        slot->full_width + title_pad_min * 2.0f >
+                            widget_float(owner, "Width") + title_spill;
     const std::string &label = narrow ? id_only : full;
     const char *text = label.c_str();
 
@@ -271,16 +288,7 @@ static void title_for_item(MonoObject *item) {
   }
 }
 
-void update_title_ids() {
-  ++title_generation;
-
-  {
-    std::lock_guard<std::mutex> guard(versions_lock);
-
-    if (versions.empty())
-      refresh_versions();
-  }
-
+static void for_each_home_item(void (*visit)(MonoObject *)) {
   MonoObject *manager =
       app_singleton("Sce.Vsh.ShellUI.TopMenu", "ContentsAreaManager");
   MonoObject *scene = get_field_value(manager, "m_scene");
@@ -308,9 +316,47 @@ void update_title_ids() {
     for (int j = 0; j < n; ++j) {
       void *args[] = {&j};
 
-      title_for_item(call_method(items, "get_Item", 1, args));
+      visit(call_method(items, "get_Item", 1, args));
     }
   }
+}
+
+static void refresh_title(MonoObject *item) {
+  MonoObject *visual = item ? get_property_object(mono_object_get_class(item),
+                                                  item, "ListVisualizer")
+                            : 0;
+  MonoObject *decorator = get_field_value(visual, "m_decorator");
+
+  if (decorator)
+    invoke_managed(
+        find_method(mono_object_get_class(decorator), "UpdateTitle", 0),
+        decorator);
+}
+
+void refresh_home_titles() { for_each_home_item(refresh_title); }
+
+std::string installed_title_version(const std::string &id) {
+  std::lock_guard<std::mutex> guard(versions_lock);
+
+  if (versions.empty())
+    refresh_versions();
+
+  auto found = versions.find(id);
+
+  return found == versions.end() ? std::string() : found->second;
+}
+
+void update_title_ids() {
+  ++title_generation;
+
+  {
+    std::lock_guard<std::mutex> guard(versions_lock);
+
+    if (versions.empty())
+      refresh_versions();
+  }
+
+  for_each_home_item(title_for_item);
 
   for (unsigned i = 0; i < sizeof(titles) / sizeof(*titles); ++i)
     if (titles[i].owner && titles[i].generation != title_generation)

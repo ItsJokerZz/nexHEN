@@ -25,10 +25,11 @@ along with this program; see the file COPYING. If not, see
 #ifdef __ORBIS__
 
 #define PLATFORM_NAME "PS4"
+#define PLATFORM_TAG "ps4"
 
 #define NAME_SYM NAME ""
 
-#define FAN_TARGET_MIN 50u
+#define FAN_TARGET_MIN 45u
 #define FAN_TARGET_MAX 95u
 #define FAN_TARGET_STOCK 79u
 
@@ -45,6 +46,7 @@ along with this program; see the file COPYING. If not, see
 #ifdef __PROSPERO__
 
 #define PLATFORM_NAME "PS5"
+#define PLATFORM_TAG "ps5"
 
 #define NAME_SYM NAME ""
 
@@ -66,6 +68,7 @@ along with this program; see the file COPYING. If not, see
 #define SYSTEM_TMP "/system_tmp/"
 #define SYS_TMP SYSTEM_TMP NAME "/"
 #define PAYLOAD_TMP SYS_TMP "payloads/"
+#define PATCHES_STATE SYS_TMP "patches.txt"
 
 static inline void hen_tmp_prepare() {
   mkdir(SYS_TMP, 0777);
@@ -83,18 +86,22 @@ static inline void hen_tmp_prepare() {
 #define UPDATE_FILE HEN_DIRECTORY "latest.elf"
 
 #define ASSETS_DIR HEN_DIRECTORY "assets/"
+#define SERVICES_DIR ASSETS_DIR "services/"
 #define ICONS_DIR ASSETS_DIR "icons/"
 
 #define CHEATS_DIRECTORY HEN_DIRECTORY "cheats/"
+#define PATCHES_DIRECTORY HEN_DIRECTORY "patches/"
 #define PAYLOAD_DIR HEN_DIRECTORY "payloads/"
 #define PKGS_DIR HEN_DIRECTORY "pkgs/"
+#define TITLE_NAMES_FILE HEN_DIRECTORY "title_names.json"
+#define PLAY_TIME_FILE HEN_DIRECTORY "playtime.dat"
 #define PLUGIN_DIR HEN_DIRECTORY "plugins/"
-#define PAYLOAD_MANAGER_DIR DATA_DIR "pldmgr/payloads/"
 
 #define DISC_PASS_MARKER SYS_TMP "nexhen-disc-pass"
 #define CLOCK_MARKER SYS_TMP "nexhen-clock"
 #define WELCOME_MARKER SYS_TMP "nexhen-welcome"
 #define DAEMON_READY_MARKER SYS_TMP "daemon_ready"
+#define DAEMON_LOCK SYS_TMP "daemon.lock"
 #define SHELLUI_READY_MARKER SYS_TMP "shellui_ready"
 #define UPDATE_PENDING_MARKER SYS_TMP "update.pending"
 #define UPDATE_CHECKED_MARKER SYS_TMP "update_checked"
@@ -111,7 +118,8 @@ static inline void hen_tmp_prepare() {
 #define HEADSET_FILE SYS_TMP "nexhen-headset"
 #define THREAD_REGISTRY SYS_TMP "shellui.threads"
 
-#define RNPS_DUMP_DIR HEN_DIRECTORY "dumps/"
+#define RNPS_DUMPER_FILE "rnps-dumper.elf"
+#define RNPS_DUMP_DIR "/data/rnps_dumps/"
 
 #define HOME_FOLDERS_FILE HEN_DIRECTORY "folders.json"
 

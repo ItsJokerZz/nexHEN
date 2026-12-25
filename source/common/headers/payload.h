@@ -32,23 +32,26 @@ along with this program; see the file COPYING. If not, see
 #include "globals.h"
 #include "ipc.h"
 
+#define ELFLDR_ASSET "elfldr_nxg.elf"
+#define ELFLDR_BIN_ASSET "elfldr_nxg.bin"
+
 struct service_definition {
   int id;
-  const char *key, *file;
+  const char *key, *file, *asset;
   uint16_t port;
 };
 
 inline constexpr service_definition service_payloads[] = {
-    {ELFLDR, "elfldr", "elfldr.elf", ELFLDR_PORT},
+    {ELFLDR, "elfldr", "elfldr.elf", ELFLDR_ASSET, ELFLDR_PORT},
 #ifdef __ORBIS__
-    {BINSRV, "binsrv", "binldr.elf", NEXHEN_PAYLOAD_PORT},
+    {BINSRV, "binsrv", "binldr.elf", "binldr.elf", NEXHEN_PAYLOAD_PORT},
 #endif
-    {FTPSRV, "ftpsrv", "ftpsrv.elf", 2121},
-    {KLOGSRV, "klogsrv", "klogsrv.elf", 3232},
-    {WEBSRV, "websrv", "websrv.elf", 8080},
-    {SHSRV, "shsrv", "shsrv.elf", 2323},
-    {GDBSRV, "gdbsrv", "gdbsrv.elf", 2159},
-    {RPCSRV, "rpcsrv", "rpcsrv.elf", RPC_SERVER_PORT},
+    {FTPSRV, "ftpsrv", "ftpsrv.elf", "ftpsrv_nxg.elf", 2121},
+    {KLOGSRV, "klogsrv", "klogsrv.elf", "klogsrv_nxg.elf", 3232},
+    {WEBSRV, "websrv", "websrv.elf", "websrv_nxg.elf", 8080},
+    {SHSRV, "shsrv", "shsrv.elf", "shsrv_nxg.elf", 2323},
+    {GDBSRV, "gdbsrv", "gdbsrv.elf", "gdbsrv_nxg.elf", 2159},
+    {RPCSRV, "rpcsrv", "rpcsrv.elf", "rpcsrv.elf", RPC_SERVER_PORT},
 };
 
 inline const service_definition *service_for(int id) {
@@ -80,6 +83,8 @@ struct plugin_binding {
 };
 
 std::vector<plugin_binding> plugin_bindings();
+
+bool process_scope(const std::string &scope);
 
 const plugin_binding *plugin_for(const std::vector<plugin_binding> &all,
                                  const std::string &filename);
@@ -115,6 +120,7 @@ std::string release_text(const release_tag &tag);
 bool revive_daemon();
 
 void init_payload_ini();
+void replace_old_payloads();
 std::vector<payload_entry> payload_entries();
 bool save_order(const std::vector<std::string> &names);
 bool payload_auto(const std::string &name);

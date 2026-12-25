@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 */
 
 #include "config.h"
+#include "errors.h"
 #include "log.h"
 #include "sdk_defs.h"
 #include "system_includes.h"
@@ -62,8 +63,13 @@ void run_disc_pass() {
   if (app <= 0)
     return;
 
-  if (close)
-    sceLncUtilKillApp((uint32_t)app);
+  if (close) {
+    int result = sceLncUtilKillApp((uint32_t)app);
+
+    if (result < 0)
+      hen_log(WARN, "[Disc] sceLncUtilKillApp(0x%x) failed: %s", app,
+              sce_error(result).c_str());
+  }
 
   if (eject && !eject_disc())
     hen_log(WARN, "[Disc] ShellUI would not eject the disc");

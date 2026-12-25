@@ -105,6 +105,28 @@ struct LogHold {
 #define LOG_PUTS(s) hen_log(INFO, "%s", (s))
 #define LOG_PRINTF(...) hen_log(INFO, __VA_ARGS__)
 
+#ifdef __cplusplus
+
+#include "errors.h"
+
+#define LOG_PERROR(s)                                                          \
+  hen_log(ERROR, "%s:%d:%s: %s", __FILE__, __LINE__, (s),                      \
+          sce_error(errno).c_str())
+
+#ifdef __ORBIS__
+#define LOG_PT_PERROR(pid, s)                                                  \
+  hen_log(ERROR, "%s:%d:%s: pid=%d %s", __FILE__, __LINE__, (s), (int)(pid),   \
+          sce_error(errno).c_str())
+#endif
+
+#ifdef __PROSPERO__
+#define LOG_PT_PERROR(pid, s)                                                  \
+  hen_log(ERROR, "%s:%d:%s: %s", __FILE__, __LINE__, (s),                      \
+          sce_error(pt_errno(pid)).c_str())
+#endif
+
+#else
+
 #ifdef __ORBIS__
 
 #define LOG_PERROR(s)                                                          \
@@ -122,5 +144,7 @@ struct LogHold {
   hen_log(ERROR, "%s:%d:%s: %s", __FILE__, __LINE__, s, strerror(errno))
 #define LOG_PT_PERROR(pid, s)                                                  \
   hen_log(ERROR, "%s:%d:%s: %s", __FILE__, __LINE__, s, strerror(pt_errno(pid)))
+
+#endif
 
 #endif

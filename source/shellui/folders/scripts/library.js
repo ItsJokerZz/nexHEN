@@ -86,6 +86,11 @@ along with this program; see the file COPYING. If not, see
       NX.log("folders library", text);
   }
 
+  function debug(text) {
+    if (NX)
+      NX.trace("folders library", text);
+  }
+
   if (!NX)
     return;
 
@@ -115,6 +120,7 @@ along with this program; see the file COPYING. If not, see
   var searchPoll = null;
   var searchTagged = null;
   var folders = readFolders(g.__nexhenFolders);
+  var names = NX.titleNames();
   var view = null;
   var userSort = typeof g.__nexhenFolderSort === "string" ? g.__nexhenFolderSort : "";
   var sortApplied = "";
@@ -122,9 +128,7 @@ along with this program; see the file COPYING. If not, see
   var guessed = null;
   var refreshTimer = null;
   var reported = {};
-  var textsSeen = 0;
   var tilesSeen = 0;
-  var TEXT_LIMIT = 150;
   var TILE_LIMIT = 4;
 
   log("starting on " + access.kind + ", instance " + instance + ", version " +
@@ -146,12 +150,34 @@ along with this program; see the file COPYING. If not, see
     return out;
   }
 
+  function renameRows(rows) {
+    if (!names)
+      return rows;
+
+    var out = [];
+
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+
+      if (row && NX.has(names, row.titleId) &&
+          typeof row.titleName === "string" &&
+          row.titleName !== names[row.titleId]) {
+        row = NX.copy(row);
+        row.titleName = names[row.titleId];
+      }
+
+      out.push(row);
+    }
+
+    return out;
+  }
+
   function once(what, text) {
     if (reported[what])
       return;
 
     reported[what] = true;
-    log(text || what);
+    debug(text || what);
   }
 
   function describeRow(row) {
@@ -215,8 +241,7 @@ along with this program; see the file COPYING. If not, see
       return "";
 
     return HUB_BASE + space + "&nexhenFolder=" +
-           encodeURIComponent(folder.name) + "&nexhenTitles=" +
-           folder.titles.join(",");
+           encodeURIComponent(folder.name);
   }
 
   function relabeled(props, label) {
@@ -272,28 +297,33 @@ along with this program; see the file COPYING. If not, see
     if (params && typeof params.space === "string" && params.space)
       space = params.space;
 
-    var titles = params && typeof params.nexhenTitles === "string"
-                     ? params.nexhenTitles
-                     : "";
+    var name = params && typeof params.nexhenFolder === "string"
+                   ? decode(params.nexhenFolder)
+                   : "";
+    var folder = null;
 
-    if (!titles) {
+    for (var f = 0; name && f < folders.length; f++)
+      if (folders[f].name === name)
+        folder = folders[f];
+
+    if (!folder && name && active && active.key === name)
+      return;
+
+    if (!folder) {
       if (active)
-        log("folder cleared");
+        debug("folder cleared");
 
       active = null;
       return;
     }
 
-    var name = typeof params.nexhenFolder === "string"
-                   ? decode(params.nexhenFolder)
-                   : "Folder";
-    var key = name + "|" + titles;
+    var key = name;
 
     if (active && active.key === key)
       return;
 
     var wanted = {};
-    var list = decode(titles).split(",");
+    var list = folder.titles;
     var count = 0;
 
     for (var i = 0; i < list.length; i++)
@@ -303,12 +333,12 @@ along with this program; see the file COPYING. If not, see
       }
 
     if (count !== list.length)
-      log("ignored " + (list.length - count) + " of " + list.length +
-          " id(s) in " + NX.show(titles, 300));
+      debug("ignored " + (list.length - count) + " of " + list.length +
+          " id(s) in " + NX.show(list.join(","), 300));
 
     active = {key: key, name: name, wanted: wanted};
     sortApplied = "";
-    log("showing " + name + " (" + count + " title(s)) in " + space +
+    debug("showing " + name + " (" + count + " title(s)) in " + space +
         ", from " + from);
     trace("wanted", name + " wants " + Object.keys(wanted).join(","));
   }
@@ -369,14 +399,14 @@ along with this program; see the file COPYING. If not, see
       return true;
 
     if (!isAccessor(A, "ConceptBrowseItemAccessor", trusted)) {
-      log("not the concept list: " + describeAccessor(A));
+      debug("not the concept list: " + describeAccessor(A));
       return false;
     }
 
     var getItems = A.getItems;
     var getTotalCount = A.getTotalCount;
 
-    log("concept list is " + describeAccessor(A));
+    debug("concept list is " + describeAccessor(A));
 
     A.getTotalCount = function () {
       var raw = getTotalCount.apply(A, arguments);
@@ -407,7 +437,7 @@ along with this program; see the file COPYING. If not, see
       return true;
 
     if (!isAccessor(A, "AppBrowseItemAccessor", trusted)) {
-      log("not the app list: " + describeAccessor(A));
+      debug("not the app list: " + describeAccessor(A));
       return false;
     }
 
@@ -415,7 +445,7 @@ along with this program; see the file COPYING. If not, see
     var getTotalCount = A.getTotalCount;
     var setSearchCondition = A.setSearchCondition;
 
-    log("app list is " + describeAccessor(A));
+    debug("app list is " + describeAccessor(A));
 
     if (!trackListeners(A, ICON_TABLE))
       log("app list has no setEventListener, refreshes will not reach it");
@@ -438,11 +468,6 @@ along with this program; see the file COPYING. If not, see
           for (var i = 0; i < items.length; i++)
             if (items[i] && keep(items[i]))
               out.push(items[i]);
-
-          trace("scan|page|" + shape,
-                "scan page at " + offset + " of " + total + ", asked " +
-                    PAGE + " -> " + describeItems(res) + ", " + out.length +
-                    " kept so far");
 
           var next = offset + items.length;
 
@@ -530,7 +555,8 @@ along with this program; see the file COPYING. If not, see
               TITLE_ID.test(out[i].titleId) &&
               !FOLDER_ID.test(out[i].titleId) &&
               typeof out[i].deeplinkUri === "string" &&
-              out[i].deeplinkUri.indexOf(STORE_HUB) === 0) {
+              (out[i].deeplinkUri.indexOf(STORE_HUB) === 0 ||
+               out[i].deeplinkUri === LAUNCH_URI + out[i].titleId)) {
             out[i] = NX.copy(out[i]);
             out[i].deeplinkUri = LAUNCH_URI + out[i].titleId;
 
@@ -548,8 +574,7 @@ along with this program; see the file COPYING. If not, see
 
     function folderRow(index, template) {
       var hub = HUB_BASE + space + "&nexhenFolder=" +
-                encodeURIComponent(folders[index].name) + "&nexhenTitles=" +
-                folders[index].titles.join(",");
+                encodeURIComponent(folders[index].name);
       var row = NX.copy(template);
       var number = String(index + 1);
 
@@ -617,7 +642,8 @@ along with this program; see the file COPYING. If not, see
     function current(ctx, fields) {
       var mode = active ? "folder|" + active.key
                  : arranging() ? "main|" + version + "|" + space
-                 : typedSearch ? "search|" + space : null;
+                 : typedSearch ? "search|" + space
+                 : names ? "names|" + version + "|" + space : null;
 
       if (!mode) {
         trace("mode", "list left alone: no folder open, searching " +
@@ -641,6 +667,9 @@ along with this program; see the file COPYING. If not, see
 
       if (typedSearch)
         rows = rows.then(searchRows);
+
+      if (names)
+        rows = rows.then(renameRows);
 
       view = {ctx: ctx, key: key, at: Date.now(), rows: rows};
 
@@ -704,7 +733,7 @@ along with this program; see the file COPYING. If not, see
           guessed = null;
 
           if (counted !== list.length) {
-            log("the count of " + counted +
+            debug("the count of " + counted +
                 " was read before the list's fields were known, the list has " +
                 list.length + " row(s), refreshing");
             schedule();
@@ -785,7 +814,7 @@ along with this program; see the file COPYING. If not, see
       return;
 
     typedSearch = next;
-    log(typedSearch ? "searching for \"" + typedSearch + "\"" : "search cleared");
+    debug(typedSearch ? "searching for \"" + typedSearch + "\"" : "search cleared");
     view = null;
     schedule();
   };
@@ -823,7 +852,7 @@ along with this program; see the file COPYING. If not, see
 
       searchParts = {Button: buttons[0].exports.IconButton,
                      View: natives[0].exports.View};
-      log("search button built from modules " + buttons[0].id + " and " +
+      debug("search button built from modules " + buttons[0].id + " and " +
           natives[0].id);
     }
 
@@ -1052,7 +1081,7 @@ along with this program; see the file COPYING. If not, see
   function noteText(type) {
     if (!textType && type && type.displayName === "Text") {
       textType = type;
-      log("title ID text taken from a text element");
+      debug("title ID text taken from a text element");
     }
   }
 
@@ -1067,7 +1096,7 @@ along with this program; see the file COPYING. If not, see
     for (var i = 0; i < found.length && !textType; i++)
       if (found[i].exports.Text) {
         textType = found[i].exports.Text;
-        log("title ID text taken from module " + found[i].id);
+        debug("title ID text taken from module " + found[i].id);
       }
 
     if (!textType)
@@ -1309,11 +1338,80 @@ along with this program; see the file COPYING. If not, see
 
     if (!tabBarSeen) {
       tabBarSeen = true;
-      log("tab bar element hidden, opacity value " +
+      debug("tab bar element hidden, opacity value " +
           (tabBarOpacity ? "replaced" : NX.show(shown, 60)));
     }
 
     return next;
+  }
+
+  function trackedMenu(props) {
+    if (props.testID !== "tile-options-menu" ||
+        typeof props.titleId !== "string")
+      return null;
+
+    var title = props.titleId.replace(/_[0-9]+$/, "");
+
+    if (!TITLE_ID.test(title))
+      return null;
+
+    selectedTitleId = title;
+    once("menu|" + title, "options menu element for " + title);
+
+    if (props.open) {
+      optionsOpenFor = title;
+      optionsClosedAt = 0;
+    } else if (optionsOpenFor === title && !optionsClosedAt) {
+      optionsClosedAt = Date.now();
+    }
+
+    var onClose = props.onClose;
+
+    if (!props.open || typeof onClose !== "function" || onClose.nexhen)
+      return null;
+
+    if (!onClose.nexhenClose) {
+      onClose.nexhenClose = function () {
+        if (optionsOpenFor && !optionsClosedAt)
+          optionsClosedAt = Date.now();
+
+        return onClose.apply(this, arguments);
+      };
+      onClose.nexhenClose.nexhen = true;
+    }
+
+    var out = NX.copy(props);
+
+    out.onClose = onClose.nexhenClose;
+
+    return out;
+  }
+
+  function runningButton(props) {
+    if ((props.testID !== "play-play-button" &&
+         props.id !== "play-play-button") ||
+        !props.actionData || !props.actionData.params ||
+        typeof props.actionData.params.url !== "string")
+      return null;
+
+    var title = props.actionData.params.url.replace(/^.*[?&]id=/, "")
+                    .replace(/&.*$/, "");
+
+    if (!TITLE_ID.test(title))
+      return null;
+
+    selectedTitleId = title;
+    once("play|" + title, "play button for " + title);
+
+    if (title !== g.__nexhenRunningTitle)
+      return null;
+
+    var label = g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+
+    once("relabel|" + title,
+         "play button for " + title + " now reads " + label);
+
+    return relabeled(props, label);
   }
 
   function hideTabs(React) {
@@ -1325,77 +1423,17 @@ along with this program; see the file COPYING. If not, see
     var wrapped = function (type, props) {
       noteText(type);
 
-      if (props && props.testID === "tile-options-menu" &&
-          typeof props.titleId === "string") {
-        var menuTitle = props.titleId.replace(/_[0-9]+$/, "");
+      var button = props && folderButton(props);
 
-        if (TITLE_ID.test(menuTitle)) {
-          selectedTitleId = menuTitle;
-          once("menu|" + menuTitle, "options menu element for " + menuTitle);
+      if (!button && props)
+        button = trackedMenu(props) || runningButton(props);
 
-          if (props.open) {
-            optionsOpenFor = menuTitle;
-            optionsClosedAt = 0;
-          } else if (optionsOpenFor === menuTitle && !optionsClosedAt) {
-            optionsClosedAt = Date.now();
-          }
+      if (button) {
+        var buttonArgs = Array.prototype.slice.call(arguments);
 
-          if (props.open && typeof props.onClose === "function" &&
-              !props.onClose.nexhen) {
-            var onClose = props.onClose;
-            var tracked = NX.copy(props);
-            var menuCloseArgs = Array.prototype.slice.call(arguments);
+        buttonArgs[1] = button;
 
-            if (!onClose.nexhenClose) {
-              onClose.nexhenClose = function () {
-                if (optionsOpenFor && !optionsClosedAt)
-                  optionsClosedAt = Date.now();
-
-                return onClose.apply(this, arguments);
-              };
-              onClose.nexhenClose.nexhen = true;
-            }
-
-            tracked.onClose = onClose.nexhenClose;
-            menuCloseArgs[1] = tracked;
-
-            return create.apply(this, menuCloseArgs);
-          }
-        }
-      }
-
-      if (props && (props.testID === "play-play-button" ||
-                    props.id === "play-play-button") &&
-          props.actionData && props.actionData.params &&
-          typeof props.actionData.params.url === "string") {
-        var playTitle = props.actionData.params.url.replace(/^.*[?&]id=/, "")
-                            .replace(/&.*$/, "");
-
-        var opener = folderButton(props);
-
-        if (opener) {
-          var openArgs = Array.prototype.slice.call(arguments);
-
-          openArgs[1] = opener;
-
-          return create.apply(this, openArgs);
-        }
-
-        if (TITLE_ID.test(playTitle)) {
-          selectedTitleId = playTitle;
-          once("play|" + playTitle, "play button for " + playTitle);
-
-          if (playTitle === g.__nexhenRunningTitle) {
-            var label = g.__nexhenRunningMedia ? "Close Media" : "Close Game";
-            var relabeledArgs = Array.prototype.slice.call(arguments);
-
-            relabeledArgs[1] = relabeled(props, label);
-            once("relabel|" + playTitle, "play button for " + playTitle +
-                                             " now reads " + label);
-
-            return create.apply(this, relabeledArgs);
-          }
-        }
+        return create.apply(this, buttonArgs);
       }
 
       if (props && typeof props.onSortChange === "function" &&
@@ -1476,7 +1514,7 @@ along with this program; see the file COPYING. If not, see
       if (React.default && React.default.createElement === create)
         React.default.createElement = wrapped;
 
-      log("tab bar hidden: " + (React.createElement === wrapped));
+      debug("tab bar hidden: " + (React.createElement === wrapped));
     } catch (e) {
       log("hiding the tab bar failed: " + e);
     }
@@ -1533,12 +1571,6 @@ along with this program; see the file COPYING. If not, see
 
       var text = translate.apply(this, arguments);
 
-      if (active && textsSeen < TEXT_LIMIT && !reported["text|" + key]) {
-        textsSeen++;
-        once("text|" + key,
-             "text asked in a folder: " + key + " = " + NX.show(text, 60));
-      }
-
       if ((PLAY_LABELS[text] || PLAY_KEYS[key]) &&
           (space === "game" || space === "media")) {
         if (selectionIsRunning(g.__nexhenRunningTitle))
@@ -1569,7 +1601,7 @@ along with this program; see the file COPYING. If not, see
       try {
         var done = work(exports, id);
 
-        log(what + " " + (done ? "patched" : "not patched") + " in module " + id);
+        debug(what + " " + (done ? "patched" : "not patched") + " in module " + id);
       } catch (e) {
         log("patching " + what + " failed in module " + id + ": " + e);
       }
@@ -1855,7 +1887,7 @@ along with this program; see the file COPYING. If not, see
   var chain = 0;
 
   function runningChanged(title) {
-    log("running title now " + (title || "<none>") + ", folder " + !!active);
+    debug("running title now " + (title || "<none>") + ", folder " + !!active);
 
     if (!active || typeof g.setTimeout !== "function") {
       refresh();
@@ -1912,7 +1944,7 @@ along with this program; see the file COPYING. If not, see
           shown = !!value;
 
           if (changed) {
-            log("title IDs on tiles " + (shown ? "on" : "off"));
+            debug("title IDs on tiles " + (shown ? "on" : "off"));
             spaceRows();
             schedule();
           }
@@ -1954,7 +1986,7 @@ along with this program; see the file COPYING. If not, see
       return;
 
     searching = now;
-    log("search " + (now ? "started" : "ended"));
+    debug("search " + (now ? "started" : "ended"));
     schedule();
   }
 
@@ -2044,7 +2076,10 @@ along with this program; see the file COPYING. If not, see
 
     next = untaggedHeader(next || props) || next;
     next = withoutGameLists(next || props) || next;
-    next = folderButton(next || props) || next;
+    var button = folderButton(next || props) || trackedMenu(next || props) ||
+                 runningButton(next || props);
+
+    next = button || next;
 
     if (typeof props.onSortChange === "function" && props.sortOptions &&
         typeof props.sortOptions.length === "number") {
@@ -2072,7 +2107,7 @@ along with this program; see the file COPYING. If not, see
 
     if ((appData || conceptData) && tilesSeen < TILE_LIMIT) {
       tilesSeen++;
-      log("tile data " + tilesSeen + ": app " + NX.show(appData, 240) +
+      debug("tile data " + tilesSeen + ": app " + NX.show(appData, 240) +
           ", concept " + NX.show(conceptData, 240));
     }
 
@@ -2161,12 +2196,13 @@ along with this program; see the file COPYING. If not, see
   g.__nexhenFoldersSync = function (saved, next) {
     version = next;
     folders = readFolders(saved);
+    names = NX.titleNames();
     view = null;
     trace("sync", "sync to version " + next + ": " + NX.summary(folders));
 
     if (!active) {
       refresh();
-      log("synced version " + next + ", " + folders.length + " folder(s)");
+      debug("synced version " + next + ", " + folders.length + " folder(s)");
 
       return;
     }
@@ -2199,7 +2235,7 @@ along with this program; see the file COPYING. If not, see
       refresh();
     }
 
-    log("synced version " + next + ", " + active.name + " has " +
+    debug("synced version " + next + ", " + active.name + " has " +
         titles.length + " title(s), " + listeners.length + " list(s) refreshed");
   };
 

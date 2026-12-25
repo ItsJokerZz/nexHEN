@@ -44,7 +44,7 @@ static constexpr QuickMenuEntry quickmenu_entries[] = {
     {"nexhen_quickmenu_toolbox", "Toolbox", "toolbox", "id_nexhen_toolbox"},
     {"nexhen_quickmenu_payloads", "Payloads", "payloads", "id_payloads"},
     {"nexhen_quickmenu_plugins", "Plugins", "plugins", "id_plugins"},
-    {"nexhen_quickmenu_cheats", "Cheats", "cheats", "id_cheats"},
+    {"nexhen_quickmenu_cheats", "Cheats & Patches", "cheats", "id_cheats"},
     {"nexhen_quickmenu_pkg", "Package Installer", "pkg", "id_pkg_installer"},
     {"nexhen_quickmenu_config", "Configuration", "config", "id_config"},
 };

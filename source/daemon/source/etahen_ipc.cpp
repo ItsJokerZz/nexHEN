@@ -23,6 +23,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "daemon.h"
 
+#include "errors.h"
 #include "json.h"
 
 #include "log.h"
@@ -260,7 +261,7 @@ bool remount(const std::string &source, const std::string &target) {
     return true;
 
   hen_log(WARN, "[etaHEN IPC] nullfs %s -> %s failed: %s", source.c_str(),
-          target.c_str(), strerror(errno));
+          target.c_str(), sce_error(errno).c_str());
 
   return false;
 }
@@ -271,14 +272,16 @@ int launch_app(const char *title_id, const char *argv[]) {
   int result = sceUserServiceGetForegroundUser(&user);
 
   if (result) {
-    hen_log(WARN, "[etaHEN IPC] No foreground user: 0x%x", (unsigned)result);
+    hen_log(WARN, "[etaHEN IPC] No foreground user: %s",
+            sce_error(result).c_str());
     return result;
   }
 
   param.size = sizeof(param);
   param.user_id = user;
   result = sceLncUtilLaunchApp(title_id, argv, &param);
-  hen_log(INFO, "[etaHEN IPC] Launched %s: 0x%x", title_id, (unsigned)result);
+  hen_log(INFO, "[etaHEN IPC] Launched %s: %s", title_id,
+          sce_error(result).c_str());
 
   return result;
 }
@@ -599,7 +602,7 @@ void *listen_thread(void *arg) {
 
   if (server < 0) {
     hen_log(ERROR, "[etaHEN IPC] socket for %s failed: %s", listener->path,
-            strerror(errno));
+            sce_error(errno).c_str());
     return nullptr;
   }
 
@@ -610,7 +613,7 @@ void *listen_thread(void *arg) {
   if (bind(server, (sockaddr *)&address, SUN_LEN(&address)) ||
       listen(server, 32)) {
     hen_log(ERROR, "[etaHEN IPC] Listening on %s failed: %s", listener->path,
-            strerror(errno));
+            sce_error(errno).c_str());
     close(server);
     return nullptr;
   }
@@ -624,7 +627,11 @@ void *listen_thread(void *arg) {
     pthread_t thread;
     Client *client = new Client{fd, listener};
 
-    if (pthread_create(&thread, nullptr, client_thread, client)) {
+    int rc = pthread_create(&thread, nullptr, client_thread, client);
+
+    if (rc) {
+      hen_log(ERROR, "[etaHEN IPC] No client thread for %s: %s",
+              listener->path, sce_error(rc).c_str());
       close(fd);
       delete client;
       continue;
@@ -634,7 +641,7 @@ void *listen_thread(void *arg) {
   }
 
   hen_log(ERROR, "[etaHEN IPC] accept on %s failed: %s", listener->path,
-          strerror(errno));
+          sce_error(errno).c_str());
   close(server);
 
   return nullptr;
@@ -648,9 +655,12 @@ void start_etahen_ipc() {
   for (const Listener &listener : kListeners) {
     pthread_t thread;
 
-    if (pthread_create(&thread, nullptr, listen_thread,
-                       const_cast<Listener *>(&listener)))
-      hen_log(ERROR, "[etaHEN IPC] No thread for %s", listener.path);
+    int rc = pthread_create(&thread, nullptr, listen_thread,
+                            const_cast<Listener *>(&listener));
+
+    if (rc)
+      hen_log(ERROR, "[etaHEN IPC] No thread for %s: %s", listener.path,
+              sce_error(rc).c_str());
     else
       pthread_detach(thread);
   }

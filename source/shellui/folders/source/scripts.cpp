@@ -16,16 +16,21 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "json.h"
+
 #include "config.h"
+#include "errors.h"
 #include "globals.h"
 #include "hooks.h"
 #include "ipc.h"
 #include "log.h"
+#include "playtime.h"
 #include "system_includes.h"
 
 #include "defs.h"
 #include "folders.h"
 #include "funcs.h"
+#include "helpers.h"
 #include "nav_patch.h"
 #include "shellui_hooks.h"
 #include "utilities.h"
@@ -46,14 +51,24 @@ extern const char _binary_home_js_start[];
 extern const char _binary_home_js_end[];
 extern const char _binary_library_js_start[];
 extern const char _binary_library_js_end[];
+extern const char _binary_names_js_start[];
+extern const char _binary_names_js_end[];
+extern const char _binary_play_time_js_start[];
+extern const char _binary_play_time_js_end[];
 }
 
 namespace {
+std::string title_names_data() {
+  return std::string(kScriptGlobal) + ".__nexhenNames = " +
+         nlohmann::json(load_title_names()).dump(-1, ' ', true) + ";\n";
+}
+
 #define EMBEDDED_SCRIPT(name)                                                  \
   std::string(_binary_##name##_js_start, _binary_##name##_js_end)
 
 constexpr char kExecutorNamespace[] = "ReactNative.JavaScriptCore.Executor";
 constexpr char kLogTag[] = "[nexHEN]";
+constexpr char kDebugTag[] = "[nexHEN] debug ";
 constexpr char kFoldersReady[] = "[nexHEN] folders tile list patched";
 constexpr char kFolderOptions[] = "[nexHEN] folders options ";
 constexpr char kFoldersSync[] = "[nexHEN] folders sync ";
@@ -101,6 +116,8 @@ struct ScriptApp {
 
 std::mutex apps_lock;
 std::vector<ScriptApp> script_apps;
+std::vector<uint32_t> hub_apps;
+constexpr size_t kMaxHubApps = 4;
 unsigned last_instance = 0;
 
 constexpr const char *handle_file = SYS_TMP "shellui_gchandles.txt";
@@ -147,7 +164,7 @@ void adopt_or_release_apps() {
   for (const ScriptApp &app : found)
     has_home = has_home || app.home;
 
-  hen_log(INFO,
+  hen_log(DEBUG,
           "[Folders] Saved handles: pid %d (ours %d), revision %s (ours %s), "
           "%lu app(s), home screen %s",
           pid, (int)getpid(), revision, NEXHEN_PATCH_REV,
@@ -208,7 +225,7 @@ bool run_script(MonoObject *executor, const std::string &app, const char *label,
   mono_runtime_invoke(eval, executor, args, &exception);
 
   if (!exception) {
-    hen_log(INFO, "[RNPS] %s script ran in %s (%lu bytes)", label, app.c_str(),
+    hen_log(DEBUG, "[RNPS] %s script ran in %s (%lu bytes)", label, app.c_str(),
             (unsigned long)strlen(script));
     return true;
   }
@@ -253,7 +270,7 @@ std::string register_app(MonoObject *executor, bool home) {
   script_apps.push_back(
       {++last_instance, mono_gchandle_new(executor, 0), home});
   save_handles();
-  hen_log(INFO,
+  hen_log(DEBUG,
           "[Folders] The %s is instance %u; %lu app(s) tracked, %lu older "
           "one(s) dropped",
           home ? "home screen" : "library", last_instance,
@@ -263,16 +280,49 @@ std::string register_app(MonoObject *executor, bool home) {
          ".__nexhenInstance = " + std::to_string(last_instance) + ";\n";
 }
 
+bool hub_app_bundle(const std::string &path) {
+  return path.find("/" GAME_HUB_TITLE_ID "/") != std::string::npos ||
+         path.find("/" CONTROL_CENTER_TITLE_ID "/") != std::string::npos;
+}
+
 bool folder_app_bundle(const std::string &path) {
   return path.find("/" LIBRARY_TITLE_ID "/") != std::string::npos ||
          path.find("/" HOMEUI_TITLE_ID "/") != std::string::npos;
+}
+
+void register_hub(MonoObject *executor) {
+  std::lock_guard<std::mutex> guard(apps_lock);
+
+  if (hub_apps.size() >= kMaxHubApps) {
+    mono_gchandle_free(hub_apps.front());
+    hub_apps.erase(hub_apps.begin());
+  }
+
+  hub_apps.push_back(mono_gchandle_new(executor, 0));
+}
+
+std::string play_time_data() {
+  nlohmann::json times = nlohmann::json::object();
+
+  for (const auto &[id, record] : load_play_time())
+    times[id] = play_time_text(record.seconds);
+
+  return std::string(kScriptGlobal) +
+         ".__nexhenPlayTime = " + times.dump(-1, ' ', true) + ";\n";
 }
 
 void run_script_detour(MonoObject *executor, MonoObject *bundle) {
   if (executor && bundle) {
     std::string target = string_property(bundle, "BundlePath");
 
-    if (folder_app_bundle(target))
+    if (target.find("/" CONTENT_INFO_TITLE_ID "/") != std::string::npos)
+      run_script(executor, target, "Play time",
+                 (play_time_data() + title_names_data() +
+                  title_versions_data(true) + EMBEDDED_SCRIPT(play_time))
+                     .c_str(),
+                 "nexhen://play_time.js");
+
+    if (folder_app_bundle(target) || hub_app_bundle(target))
       run_script(executor, target, "Require capture",
                  EMBEDDED_SCRIPT(capture).c_str(), "nexhen://capture.js");
   }
@@ -286,7 +336,7 @@ void run_script_detour(MonoObject *executor, MonoObject *bundle) {
   std::string path = string_property(bundle, "BundlePath");
   std::string app = name.empty() ? path : name;
 
-  hen_log(INFO, "[Folders] Bundle %s ran in %s: %s",
+  hen_log(DEBUG, "[Folders] Bundle %s ran in %s: %s",
           path.empty() ? "<no path>" : path.c_str(),
           name.empty() ? "<unnamed>" : name.c_str(),
           path.find("/" LIBRARY_TITLE_ID "/") != std::string::npos
@@ -295,9 +345,21 @@ void run_script_detour(MonoObject *executor, MonoObject *bundle) {
               ? "the home screen, adding folders"
               : "not a folder app");
 
+  if (hub_app_bundle(path)) {
+    std::string script =
+        title_names_data() + EMBEDDED_SCRIPT(core) + EMBEDDED_SCRIPT(names);
+
+    if (run_script(executor, app, "Title names", script.c_str(),
+                   "nexhen://title_names.js"))
+      register_hub(executor);
+
+    return;
+  }
+
   if (path.find("/" LIBRARY_TITLE_ID "/") != std::string::npos) {
     std::string script = register_app(executor, false) + home_folders_data() +
-                         sort_global() + EMBEDDED_SCRIPT(core) +
+                         title_names_data() + sort_global() +
+                         EMBEDDED_SCRIPT(core) + EMBEDDED_SCRIPT(names) +
                          EMBEDDED_SCRIPT(library);
 
     run_script(executor, app, "Library folder", script.c_str(),
@@ -311,7 +373,8 @@ void run_script_detour(MonoObject *executor, MonoObject *bundle) {
 
   unsigned version = 0;
   std::string script = register_app(executor, true) +
-                       home_folders_data(&version) + EMBEDDED_SCRIPT(core) +
+                       home_folders_data(&version) + title_names_data() +
+                       EMBEDDED_SCRIPT(core) + EMBEDDED_SCRIPT(names) +
                        EMBEDDED_SCRIPT(home);
 
   if (run_script(executor, app, "Home folders", script.c_str(),
@@ -358,6 +421,8 @@ void sync_folders(const std::string &args) {
 
   if (script.empty())
     return;
+
+  script = title_names_data() + script;
 
   if (run_script(executor, home ? "the home screen" : "the library",
                  "Folder sync", script.c_str(), "nexhen://folders_sync.js") &&
@@ -447,10 +512,14 @@ void note_quick_menu_slot(const std::string &text) {
     return;
 
   pthread_t thread;
+  int result = pthread_create(&thread, nullptr, save_quick_menu_slot,
+                              (void *)(intptr_t)slot);
 
-  if (!pthread_create(&thread, nullptr, save_quick_menu_slot,
-                      (void *)(intptr_t)slot))
+  if (!result)
     pthread_detach(thread);
+  else
+    hen_log(WARN, "[Folders] Could not start the quick menu slot thread: %s",
+            sce_error(result).c_str());
 }
 
 void console_log_detour(MonoString *message, int level, void *error,
@@ -496,12 +565,36 @@ void console_log_detour(MonoString *message, int level, void *error,
       } else if (text.starts_with(kFolderOptions))
         remember_folder_options(text.substr(sizeof(kFolderOptions) - 1));
 
-      hen_log(INFO, "[RNPS] %s", text.c_str());
+      if (text.starts_with(kDebugTag))
+        hen_log(DEBUG, "[RNPS] [nexHEN] %s",
+                text.c_str() + sizeof(kDebugTag) - 1);
+      else
+        hen_log(INFO, "[RNPS] %s", text.c_str());
     }
   }
 
   ConsoleLog_orig(message, level, error, userarg);
 }
+}
+
+void push_title_names() {
+  std::vector<MonoObject *> hubs;
+  std::string script = title_names_data();
+
+  {
+    std::lock_guard<std::mutex> guard(apps_lock);
+
+    for (uint32_t handle : hub_apps)
+      if (MonoObject *executor = handle_target(handle))
+        hubs.push_back(executor);
+  }
+
+  for (MonoObject *executor : hubs) {
+    MonoRoot held(executor);
+
+    run_script(executor, "the game hub", "Title names", script.c_str(),
+               "nexhen://title_names_sync.js");
+  }
 }
 
 bool home_folders_active() { return folders_active || apps_adopted; }

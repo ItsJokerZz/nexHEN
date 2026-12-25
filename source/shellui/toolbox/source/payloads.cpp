@@ -70,24 +70,109 @@ bool read_payload_list(std::vector<PayloadFile> &files) {
 }
 }
 
-bool payload_manager_path(const std::string &path) {
-  return path.starts_with(PAYLOAD_MANAGER_DIR);
+namespace {
+std::string payload_folder(const std::string &path) {
+  const size_t at = path.rfind("/payloads/");
+
+  return at == std::string::npos ? parent_dir(path)
+                                 : display_dir(path.substr(0, at + 9));
+}
 }
 
-bool has_manager_payloads() {
+std::string storage_folder_title(std::string folder, const std::string &kind,
+                                 const char *label) {
+  const std::string data = display_dir(DATA_DIR);
+  std::string drive;
+
+  if (folder == display_dir(HEN_DIRECTORY) + "/" + kind)
+    return std::string(NAME_SYM " ") + label;
+
+  if (folder.starts_with("/mnt/")) {
+    const size_t slash = folder.find('/', 5);
+    const std::string name = folder.substr(
+        5, slash == std::string::npos ? std::string::npos : slash - 5);
+
+    drive = (name.starts_with("usb") ? "USB " : "Extended Storage ") +
+            name.substr(std::min<size_t>(3, name.size()));
+    folder = slash == std::string::npos ? std::string() : folder.substr(slash);
+  } else if (folder.starts_with(data + "/")) {
+    folder.erase(0, data.size());
+  }
+
+  if (folder == "/" + kind || folder.ends_with("/" + kind))
+    folder.resize(folder.size() - kind.size() - 1);
+
+  while (!folder.empty() && folder.front() == '/')
+    folder.erase(0, 1);
+
+  if (folder.empty())
+    return drive.empty() ? std::string("Data ") + label : drive;
+
+  return drive.empty() ? folder : folder + " · " + drive;
+}
+
+void sort_storage_folders(std::vector<std::string> &folders,
+                          const std::string &kind) {
+  const std::string own = display_dir(HEN_DIRECTORY) + "/" + kind;
+
+  std::sort(folders.begin(), folders.end(),
+            [&](const std::string &a, const std::string &b) {
+              return (a == own) != (b == own) ? a == own : a < b;
+            });
+}
+
+void add_storage_folder_row(XMLDocument &doc, XMLElement *list,
+                            const char *kind, const std::string &folder,
+                            const std::string &title, size_t count,
+                            const char *noun) {
+  const std::string key = hex_id(kind, folder);
+  XMLElement *row = add_row(doc, list, "link", kStorageFolderLink + key, title,
+                            std::to_string(count) + " " + noun +
+                                (count == 1 ? "" : "s") + " · " + folder,
+                            "folder");
+
+  row->SetAttribute("file", (kStorageFolderFile + key + ".xml").c_str());
+  row->SetAttribute("target_id", (kStorageFolderPage + key).c_str());
+}
+
+std::string payload_refresh_page(const std::string &path) {
+  return hex_id((std::string(kStorageFolderFile) + kPayloadFolderKey).c_str(),
+                payload_folder(path));
+}
+
+void append_payload_folders(XMLDocument &doc, XMLElement *list) {
   std::vector<PayloadFile> files;
+  std::vector<std::string> folders;
+  const bool known = read_payload_list(files);
 
-  read_payload_list(files);
+  for (const PayloadFile &file : files) {
+    const std::string folder = payload_folder(file.path);
 
-  for (const PayloadFile &file : files)
-    if (payload_manager_path(file.path))
-      return true;
+    if (std::find(folders.begin(), folders.end(), folder) == folders.end())
+      folders.push_back(folder);
+  }
 
-  return false;
+  sort_storage_folders(folders, "payloads");
+
+  for (const std::string &folder : folders)
+    add_storage_folder_row(doc, list, kPayloadFolderKey, folder,
+                           storage_folder_title(folder, "payloads", "Payloads"),
+                           std::count_if(files.begin(), files.end(),
+                                         [&](const PayloadFile &file) {
+                                           return payload_folder(file.path) ==
+                                                  folder;
+                                         }),
+                           "payload");
+
+  if (folders.empty())
+    add_label(doc, list, "id_no_payloads_label",
+              known ? std::string("No payloads found in a payloads folder "
+                                  "under /data or on a drive")
+                    : std::string("Payload list loading; reopen Toolbox"));
 }
 
 void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
-                     bool manager) {
+                     const std::string &folder) {
 #ifdef __PROSPERO__
   xml_files.clear();
 #endif
@@ -95,12 +180,11 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
   std::vector<PayloadFile> files;
   bool known = read_payload_list(files);
   size_t count = 0;
-
   for (const PayloadFile &file : files) {
     if (count >= kMaxRows)
       break;
 
-    if (!automatic && payload_manager_path(file.path) != manager)
+    if (!automatic && payload_folder(file.path) != folder)
       continue;
 
     const std::string id = row_id(
@@ -109,10 +193,10 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
         automatic       ? "Load this payload whenever " NAME_SYM " starts"
         : file.autoload ? "Loads automatically with " NAME_SYM
                         : "Start or stop this payload";
-    const std::string folder = parent_dir(file.path);
+    const std::string where = parent_dir(file.path);
 
-    if (folder != display_dir(PAYLOAD_DIR))
-      second_title += " · " + folder;
+    if (folder.empty() && where != display_dir(PAYLOAD_DIR))
+      second_title += " · " + where;
 
     bool enabled = false;
 
@@ -139,17 +223,74 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
     add_label(doc, list,
               automatic ? "id_no_auto_payloads_label" : "id_no_payloads_label",
               !known ? std::string("Payload list loading; reopen Toolbox")
-              : manager
-                  ? "No payloads found in " + display_dir(PAYLOAD_MANAGER_DIR)
-                  : "No payloads found in " + display_dir(PAYLOAD_DIR) +
-                        ", /data/payloads or payloads on a drive");
+              : !folder.empty()
+                  ? "No payloads found in " + folder
+                  : std::string("No payloads found in a payloads "
+                                "folder under /data or on a drive"));
+}
+
+std::string storage_folder_key(const std::string &resource) {
+  const std::string marker = std::string(".") + kStorageFolderFile;
+  const size_t at = resource.rfind(marker);
+
+  if (at == std::string::npos || !resource.ends_with(".xml"))
+    return {};
+
+  const size_t from = at + marker.size();
+  const std::string key = resource.substr(from, resource.size() - from - 4);
+  const std::string folder =
+      decode_hex_id(key, key.starts_with(kPluginFolderKey) ? kPluginFolderKey
+                                                           : kPayloadFolderKey);
+
+  return folder.starts_with("/") ? key : std::string();
+}
+
+std::string storage_folder_xml(const std::string &key) {
+  const bool plugins = key.starts_with(kPluginFolderKey);
+  const std::string folder =
+      decode_hex_id(key, plugins ? kPluginFolderKey : kPayloadFolderKey);
+
+  if (!folder.starts_with("/"))
+    return {};
+
+  XMLDocument doc;
+  XMLElement *list = begin_settings_doc(
+      doc, (kStorageFolderPage + key).c_str(),
+      plugins ? storage_folder_title(folder, "plugins", "Plugins")
+              : storage_folder_title(folder, "payloads", "Payloads"));
+
+  if (plugins)
+    append_plugin_folder(doc, list, folder);
+  else
+    append_payloads(doc, list, false, folder);
+
+#ifdef __ORBIS__
+  append_footer(doc, list);
+#endif
+
+  return print_settings_doc(doc);
 }
 
 #ifdef __ORBIS__
 
 bool payload_toggle_value(const std::string &id, bool &enabled) {
-  if (cheat_toggle_value(id, enabled))
+  if (cheat_toggle_value(id, enabled) || patch_toggle_value(id, enabled))
     return true;
+
+  if (!id.compare(0, strlen(kProcessPluginPrefix), kProcessPluginPrefix)) {
+    const std::string key = decode_hex_id(id, kProcessPluginPrefix);
+    const size_t bar = key.find('|');
+
+    if (bar == std::string::npos)
+      return false;
+
+    const std::string name = key.substr(bar + 1);
+
+    if (!pending_payload_value(name.c_str(), false, enabled, true))
+      enabled = process_plugin_loaded(atoi(key.c_str()), name);
+
+    return true;
+  }
 
   bool rule = id.compare(0, strlen(kAutoPluginPrefix), kAutoPluginPrefix) == 0;
   bool plugin =

@@ -132,7 +132,7 @@ static void put_text(std::vector<unsigned char> &packet,
 }
 
 bool number_ipc(unsigned command, int32_t number, std::string &response,
-                int flag) {
+                int flag, const char *text) {
   std::vector<unsigned char> packet;
 
   put_u32(packet, command);
@@ -142,6 +142,9 @@ bool number_ipc(unsigned command, int32_t number, std::string &response,
     packet.push_back(ARG_BOOL);
     packet.push_back(flag);
   }
+
+  if (text)
+    put_text(packet, text);
 
   return ipc_exchange(packet, response);
 }

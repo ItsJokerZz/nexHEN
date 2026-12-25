@@ -27,6 +27,7 @@ along with this program; see the file COPYING. If not, see
   var watches = [];
   var loadsHooked = false;
   var handlers = [];
+  var finishers = [];
   var elementsHooked = false;
   var TRACE_LINE = 380;
   var TRACE_REPEAT = 3;
@@ -44,15 +45,15 @@ along with this program; see the file COPYING. If not, see
     text = String(text);
 
     if (text.length <= TRACE_LINE) {
-      NX.log(scope, text);
+      NX.log("debug " + scope, text);
       return;
     }
 
     var parts = Math.ceil(text.length / TRACE_LINE);
 
     for (var p = 0; p < parts; p++)
-      NX.log(scope, "[" + (p + 1) + "/" + parts + "] " +
-                        text.substr(p * TRACE_LINE, TRACE_LINE));
+      NX.log("debug " + scope, "[" + (p + 1) + "/" + parts + "] " +
+                                   text.substr(p * TRACE_LINE, TRACE_LINE));
   };
 
   NX.tracer = function (scope) {
@@ -462,6 +463,19 @@ along with this program; see the file COPYING. If not, see
 
   var elementTrace = NX.tracer("core");
 
+  function finishElement(type, props, made) {
+    if (props && typeof props === "object")
+      for (var f = 0; f < finishers.length; f++)
+        try {
+          made = finishers[f](type, props, made) || made;
+        } catch (e) {
+          elementTrace("finisher|" + f,
+                       "element finisher " + f + " failed: " + e);
+        }
+
+    return made;
+  }
+
   function wrapElement(original) {
     var wrapper = function (type, props) {
       var next = props;
@@ -488,13 +502,13 @@ along with this program; see the file COPYING. If not, see
         }
 
       if (next === props)
-        return original.apply(this, arguments);
+        return finishElement(type, next, original.apply(this, arguments));
 
       var args = Array.prototype.slice.call(arguments);
 
       args[1] = next;
 
-      return original.apply(this, args);
+      return finishElement(type, next, original.apply(this, args));
     };
 
     wrapper.nexhen = true;
@@ -528,7 +542,7 @@ along with this program; see the file COPYING. If not, see
 
     elementsHooked = wrapped > 0;
 
-    NX.log("core", "elements hooked in " + wrapped + " place(s), " +
+    NX.trace("core", "elements hooked in " + wrapped + " place(s), " +
                        ids.length + " base_dll module(s), base_dll " +
                        typeof dll);
 
@@ -537,6 +551,12 @@ along with this program; see the file COPYING. If not, see
 
   NX.elements = function (handler) {
     handlers.push(handler);
+
+    return hookElements();
+  };
+
+  NX.finishElements = function (finisher) {
+    finishers.push(finisher);
 
     return hookElements();
   };

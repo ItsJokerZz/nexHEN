@@ -24,6 +24,9 @@ inline constexpr const char *external_mount_sources[] = {
     "/mnt/usb0", "/mnt/usb1", "/mnt/usb2", "/mnt/usb3", "/mnt/usb4",
     "/mnt/usb5", "/mnt/usb6", "/mnt/usb7", "/mnt/ext0", "/mnt/ext1"};
 
+int reap_sandboxes(const std::string &keep = "");
+void start_exit_watch();
+
 #ifdef __ORBIS__
 
 std::string sync_external_drives(bool enabled);
@@ -44,8 +47,6 @@ bool mount_data_now(const std::string &tid);
 
 std::string app_sandbox_path(const std::string &tid, const std::string &path);
 int unmount_drives_in(const std::string &sandbox_tmp);
-
-int reap_sandboxes(const std::string &keep = "");
 
 bool mount_nullfs(const char *src, const char *dst);
 

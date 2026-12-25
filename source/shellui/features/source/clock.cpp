@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "errors.h"
 #include "log.h"
 #include "system_includes.h"
 
@@ -93,9 +94,9 @@ bool set_local_time(MonoClass *rtc, RtcDateTime time) {
 
   if (!ok || result < 0)
     hen_log(FAIL,
-            "[Clock] Set to %04u/%02u/%02u %02u:%02u:%02u local refused (0x%x)",
+            "[Clock] Set to %04u/%02u/%02u %02u:%02u:%02u local refused (%s)",
             time.year, time.month, time.day, time.hour, time.minute,
-            time.second, result);
+            time.second, sce_error(result).c_str());
 
   return ok && result >= 0;
 }
@@ -112,16 +113,16 @@ bool set_network_time(MonoClass *rtc, int64_t seconds) {
                           civil_time((int64_t)(local.tick / kTicksPerSecond) -
                                      kUnixToRtcSeconds));
 
-  hen_log(WARN, "[Clock] No time zone conversion (0x%x), setting the UTC tick",
-          result);
+  hen_log(WARN, "[Clock] No time zone conversion (%s), setting the UTC tick",
+          sce_error(result).c_str());
 
   ok = 0;
   result =
       Call<int>(&ok, find_method(rtc, "RtcSetCurrentTick", 1), nullptr, &utc);
 
   if (!ok || result < 0)
-    hen_log(FAIL, "[Clock] Set from UTC %lld refused (0x%x)",
-            (long long)seconds, result);
+    hen_log(FAIL, "[Clock] Set from UTC %lld refused (%s)", (long long)seconds,
+            sce_error(result).c_str());
 
   return ok && result >= 0;
 }

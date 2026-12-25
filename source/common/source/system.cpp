@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
 #include "json.h"
 #endif
 
+#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "process.h"
@@ -45,8 +46,8 @@ bool write_asset(const char *path, const uint8_t *data, size_t size,
   int fd = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
   if (fd < 0) {
-    hen_log(ERROR, "[File] Cannot create %s: errno=%d (%s)", temporary.c_str(),
-            errno, strerror(errno));
+    hen_log(ERROR, "[File] Cannot create %s: %s", temporary.c_str(),
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -58,11 +59,120 @@ bool write_asset(const char *path, const uint8_t *data, size_t size,
   if (ok && !rename(temporary.c_str(), path))
     return true;
 
-  hen_log(ERROR, "[File] Cannot %s %s (%zu bytes): errno=%d",
-          ok ? "rename the temporary file to" : "write", path, size, errno);
+  hen_log(ERROR, "[File] Cannot %s %s (%zu bytes): %s",
+          ok ? "rename the temporary file to" : "write", path, size,
+          sce_error(errno).c_str());
   unlink(temporary.c_str());
 
   return false;
+}
+
+static bool kernel_heap_pointer(unsigned long value, unsigned long anchor) {
+  return value >> 48 == 0xffff && !(value & 7) && value >> 36 == anchor >> 36;
+}
+
+static size_t kernel_page_read(unsigned long address, void *buffer,
+                               size_t size) {
+  const size_t room = 0x1000 - (address & 0xfff);
+  const size_t count = size < room ? size : room;
+
+  return kernel_copyout(address, buffer, count) ? 0 : count;
+}
+
+static unsigned long tmpfs_mount_data(unsigned long vnode,
+                                      const struct statfs &stat,
+                                      const char *path) {
+  unsigned long fields[8] = {};
+
+  if (kernel_copyout(vnode, fields, sizeof(fields)))
+    return 0;
+
+  std::vector<uint8_t> mount(0x1000);
+  const size_t name_size = strlen(path) + 1;
+
+  for (unsigned long candidate : fields) {
+    if (!kernel_heap_pointer(candidate, vnode))
+      continue;
+
+    const size_t size = kernel_page_read(candidate, mount.data(), mount.size());
+
+    if (std::search(mount.begin(), mount.begin() + size, path,
+                    path + name_size) == mount.begin() + size)
+      continue;
+
+    for (size_t at = 0; at + sizeof(unsigned long) <= size;
+         at += sizeof(unsigned long)) {
+      unsigned long data = 0;
+      unsigned long head[3] = {};
+
+      memcpy(&data, mount.data() + at, sizeof(data));
+
+      if (!kernel_heap_pointer(data, candidate) || data == vnode ||
+          data == candidate ||
+          kernel_page_read(data, head, sizeof(head)) != sizeof(head) ||
+          head[0] != stat.f_blocks)
+        continue;
+
+      for (unsigned long field : fields)
+        if (field && field == head[2])
+          return data;
+    }
+  }
+
+  return 0;
+}
+
+void grow_system_tmp() {
+  static constexpr const char *path = "/system_tmp";
+  static constexpr uint64_t wanted_bytes = 128ull << 20;
+  static constexpr uint32_t wanted_files = 8192;
+  struct statfs before {};
+
+  if (statfs(path, &before) || strcmp(before.f_fstypename, "tmpfs") ||
+      !before.f_bsize)
+    return;
+
+  const unsigned long pages = wanted_bytes / before.f_bsize;
+
+  if (before.f_blocks >= pages)
+    return;
+
+  const int cwd = open(".", O_RDONLY);
+  unsigned long vnode = 0;
+
+  if (cwd >= 0 && !chdir(path))
+    vnode = kernel_get_proc_currdir(getpid());
+
+  if (cwd >= 0) {
+    fchdir(cwd);
+    close(cwd);
+  }
+
+  const unsigned long data = vnode ? tmpfs_mount_data(vnode, before, path) : 0;
+
+  if (!data) {
+    hen_log(WARN,
+            "[Boot] Could not find the size limit of %s; it stays at "
+            "%lu KB",
+            path, (unsigned long)(before.f_blocks * before.f_bsize >> 10));
+    return;
+  }
+
+  uint32_t files = 0;
+
+  kernel_setlong(data, pages);
+
+  if (!kernel_copyout(data + 0x18, &files, sizeof(files)) &&
+      files == before.f_files && files < wanted_files)
+    kernel_setint(data + 0x18, wanted_files);
+
+  struct statfs after {};
+
+  statfs(path, &after);
+  hen_log(INFO, "[Boot] Grew %s from %lu KB to %lu MB (%lu files)", path,
+          (unsigned long)(before.f_blocks * before.f_bsize >> 10),
+          (unsigned long)(after.f_blocks * after.f_bsize >> 20),
+          (unsigned long)after.f_files);
 }
 
 std::string read_text_file(const std::string &path) {
@@ -81,6 +191,17 @@ std::string read_text_file(const std::string &path) {
   fclose(file);
 
   return text;
+}
+
+std::string json_value(const std::string &json, const char *key) {
+  const std::string quoted = std::string("\"") + key + "\"";
+  size_t at = json.find(quoted);
+  size_t open =
+      at == std::string::npos ? at : json.find('"', at + quoted.size());
+  size_t close = open == std::string::npos ? open : json.find('"', open + 1);
+
+  return close == std::string::npos ? ""
+                                    : json.substr(open + 1, close - open - 1);
 }
 
 std::string sfo_text(const std::string &sfo, const char *wanted) {
@@ -135,6 +256,29 @@ bool touch_file(const char *path) {
   close(fd);
 
   return true;
+}
+
+int lock_file(const char *path) {
+  const int fd = open(path, O_CREAT | O_RDWR, 0666);
+
+  if (fd < 0)
+    return -1;
+
+  struct flock lock {};
+
+  lock.l_type = F_WRLCK;
+  lock.l_whence = SEEK_SET;
+
+  if (fcntl(fd, F_SETLK, &lock) < 0) {
+    const int saved_errno = errno;
+
+    close(fd);
+    errno = saved_errno;
+
+    return -1;
+  }
+
+  return fd;
 }
 
 size_t fsize(const char *path) {
@@ -206,6 +350,74 @@ bool list_dir(const std::string &path, std::vector<std::string> &names) {
   closedir(dir);
 
   return true;
+}
+
+static bool is_folder(const std::string &path) {
+  struct stat st {};
+
+  return !stat(path.c_str(), &st) && S_ISDIR(st.st_mode);
+}
+
+std::vector<std::string> storage_folders(const char *name) {
+  std::vector<std::string> folders = {std::string(HEN_DIRECTORY) + name,
+                                      std::string(DATA_DIR) + name};
+  std::vector<std::string> projects;
+
+  if (list_dir(DATA_DIR, projects)) {
+    std::sort(projects.begin(), projects.end());
+
+    for (const std::string &project : projects) {
+      if (project[0] == '.' || project[0] == '$')
+        continue;
+
+      const std::string folder = std::string(DATA_DIR) + project + '/' + name;
+
+      if (std::find(folders.begin(), folders.end(), folder) == folders.end() &&
+          is_folder(folder))
+        folders.push_back(folder);
+    }
+  }
+
+  for (const char *family : {"/mnt/usb", "/mnt/ext"})
+    for (int index = 0; index < 8; index++)
+      folders.push_back(family + std::to_string(index) + '/' + name);
+
+  return folders;
+}
+
+static void collect_files(const std::string &folder, int depth,
+                          std::vector<std::string> &paths) {
+  std::vector<std::string> names;
+
+  if (!list_dir(folder, names))
+    return;
+
+  std::sort(names.begin(), names.end());
+
+  for (const std::string &name : names) {
+    if (name[0] == '.' || name[0] == '$')
+      continue;
+
+    const std::string path = folder + '/' + name;
+    struct stat st {};
+
+    if (stat(path.c_str(), &st))
+      continue;
+
+    if (S_ISREG(st.st_mode))
+      paths.push_back(path);
+    else if (S_ISDIR(st.st_mode) && depth > 0)
+      collect_files(path, depth - 1, paths);
+  }
+}
+
+std::vector<std::string> storage_files(const char *name, int depth) {
+  std::vector<std::string> paths;
+
+  for (const std::string &folder : storage_folders(name))
+    collect_files(folder, depth, paths);
+
+  return paths;
 }
 
 intptr_t find_symbol(pid_t pid, std::initializer_list<const char *> libraries,
@@ -451,7 +663,8 @@ void block_updates() {
     result = unmount("/update", 0);
 
   if (result < 0)
-    hen_log(INFO, "[Boot] Update partition not unmounted: %s", strerror(errno));
+    hen_log(INFO, "[Boot] Update partition not unmounted: %s",
+            sce_error(errno).c_str());
 
 #ifdef __PROSPERO__
   kill_process("SceUpdatePupUtil");
@@ -482,7 +695,14 @@ int notify(const char *format, ...) {
 
   prepare_notification(&request, message);
 
-  return sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+  int result =
+      sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+
+  if (result)
+    hen_log(WARN, "[Notify] Could not send the notification: %s",
+            sce_error(result).c_str());
+
+  return result;
 #endif
 
 #ifdef __PROSPERO__
@@ -493,8 +713,28 @@ int notify(const char *format, ...) {
 
   clock_gettime(CLOCK_REALTIME, &now);
 
+  time_t local = now.tv_sec;
+  struct timezone zone {};
+  int dst_seconds = 0;
+
+  int converted =
+      sceKernelConvertUtcToLocaltime(now.tv_sec, &local, &zone, &dst_seconds);
+
+  if (converted != 0) {
+    static bool reported = false;
+
+    if (!reported) {
+      reported = true;
+      hen_log(WARN, "[Notify] Could not convert the time to local time: %s",
+              sce_error(converted).c_str());
+    }
+
+    local = now.tv_sec;
+  }
+
   for (int later = 0; later < 2; ++later) {
-    const time_t at = now.tv_sec + later * 300;
+    const time_t at =
+        later ? (local > now.tv_sec ? local : now.tv_sec) + 60 : now.tv_sec;
     struct tm parts {};
 
     gmtime_r(&at, &parts);
@@ -542,15 +782,27 @@ int notify(const char *format, ...) {
   toast["localNotificationId"] =
       std::to_string(0x05F5E100 + arc4random_uniform(0x3B9AC9FF));
 
-  if (!sceNotificationSend(SCE_NOTIFICATION_LOCAL_USER_ID_SYSTEM, true,
-                           toast.dump().c_str()))
+  int sent = sceNotificationSend(SCE_NOTIFICATION_LOCAL_USER_ID_SYSTEM, true,
+                                 toast.dump().c_str());
+
+  if (!sent)
     return 0;
+
+  hen_log(WARN, "[Notify] sceNotificationSend failed: %s; sending it plainly",
+          sce_error(sent).c_str());
 
   notify_request request{};
 
   snprintf(request.message, sizeof(request.message) - 2, "%s", message);
 
-  return sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+  int result =
+      sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+
+  if (result)
+    hen_log(WARN, "[Notify] Could not send the notification: %s",
+            sce_error(result).c_str());
+
+  return result;
 #endif
 }
 
@@ -568,8 +820,8 @@ static void *sce_dlsym(int handle, const char *symbol, bool warn = true) {
   found = (void *)kernel_dynlib_resolve(getpid(), (uint32_t)handle, nid);
 
   if (!found && warn)
-    hen_log(WARN, "[LaunchUri] %s did not resolve (dlsym %#x, NID %s)", symbol,
-            result, nid);
+    hen_log(WARN, "[LaunchUri] %s did not resolve (dlsym %s, NID %s)", symbol,
+            sce_error(result).c_str(), nid);
 
   return found;
 }
@@ -577,8 +829,18 @@ static void *sce_dlsym(int handle, const char *symbol, bool warn = true) {
 void *resolve_sdk_export(int handle, const char *name,
                          const char *required_by) {
   void *address = handle >= 0 ? sce_dlsym(handle, name, false) : nullptr;
-  for (int other = 1; !address && other < 200; ++other)
-    sceKernelDlsym(other, name, &address);
+  dynlib_obj_t module{};
+
+  if (!address && kernel_dynlib_obj(getpid(), 0, &module))
+    module.next = 0;
+
+  for (int seen = 0; !address && module.next && seen < 512; ++seen) {
+    if (kernel_copyout(module.next, &module, sizeof(module)))
+      break;
+
+    if ((int)module.handle != handle)
+      address = sce_dlsym((int)module.handle, name, false);
+  }
 
   if (!address && required_by)
     hen_log(FAIL, "[%s] %s is missing", required_by, name);
@@ -608,7 +870,8 @@ int launch_by_uri(const char *uri) {
       handle = sceKernelLoadStartModule(*path, 0, 0, 0, 0, 0);
 
       if (handle < 0)
-        hen_log(ERROR, "[LaunchUri] Load %s -> %#x (file %s)", *path, handle,
+        hen_log(ERROR, "[LaunchUri] Load %s -> %s (file %s)", *path,
+                sce_error(handle).c_str(),
                 path_exists(*path) ? "exists" : "missing");
     }
 
@@ -619,7 +882,12 @@ int launch_by_uri(const char *uri) {
       launch = (decltype(launch))sce_dlsym(handle, "sceShellUIUtilLaunchByUri");
 
       if (initialize && launch) {
-        initialize();
+        int initialized = initialize();
+
+        if (initialized)
+          hen_log(DEBUG, "[LaunchUri] sceShellUIUtilInitialize returned %s",
+                  sce_error(initialized).c_str());
+
         state = 1;
       } else {
         hen_log(FAIL, "[LaunchUri] libSceShellUIUtil is missing %s",
@@ -645,14 +913,37 @@ int launch_by_uri(const char *uri) {
   if (user_result) {
     params.user_id = -1;
     hen_log(WARN,
-            "[LaunchUri] No foreground user (result %#x); launching with user "
+            "[LaunchUri] No foreground user (result %s); launching with user "
             "-1",
-            user_result);
+            sce_error(user_result).c_str());
   }
 
   int result = launch(uri, &params);
 
-  hen_log(result ? FAIL : PASS, "[LaunchUri] %s -> %#x", uri, result);
+  hen_log(result ? FAIL : PASS, "[LaunchUri] %s -> %s", uri,
+          sce_error(result).c_str());
 
   return result;
 }
+
+#ifdef __ORBIS__
+
+bool goldhen_loaded() {
+  constexpr int kGoldHenSyscall = 200;
+  constexpr long kCmdPrint = 2, kCmdIsLoaded = 6;
+
+  struct sigaction ignore {
+  }, previous{};
+
+  ignore.sa_handler = SIG_IGN;
+  sigaction(SIGSYS, &ignore, &previous);
+
+  const bool loaded = ps_syscall(kGoldHenSyscall, kCmdIsLoaded, nullptr) == 1 ||
+                      ps_syscall(kGoldHenSyscall, kCmdPrint, "LEGACY") == 0;
+
+  sigaction(SIGSYS, &previous, nullptr);
+
+  return loaded;
+}
+
+#endif

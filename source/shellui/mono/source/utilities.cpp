@@ -24,6 +24,7 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "funcs.h"
 
+#include "folders.h"
 #include "shellui_hooks.h"
 #include "utilities.h"
 
@@ -88,8 +89,86 @@ void ui_notify(const char *text) {
 #endif
 }
 
+const char *widget_family(MonoObject *widget) {
+  for (MonoClass *klass = widget ? mono_object_get_class(widget) : nullptr;
+       klass; klass = mono_class_get_parent(klass)) {
+    const char *name_space = mono_class_get_namespace(klass);
+
+    if (!strcmp(name_space, pui_ui3))
+      return pui_ui3;
+
+    if (!strcmp(name_space, pui_ui2))
+      return pui_ui2;
+  }
+
+  return nullptr;
+}
+
+namespace {
+constexpr int kDialogPositive = 0, kDialogDismiss = 4, kPopupStyle = 2;
+
+MonoObject *show_alert_dialog(MonoObject *scene, const char *title,
+                              const char *message, const char *button,
+                              const char *negative) {
+  MonoClass *klass = pui_class(pui_ui3, "AlertDialog");
+  MonoMethod *create = find_method(klass, ".ctor", 7);
+  MonoMethod *open = find_method(klass, "Open", 2);
+
+  if (!create || !open) {
+    hen_log(WARN, "[Dialog] No alert dialog on this firmware");
+    return nullptr;
+  }
+
+  MonoRoot held_scene(scene);
+  MonoRoot title_text(spannable_from_text(title));
+  MonoRoot message_text(spannable_from_text(message));
+  MonoRoot button_text(spannable_from_text(button));
+  MonoRoot negative_text(negative ? spannable_from_text(negative) : nullptr);
+  MonoRoot dialog(new_object(klass));
+  int style = kPopupStyle;
+  int ok = 0;
+
+  void *create_args[] = {&style,
+                         title_text.get(),
+                         message_text.get(),
+                         button_text.get(),
+                         negative_text.get(),
+                         nullptr,
+                         nullptr};
+
+  if (dialog.get())
+    invoke_managed(create, dialog.get(), create_args, &ok);
+
+  if (ok) {
+    void *open_args[] = {held_scene.get(), nullptr};
+    invoke_managed(open, dialog.get(), open_args, &ok);
+  }
+
+  if (!ok) {
+    hen_log(ERROR, "[Dialog] The alert dialog would not open");
+    return nullptr;
+  }
+
+  return dialog.get();
+}
+
+int alert_dialog_result(MonoObject *dialog) {
+  MonoMethod *getter =
+      property_accessor(mono_object_get_class(dialog), "Result", false);
+  int ok = 0;
+  MonoObject *boxed =
+      getter ? invoke_managed(getter, dialog, nullptr, &ok) : nullptr;
+
+  return ok && boxed ? *(int *)mono_object_unbox(boxed) : -1;
+}
+}
+
 MonoObject *show_message_dialog(MonoObject *scene, const char *title,
-                                const char *message, const char *button) {
+                                const char *message, const char *button,
+                                const char *negative) {
+  if (widget_family(scene) == pui_ui3)
+    return show_alert_dialog(scene, title, message, button, negative);
+
   MonoClass *klass = pui_class(pui_ui2, "MessageDialog");
   MonoMethod *show = find_method(klass, "CreateAndShow", 6);
 
@@ -102,9 +181,12 @@ MonoObject *show_message_dialog(MonoObject *scene, const char *title,
   MonoRoot title_text((MonoObject *)mono_string_new(Root_Domain, title));
   MonoRoot message_text((MonoObject *)mono_string_new(Root_Domain, message));
   MonoRoot button_text((MonoObject *)mono_string_new(Root_Domain, button));
+  MonoRoot negative_text(
+      negative ? (MonoObject *)mono_string_new(Root_Domain, negative)
+               : nullptr);
 
   void *args[] = {title_text.get(),  message_text.get(),
-                  button_text.get(), nullptr,
+                  button_text.get(), negative_text.get(),
                   nullptr,           held_scene.get()};
 
   int ok = 0;
@@ -130,6 +212,11 @@ int message_dialog_answer(MonoObject *dialog, bool &shown) {
   if (!dialog)
     return 0;
 
+  if (widget_family(dialog) == pui_ui3) {
+    int result = alert_dialog_result(dialog);
+    return result < 0 ? -1 : result == kDialogPositive;
+  }
+
   MonoClass *klass = mono_object_get_class(dialog);
   int state = Get_Property<int>(klass, dialog, "ShowState");
 
@@ -144,6 +231,31 @@ int message_dialog_answer(MonoObject *dialog, bool &shown) {
   int result = Get_Property<int>(klass, dialog, "Result");
 
   return result != kCancel;
+}
+
+int alert_dialog_choice(MonoObject *dialog, bool &shown) {
+  constexpr int kShowing = 1, kShown = 2, kNeutral = 2;
+
+  if (!dialog)
+    return kNeutral;
+
+  if (widget_family(dialog) == pui_ui3) {
+    int result = alert_dialog_result(dialog);
+    return result == kDialogDismiss ? kNeutral : result;
+  }
+
+  MonoClass *klass = mono_object_get_class(dialog);
+  int state = Get_Property<int>(klass, dialog, "ShowState");
+
+  if (state == kShowing || state == kShown) {
+    shown = true;
+    return -1;
+  }
+
+  if (!shown)
+    return -1;
+
+  return Get_Property<int>(klass, dialog, "AlertDialogResult");
 }
 
 MonoMethod *find_method(MonoClass *klass, const char *name, int argc) {
@@ -865,4 +977,436 @@ int read_pad_buttons_down() {
     return 0;
 
   return Get_Property<int>(data_class, data.get(), "ButtonsDown");
+}
+
+namespace {
+constexpr int kKeyboardSettleFrames = 90;
+constexpr int kKeyboardRetryFrames = 45;
+constexpr int kImeEventsPerFrame = 32;
+constexpr int kKeyboardRetries = 2;
+constexpr auto kKeyboardTakenWindow = std::chrono::seconds(5);
+constexpr int kImeDialogWindow = 2;
+constexpr uint32_t kImeCenter = 1;
+constexpr uint32_t kImePressClose = 2, kImePressEnter = 3,
+                   kImeConfirmPreedit = 5, kImeInsertText = 6,
+                   kImeBackspace = 9, kImeDeleteAllBeforeCaret = 10,
+                   kImeDeleteAll = 11, kImeAbort = 23, kImeUpdateText = 38,
+                   kImeTerminate = 43;
+constexpr char kImeNamespace[] = "Sce.PlayStation.Core.Ime";
+
+struct ImePosition {
+  float x, y;
+  uint32_t horizontal, vertical;
+};
+
+struct KeyboardJob {
+  std::string title, initial;
+  uint16_t length = 0;
+  bool settle = false;
+  KeyboardDone done;
+};
+
+KeyboardJob keyboard_job;
+bool keyboard_request = false;
+uint32_t keyboard_client = 0;
+uint32_t keyboard_queue = 0;
+int keyboard_delay = 0;
+#ifdef __PROSPERO__
+int keyboard_waited = 0;
+#endif
+int keyboard_settle = 0;
+int keyboard_retries = 0;
+std::chrono::steady_clock::time_point keyboard_opened;
+std::string keyboard_text;
+
+MonoClass *ime_class(const char *name) {
+  static MonoImage *image = nullptr;
+
+  if (!image)
+    image = get_dll_image("Sce.PlayStation.Ime.dll");
+
+  return image ? mono_class_from_name(image, kImeNamespace, name) : nullptr;
+}
+
+MonoClassField *object_field(MonoObject *object, const char *name) {
+  MonoClassField *field =
+      object
+          ? mono_class_get_field_from_name(mono_object_get_class(object), name)
+          : nullptr;
+
+  if (!field)
+    hen_log(FAIL, "[Keyboard] The keyboard has no field %s", name);
+
+  return field;
+}
+
+void set_field(MonoObject *object, const char *name, void *value) {
+  if (MonoClassField *field = object_field(object, name))
+    mono_field_set_value(object, field, value);
+}
+
+uint32_t read_uint(MonoObject *object, const char *name) {
+  uint32_t value = 0;
+
+  if (MonoClassField *field = object_field(object, name))
+    mono_field_get_value(object, field, &value);
+
+  return value;
+}
+
+MonoObject *new_event_queue() {
+  MonoClass *edit = pui_class(pui_ui3, "TextFieldEditIme");
+  MonoClassField *history =
+      edit ? mono_class_get_field_from_name(edit, "imeEventHistory") : nullptr;
+  MonoClass *klass =
+      history ? mono_class_from_mono_type(mono_field_get_type(history))
+              : nullptr;
+  MonoRoot queue(new_object(klass));
+  int ok = 0;
+
+  if (!queue.get())
+    return nullptr;
+
+  invoke_managed(find_method(klass, ".ctor", 0), queue.get(), nullptr, &ok);
+
+  if (!ok) {
+    int capacity = kImeEventsPerFrame;
+    void *args[] = {&capacity};
+
+    invoke_by_desc(klass, ":.ctor(int)", queue.get(), args, &ok);
+  }
+
+  return ok ? queue.get() : nullptr;
+}
+
+void close_keyboard() {
+  if (MonoObject *client = handle_target(keyboard_client))
+    invoke_managed(find_method(mono_object_get_class(client), "Close", 0),
+                   client);
+
+  release_handle(&keyboard_client);
+  release_handle(&keyboard_queue);
+  keyboard_text.clear();
+}
+
+bool open_keyboard() {
+  MonoClass *client_class = ime_class("ImeClient");
+  MonoClass *param_class = ime_class("ImeParam");
+  MonoClass *handler_class = ime_class("ImeEventHandler");
+  MonoClass *delegate_class =
+      mono_class_from_name(mono_get_corlib(), "System", "Delegate");
+
+  if (!client_class || !param_class || !handler_class || !delegate_class) {
+    hen_log(FAIL, "[Keyboard] The keyboard classes are missing");
+    return false;
+  }
+
+  MonoRoot client(new_instance(client_class));
+  MonoRoot queue(new_event_queue());
+  MonoRoot blank(new_instance(param_class));
+
+  if (!client.get() || !queue.get() || !blank.get()) {
+    hen_log(ERROR, "[Keyboard] Could not make the keyboard client (%d %d %d)",
+            client.get() != nullptr, queue.get() != nullptr,
+            blank.get() != nullptr);
+    return false;
+  }
+
+  MonoObject *initial = blank.get();
+  void *init_args[] = {&initial};
+  int ok = 0;
+
+  invoke_managed(find_method(client_class, "InitImeParam", 1), client.get(),
+                 init_args, &ok);
+
+  MonoRoot param(ok && initial ? initial : blank.get());
+  MonoString *method = mono_string_new(Root_Domain, "Enqueue");
+  void *bind_args[] = {
+      mono_type_get_object(Root_Domain, mono_class_get_type(handler_class)),
+      queue.get(), method};
+  MonoRoot handler(invoke_by_desc(delegate_class,
+                                  ":CreateDelegate(System.Type,object,string)",
+                                  nullptr, bind_args, &ok));
+
+  if (!handler.get()) {
+    hen_log(ERROR, "[Keyboard] Could not bind the keyboard events");
+    return false;
+  }
+
+  MonoObject *settings = param.get();
+  int user = -1;
+  int window = kImeDialogWindow;
+  uint16_t length = keyboard_job.length;
+  ImePosition position = {960.0f, 540.0f, kImeCenter, kImeCenter};
+
+  int status = foreground_user(user);
+
+  if (!status)
+    set_field(settings, "UserId", &user);
+  else
+    hen_log(WARN, "[Keyboard] No foreground user: %s",
+            sce_error(status).c_str());
+
+  set_field(settings, "ImeType", &window);
+  set_field(settings, "MaxStringLength", &length);
+  set_field(settings, "DialogPositionInfo", &position);
+  set_field(settings, "Title",
+            mono_string_new(Root_Domain, keyboard_job.title.c_str()));
+  set_field(settings, "InitString",
+            mono_string_new(Root_Domain, keyboard_job.initial.c_str()));
+  set_field(settings, "Handler", handler.get());
+
+  void *open_args[] = {settings};
+  MonoObject *result = invoke_managed(find_method(client_class, "Open", 1),
+                                      client.get(), open_args, &ok);
+  int code = ok ? MonoResult<int>(result) : -1;
+
+  if (!ok || code < 0) {
+    hen_log(ERROR, "[Keyboard] The keyboard did not open (%s, %s)",
+            ok ? "refused" : "call failed", sce_error(code).c_str());
+    invoke_managed(find_method(client_class, "Close", 0), client.get());
+    return false;
+  }
+
+  hen_log(DEBUG, "[Keyboard] %s open with %s", keyboard_job.title.c_str(),
+          keyboard_job.initial.c_str());
+  keyboard_client = mono_gchandle_new(client.get(), 0);
+  keyboard_queue = mono_gchandle_new(queue.get(), 0);
+  keyboard_text = keyboard_job.initial;
+  keyboard_opened = std::chrono::steady_clock::now();
+
+  return true;
+}
+
+bool next_keyboard_event(MonoObject *queue, uint32_t &id, std::string &text,
+                         bool &has_text) {
+  MonoClass *klass = mono_object_get_class(queue);
+  int ok = 0;
+  int count = MonoResult<int>(invoke_managed(
+      property_accessor(klass, "Count", false), queue, nullptr, &ok));
+
+  if (!ok || count <= 0)
+    return false;
+
+  MonoRoot event(
+      invoke_managed(find_method(klass, "Dequeue", 0), queue, nullptr, &ok));
+
+  if (!ok || !event.get())
+    return false;
+
+  id = read_uint(event.get(), "Id");
+
+  MonoRoot param(get_field_value(event.get(), "Param"));
+  MonoString *confirmed =
+      param.get() ? reinterpret_cast<MonoString *>(
+                        get_field_value(param.get(), "ConfirmedString"))
+                  : nullptr;
+
+  has_text = confirmed != nullptr;
+  text = Mono_to_String(confirmed);
+
+  return true;
+}
+
+void pop_character(std::string &text) {
+  while (!text.empty()) {
+    unsigned char last = text.back();
+
+    text.pop_back();
+
+    if ((last & 0xC0) != 0x80)
+      break;
+  }
+}
+
+void finish_keyboard(bool accepted, const std::string &text) {
+  KeyboardDone done = std::move(keyboard_job.done);
+
+  keyboard_job.done = nullptr;
+
+  if (done)
+    done(accepted, text);
+}
+
+void retry_keyboard() {
+  keyboard_retries++;
+  keyboard_request = true;
+  keyboard_delay = kKeyboardRetryFrames;
+}
+
+void run_keyboard_request() {
+  if (!keyboard_request)
+    return;
+
+  if (!keyboard_job.settle) {
+    keyboard_request = false;
+    close_keyboard();
+
+    if (!open_keyboard()) {
+      close_keyboard();
+      finish_keyboard(false, keyboard_job.initial);
+    }
+
+    return;
+  }
+
+  if (keyboard_delay > 0) {
+    keyboard_delay--;
+    return;
+  }
+
+#ifdef __PROSPERO__
+  constexpr int kKeyboardWaitFrames = 300;
+
+  if (settings_page_open() && keyboard_waited < kKeyboardWaitFrames) {
+    keyboard_waited++;
+    keyboard_settle = 0;
+    return;
+  }
+#endif
+
+  if (keyboard_settle < kKeyboardSettleFrames) {
+    keyboard_settle++;
+    return;
+  }
+
+#ifdef __PROSPERO__
+  keyboard_waited = 0;
+#endif
+  keyboard_settle = 0;
+  keyboard_request = false;
+  close_keyboard();
+
+  if (open_keyboard())
+    return;
+
+  close_keyboard();
+
+  if (keyboard_retries >= kKeyboardRetries) {
+    finish_keyboard(false, "");
+    return;
+  }
+
+  retry_keyboard();
+  hen_log(WARN, "[Keyboard] %s did not open, trying again (%d of %d)",
+          keyboard_job.title.c_str(), keyboard_retries, kKeyboardRetries);
+}
+
+void run_keyboard_events() {
+  if (!keyboard_client)
+    return;
+
+  MonoObject *client = handle_target(keyboard_client);
+  MonoObject *queue = handle_target(keyboard_queue);
+  bool done = false, accepted = false;
+  uint32_t closed_by = 0;
+  std::string result;
+
+  if (client)
+    invoke_managed(find_method(mono_object_get_class(client), "Update", 0),
+                   client);
+
+  for (int i = 0; queue && !done && i < kImeEventsPerFrame; i++) {
+    uint32_t id = 0;
+    std::string text;
+    bool has_text = false;
+
+    if (!next_keyboard_event(queue, id, text, has_text))
+      break;
+
+    switch (id) {
+    case kImeConfirmPreedit:
+    case kImeInsertText:
+      keyboard_text += text;
+      break;
+
+    case kImeUpdateText:
+      if (has_text)
+        keyboard_text = text;
+
+      break;
+
+    case kImeBackspace:
+      pop_character(keyboard_text);
+      break;
+
+    case kImeDeleteAllBeforeCaret:
+    case kImeDeleteAll:
+      keyboard_text.clear();
+      break;
+
+    case kImePressEnter:
+      result = text.empty() ? keyboard_text : text;
+      accepted = done = true;
+      break;
+
+    case kImePressClose:
+    case kImeAbort:
+    case kImeTerminate:
+      closed_by = id;
+      done = true;
+      break;
+    }
+  }
+
+  if (!done)
+    return;
+
+  close_keyboard();
+
+  if (!accepted) {
+    bool taken = keyboard_job.settle && closed_by != kImePressClose &&
+                 keyboard_retries < kKeyboardRetries &&
+                 std::chrono::steady_clock::now() - keyboard_opened <=
+                     kKeyboardTakenWindow;
+
+    if (taken) {
+      retry_keyboard();
+      hen_log(WARN, "[Keyboard] %s was closed by event %u, opening it again",
+              keyboard_job.title.c_str(), closed_by);
+      return;
+    }
+
+    hen_log(INFO, "[Keyboard] %s closed without text (event %u)",
+            keyboard_job.title.c_str(), closed_by);
+    finish_keyboard(false, "");
+    return;
+  }
+
+  hen_log(INFO, "[Keyboard] %s returned %s", keyboard_job.title.c_str(),
+          result.c_str());
+  finish_keyboard(true, result);
+}
+}
+
+int foreground_user(int &user) {
+  int handle =
+      sceKernelLoadStartModule("libSceUserService.sprx", 0, nullptr, 0, 0, 0);
+  void *address = nullptr;
+  int found =
+      handle < 0
+          ? handle
+          : sceKernelDlsym(handle, "sceUserServiceGetForegroundUser", &address);
+
+  user = -1;
+
+  return (!found && address) ? ((int (*)(int *))address)(&user) : found;
+}
+
+void request_keyboard(const char *title, const std::string &initial,
+                      uint16_t length, int delay, bool settle,
+                      KeyboardDone done) {
+  keyboard_job = {title, initial, length, settle, std::move(done)};
+  keyboard_request = true;
+  keyboard_retries = 0;
+  keyboard_delay = delay;
+#ifdef __PROSPERO__
+  keyboard_waited = 0;
+#endif
+  keyboard_settle = 0;
+}
+
+void run_keyboard() {
+  run_keyboard_request();
+  run_keyboard_events();
 }

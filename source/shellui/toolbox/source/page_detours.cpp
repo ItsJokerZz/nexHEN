@@ -64,6 +64,12 @@ MonoObject *resource_stream_detour(MonoObject *instance, MonoString *name) {
     }
   }
 
+  if (resource.ends_with(std::string(".") + kHenDebugFile)) {
+    if (auto *stream = new_mono_xml_from_string(hen_debug_xml())) {
+      return stream;
+    }
+  }
+
   if (const std::string key = package_source_key(resource); !key.empty()) {
     const std::string xml = package_source_xml(key);
 
@@ -82,6 +88,23 @@ MonoObject *resource_stream_detour(MonoObject *instance, MonoString *name) {
 
   if (const std::string key = plugin_auto_key(resource); !key.empty()) {
     const std::string xml = plugin_auto_xml(key);
+
+    if (auto *stream = xml.empty() ? nullptr : new_mono_xml_from_string(xml)) {
+      return stream;
+    }
+  }
+
+  if (const std::string key = storage_folder_key(resource); !key.empty()) {
+    const std::string xml = storage_folder_xml(key);
+
+    if (auto *stream = xml.empty() ? nullptr : new_mono_xml_from_string(xml)) {
+      return stream;
+    }
+  }
+
+  if (resource.ends_with(".Plugins.DebugSettings.data.debug_settings.xml")) {
+    const std::string xml =
+        stock_debug_xml(stream_to_string(stock(instance, name)));
 
     if (auto *stream = xml.empty() ? nullptr : new_mono_xml_from_string(xml)) {
       return stream;
@@ -146,6 +169,29 @@ void start_settings_detour(MonoObject *instance) {
       MonoRoot section(call_method(instance, "get_Item", 1, section_args));
       const char *page =
           toolbox_page(Mono_to_String((MonoString *)section.get()));
+      MonoRoot title_key((MonoObject *)mono_string_new(Root_Domain, "titleid"));
+      void *title_args[] = {title_key.get()};
+      MonoRoot title(call_method(instance, "get_Item", 1, title_args));
+
+      patch_title =
+          title.get() ? Mono_to_String((MonoString *)title.get()) : "";
+
+      if (Mono_to_String((MonoString *)section.get()) == "rename") {
+        uint32_t host = mono_gchandle_new(instance, 0);
+
+        rename_title(patch_title, [host]() mutable {
+          MonoRoot app(handle_target(host));
+
+          release_handle(&host);
+
+          if (app.get())
+            invoke_managed(
+                find_method(mono_object_get_class(app.get()), "OnEnding", 0),
+                app.get());
+        });
+        return;
+      }
+
       MonoRoot manager(
           app_singleton("Sce.Vsh.ShellUI.Settings.Core", "UIManager"));
 
@@ -170,11 +216,12 @@ void start_settings_detour(MonoObject *instance) {
     }
   }
 
+  patch_title.clear();
   original<void (*)(MonoObject *)>(start_settings_hook)(instance);
 }
 
-unsigned ps_plus_text_hook;
-static uint32_t ps_plus_panel;
+unsigned ps_plus_text_hook, ps_plus_signup_hook;
+static uint32_t ps_plus_panel, ps_plus_signup;
 static constexpr const char *ps_plus_caption =
     "Payloads, plugins, cheats, packages and settings";
 
@@ -208,9 +255,20 @@ MonoObject *ps_plus_panel_detour(MonoObject *plugin) {
   return widget;
 }
 
-void refresh_ps_plus_caption() {
+MonoObject *ps_plus_signup_detour(MonoObject *plugin) {
+  MonoHookScope active;
   MonoObject *widget =
-      ps_plus_panel ? mono_gchandle_get_target(ps_plus_panel) : nullptr;
+      original<MonoObject *(*)(MonoObject *)>(ps_plus_signup_hook)(plugin);
+
+  if (ps_plus_signup)
+    mono_gchandle_free(ps_plus_signup);
+
+  ps_plus_signup = widget ? mono_gchandle_new_weakref(widget, false) : 0;
+  return widget;
+}
+
+static void relabel_ps_plus(uint32_t handle) {
+  MonoObject *widget = handle ? mono_gchandle_get_target(handle) : nullptr;
 
   if (!widget)
     return;
@@ -236,6 +294,11 @@ void refresh_ps_plus_caption() {
     set_property_value(label.first, "Text",
                        mono_string_new(Root_Domain, ps_plus_caption));
   }
+}
+
+void refresh_ps_plus_caption() {
+  relabel_ps_plus(ps_plus_panel);
+  relabel_ps_plus(ps_plus_signup);
 }
 
 MonoString *top_menu_string_detour(MonoString *name, MonoObject *list) {
@@ -271,8 +334,6 @@ static bool is_debug_settings = false;
 static bool is_pkg_installer = false;
 static bool is_pkg_queue = false;
 static bool is_payloads_settings = false;
-static bool is_payload_list_settings = false;
-static bool is_manager_payloads_settings = false;
 static bool is_auto_payloads_settings = false;
 static bool is_plugins_settings = false;
 static bool is_cheats_settings = false;
@@ -285,6 +346,7 @@ static bool stock_debug_mini = false;
 int debug_row_checks = 0;
 static std::string pkg_source_page;
 static std::string plugin_auto_page;
+static std::string storage_folder_page;
 static std::string toolbox_page;
 
 const char *toolbox_refresh_key() {
@@ -329,11 +391,10 @@ MonoClass *settings_class(const char *name) {
 
 bool our_settings_page() {
   return is_debug_settings || is_pkg_installer || is_pkg_queue ||
-         is_payloads_settings || is_payload_list_settings ||
-         is_manager_payloads_settings || is_auto_payloads_settings ||
+         is_payloads_settings || is_auto_payloads_settings ||
          is_plugins_settings || is_cheats_settings || is_config_settings ||
          is_overlay_order || is_folder_sort || !pkg_source_page.empty() ||
-         !plugin_auto_page.empty();
+         !plugin_auto_page.empty() || !storage_folder_page.empty();
 }
 
 static bool resource_is(const std::string &name, const char *full) {
@@ -382,10 +443,6 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
   is_pkg_installer = resource_is(resourceName, pkg_installer_xml);
   is_pkg_queue = resource_is(resourceName, pkg_queue_xml);
   is_payloads_settings = resource_is(resourceName, payloads_settings_xml);
-  is_payload_list_settings =
-      resource_is(resourceName, payload_list_settings_xml);
-  is_manager_payloads_settings =
-      resource_is(resourceName, manager_payloads_settings_xml);
   is_auto_payloads_settings =
       resource_is(resourceName, auto_payloads_settings_xml);
   is_plugins_settings = resource_is(resourceName, plugins_settings_xml);
@@ -398,12 +455,9 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
   is_folder_sort = folder_slot >= 0;
   pkg_source_page = package_source_key(resourceName);
   plugin_auto_page = plugin_auto_key(resourceName);
+  storage_folder_page = storage_folder_key(resourceName);
 
-  if (is_payload_list_settings)
-    open_page = "payload_list";
-  else if (is_manager_payloads_settings)
-    open_page = "manager_payloads";
-  else if (is_auto_payloads_settings)
+  if (is_auto_payloads_settings)
     open_page = "auto_payloads";
   else if (is_plugins_settings)
     open_page = "plugins";
@@ -421,6 +475,8 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
     open_page = kPackageSourceFile + pkg_source_page;
   else if (!plugin_auto_page.empty())
     open_page = kPluginAutoFile + plugin_auto_page;
+  else if (!storage_folder_page.empty())
+    open_page = kStorageFolderFile + storage_folder_page;
   else {
     const char *key = is_debug_settings ? toolbox_refresh_key() : nullptr;
 
@@ -463,12 +519,10 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
       return GetManifestResourceStream_orig(Instance, name);
 
     if (stock_debug_mini)
-      return GetManifestResourceStream_orig(
-          Instance,
-          mono_string_new(Root_Domain,
-                          (resourceName.substr(0, at + 1) +
-                           "DebugSettings.data.debug_settings_game.xml")
-                              .c_str()));
+      name = mono_string_new(Root_Domain,
+                             (resourceName.substr(0, at + 1) +
+                              "DebugSettings.data.debug_settings_game.xml")
+                                 .c_str());
 
     std::string xml = stock_debug_xml(stream_to_string(
         (MonoObject *)GetManifestResourceStream_orig(Instance, name)));
@@ -507,15 +561,14 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
     generate_pkg_queue_xml(new_xml_string);
   } else if (is_payloads_settings)
     generate_payloads_menu_xml(new_xml_string);
-  else if (is_payload_list_settings)
-    generate_payloads_xml(new_xml_string, false);
-  else if (is_manager_payloads_settings)
-    generate_manager_payloads_xml(new_xml_string);
   else if (is_auto_payloads_settings)
-    generate_payloads_xml(new_xml_string, true);
+    generate_auto_payloads_xml(new_xml_string);
   else if (is_plugins_settings)
     generate_plugins_xml(new_xml_string);
   else if (is_cheats_settings) {
+    if (!cheats_shortcut)
+      patch_title.clear();
+
     generate_cheats_xml(new_xml_string, cheats_shortcut);
   } else if (is_config_settings)
     generate_config_xml(new_xml_string);
@@ -528,6 +581,8 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
     new_xml_string = package_source_xml(pkg_source_page);
   else if (!plugin_auto_page.empty())
     new_xml_string = plugin_auto_xml(plugin_auto_page);
+  else if (!storage_folder_page.empty())
+    new_xml_string = storage_folder_xml(storage_folder_page);
 
   cheats_shortcut = false;
 
@@ -640,8 +695,16 @@ static bool handle_uri_boot_common(MonoString *uri) {
   std::string uri_str = Mono_to_String(uri);
 
   toolbox_page.clear();
+  patch_title.clear();
 
   if (uri_str.find(NAME "?Cheats") != std::string::npos) {
+    size_t at = uri_str.find("titleid=");
+
+    if (at != std::string::npos)
+      patch_title = uri_str.substr(at + 8, 9);
+
+    toolbox_page = "cheats";
+
     return cheats_shortcut = true;
   }
 
@@ -714,6 +777,9 @@ static bool route_boot(MonoString *uri, int opt,
     return true;
   }
 
+  if (uri && handle_rename_uri(Mono_to_String(uri)))
+    return true;
+
   switch (uri ? handle_folder_uri(Mono_to_String(uri)) : FolderUri::NotOurs) {
   case FolderUri::Done:
     return true;
@@ -750,9 +816,8 @@ bool boot_helper_old_detour(MonoString *uri, int opt) {
 
 void rescan_storage_for(const std::string &page) {
   if (page == "pkg" || page.starts_with(kPackageSourceFile) ||
-      page == "payload_list" || page == "manager_payloads" ||
       page == "auto_payloads" || page == "plugins" ||
-      page.starts_with(kPluginAutoFile))
+      page.starts_with(kPluginAutoFile) || page.starts_with(kStorageFolderFile))
     ipc_send(LIST, {(int32_t)LIST_PKGS, true});
 }
 

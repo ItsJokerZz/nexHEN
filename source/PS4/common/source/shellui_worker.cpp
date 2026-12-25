@@ -23,6 +23,8 @@ along with this program; see the file COPYING. If not, see
 #include <string.h>
 #include <unistd.h>
 
+#include <vector>
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/mman.h>
@@ -37,6 +39,7 @@ along with this program; see the file COPYING. If not, see
 #include <ps4/kernel.h>
 #include <ps4/klog.h>
 
+#include "errors.h"
 #include "globals.h"
 #include "hooks.h"
 #include "log.h"
@@ -84,9 +87,14 @@ static void *release_late_stop(void *argument) {
 
 static void late_stop(pid_t pid) {
   pthread_t thread;
+  int result = pthread_create(&thread, nullptr, release_late_stop,
+                              (void *)(intptr_t)pid);
 
-  if (pthread_create(&thread, nullptr, release_late_stop,
-                     (void *)(intptr_t)pid)) {
+  if (result) {
+    hen_log(WARN,
+            "[Inject] Could not start the late-stop thread: %s; waiting here "
+            "instead",
+            sce_error(result).c_str());
     release_late_stop((void *)(intptr_t)pid);
     return;
   }
@@ -416,25 +424,26 @@ void worker_flush_logs(void) {
 
 static_assert(sizeof(struct shellui_context) <= 0x400,
               "bootstrap context overlaps thr_param");
-static_assert(SHELLUI_FEATURE_OFFSET +
-                      SHELLUI_FEATURE_MAX * sizeof(struct shellui_feature) <=
-                  0x4000,
-              "feature records overlap the bootstrap stack");
 
-static int read_features(pid_t pid, uintptr_t address,
-                         const struct shellui_context *c,
-                         struct shellui_feature *features) {
+static int read_features(pid_t pid, const struct shellui_context *c,
+                         std::vector<struct shellui_feature> &features) {
+  features.clear();
+
   if (!c->feature_version && !c->feature_count)
     return 0;
 
   if (c->feature_version != SHELLUI_FEATURE_VERSION ||
-      c->feature_count > SHELLUI_FEATURE_MAX) {
+      c->feature_count > c->feature_capacity ||
+      (c->feature_count && !c->features)) {
     errno = EINVAL;
     return -1;
   }
 
-  if (pt_copyout(pid, address + SHELLUI_FEATURE_OFFSET, features,
-                 c->feature_count * sizeof(*features)))
+  features.resize(c->feature_count);
+
+  if (c->feature_count &&
+      pt_copyout(pid, c->features, features.data(),
+                 c->feature_count * sizeof(struct shellui_feature)))
     return -1;
 
   for (unsigned i = 0; i < c->feature_count; ++i) {
@@ -454,18 +463,17 @@ static int read_features(pid_t pid, uintptr_t address,
   return 0;
 }
 
-static int write_feature(pid_t pid, uintptr_t address, unsigned index,
+static int write_feature(pid_t pid, const struct shellui_context *c,
+                         unsigned index,
                          const struct shellui_feature *feature) {
-  return pt_copyin(pid, feature,
-                   address + SHELLUI_FEATURE_OFFSET + index * sizeof(*feature),
+  return pt_copyin(pid, feature, c->features + index * sizeof(*feature),
                    sizeof(*feature));
 }
 
-static int restore_features(pid_t pid, uintptr_t address,
-                            const struct shellui_context *c) {
-  struct shellui_feature features[SHELLUI_FEATURE_MAX] = {};
+static int restore_features(pid_t pid, const struct shellui_context *c) {
+  std::vector<struct shellui_feature> features;
 
-  if (read_features(pid, address, c, features))
+  if (read_features(pid, c, features))
     return -1;
 
   for (unsigned i = c->feature_count; i-- > 0;) {
@@ -478,18 +486,17 @@ static int restore_features(pid_t pid, uintptr_t address,
 
     if ((f->kind == 1 ? restore_detour(pid, &f->code.hook)
                       : restore_patch(pid, &f->code.patch)) ||
-        write_feature(pid, address, i, f))
+        write_feature(pid, c, i, f))
       return -1;
   }
 
   return 0;
 }
 
-static int release_features(pid_t pid, uintptr_t address,
-                            const struct shellui_context *c) {
-  struct shellui_feature features[SHELLUI_FEATURE_MAX] = {};
+static int release_features(pid_t pid, const struct shellui_context *c) {
+  std::vector<struct shellui_feature> features;
 
-  if (read_features(pid, address, c, features))
+  if (read_features(pid, c, features))
     return -1;
 
   for (unsigned i = 0; i < c->feature_count; ++i) {
@@ -502,18 +509,17 @@ static int release_features(pid_t pid, uintptr_t address,
       continue;
     }
 
-    if (release_detour(pid, &f->code.hook) || write_feature(pid, address, i, f))
+    if (release_detour(pid, &f->code.hook) || write_feature(pid, c, i, f))
       return -1;
   }
 
   return 0;
 }
 
-static int install_features(pid_t pid, uintptr_t address,
-                            const struct shellui_context *c) {
-  struct shellui_feature features[SHELLUI_FEATURE_MAX] = {};
+static int install_features(pid_t pid, const struct shellui_context *c) {
+  std::vector<struct shellui_feature> features;
 
-  if (read_features(pid, address, c, features))
+  if (read_features(pid, c, features))
     return -1;
 
   for (unsigned i = 0; i < c->feature_count; ++i) {
@@ -522,15 +528,16 @@ static int install_features(pid_t pid, uintptr_t address,
                                 : prepare_patch(pid, &f->code.patch);
 
     if (prepared) {
-      LOG_PRINTF("[Mono] Feature %u preparation failed: errno=%d\n", i, errno);
+      LOG_PRINTF("[Mono] Feature %u preparation failed: %s\n", i,
+                 sce_error(errno).c_str());
 
       if (f->kind == 1 && f->code.hook.trampoline)
-        write_feature(pid, address, i, f);
+        write_feature(pid, c, i, f);
 
       return -1;
     }
 
-    if (write_feature(pid, address, i, f))
+    if (write_feature(pid, c, i, f))
       return -1;
   }
 
@@ -542,7 +549,7 @@ static int install_features(pid_t pid, uintptr_t address,
     else
       f->code.patch.installed = 1;
 
-    if (write_feature(pid, address, i, f))
+    if (write_feature(pid, c, i, f))
       return -1;
 
     if (f->kind == 1)
@@ -552,7 +559,8 @@ static int install_features(pid_t pid, uintptr_t address,
 
     if (f->kind == 1 ? commit_detour(pid, &f->code.hook)
                      : commit_patch(pid, &f->code.patch)) {
-      LOG_PRINTF("[Mono] Feature %u patch failed: errno=%d\n", i, errno);
+      LOG_PRINTF("[Mono] Feature %u patch failed: %s\n", i,
+                 sce_error(errno).c_str());
       return -1;
     }
   }
@@ -578,9 +586,9 @@ static int ui_threads_clear(pid_t pid, uintptr_t address,
   if (c->ui_active)
     return ui_wait("a UI callback is running", 0);
 
-  struct shellui_feature features[SHELLUI_FEATURE_MAX] = {};
+  std::vector<struct shellui_feature> features;
 
-  if (read_features(pid, address, c, features))
+  if (read_features(pid, c, features))
     return ui_wait("feature records unreadable", 0);
 
   uintptr_t proc = kernel_get_proc(pid), td = 0;
@@ -665,8 +673,8 @@ static int install_ui_hook(pid_t pid, uintptr_t address,
 
   for (int attempt = 0; attempt < 30; ++attempt) {
     if (attach_shell(pid)) {
-      LOG_PRINTF("[Mono] Could not stop SceShellUI for the UI hook: errno=%d\n",
-                 errno);
+      LOG_PRINTF("[Mono] Could not stop SceShellUI for the UI hook: %s\n",
+                 sce_error(errno).c_str());
       return -1;
     }
 
@@ -701,14 +709,14 @@ static int install_ui_hook(pid_t pid, uintptr_t address,
       error = pt_copyin(pid, c, address, sizeof(*c));
 
       if (!error)
-        error = install_features(pid, address, c);
+        error = install_features(pid, c);
 
       if (!error)
         error = commit_detour(pid, &hook);
     }
 
     if (error) {
-      if (hook.installed || restore_features(pid, address, c)) {
+      if (hook.installed || restore_features(pid, c)) {
         LOG_PUTS("[Mono] Hook write/restore failed; retaining callback memory");
         detach_shell(pid);
         return -1;
@@ -721,7 +729,7 @@ static int install_ui_hook(pid_t pid, uintptr_t address,
       pt_copyin(pid, &disabled,
                 address + offsetof(struct shellui_context, ui_installed), 4);
       release_detour(pid, &hook);
-      release_features(pid, address, c);
+      release_features(pid, c);
       c->ui_trampoline = hook.trampoline;
       pt_copyin(pid, &c->ui_trampoline,
                 address + offsetof(struct shellui_context, ui_trampoline), 8);
@@ -729,9 +737,9 @@ static int install_ui_hook(pid_t pid, uintptr_t address,
 
     if (detach_shell(pid)) {
       hen_log(ERROR,
-              "[Mono] Could not resume SceShellUI (pid %d) after the UI hook: "
-              "errno=%d",
-              (int)pid, errno);
+              "[Mono] Could not resume SceShellUI (pid %d) after the UI "
+              "hook: %s",
+              (int)pid, sce_error(errno).c_str());
       return -1;
     }
 
@@ -902,8 +910,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
   if (attach_shell(pid)) {
     hen_log(ERROR,
             "[Inject] Could not stop SceShellUI (pid %d) for the libkernel "
-            "scan: errno=%d",
-            (int)pid, errno);
+            "scan: %s",
+            (int)pid, sce_error(errno).c_str());
     return -1;
   }
 
@@ -941,8 +949,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
   if (detach_shell(pid)) {
     hen_log(ERROR,
             "[Inject] Could not resume SceShellUI (pid %d) after the libkernel "
-            "scan: errno=%d",
-            (int)pid, errno);
+            "scan: %s",
+            (int)pid, sce_error(errno).c_str());
     return -1;
   }
 
@@ -953,9 +961,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
 
   if (attach_shell(pid)) {
     hen_log(ERROR,
-            "[Inject] Could not stop SceShellUI (pid %d) to map the worker: "
-            "errno=%d",
-            (int)pid, errno);
+            "[Inject] Could not stop SceShellUI (pid %d) to map the worker: %s",
+            (int)pid, sce_error(errno).c_str());
     return -1;
   }
 
@@ -983,8 +990,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
   if (memory == -1) {
     hen_log(ERROR,
             "[Inject] Could not allocate the bootstrap context (%zu bytes) in "
-            "pid %d: errno=%d",
-            PAGE_SIZE + stack_size, (int)pid, errno);
+            "pid %d: %s",
+            PAGE_SIZE + stack_size, (int)pid, sce_error(errno).c_str());
     goto done;
   }
 
@@ -995,8 +1002,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
   if (pt_copyin(pid, &context, memory, sizeof(context))) {
     hen_log(ERROR,
             "[Inject] Could not write the bootstrap context at %#llx in pid "
-            "%d: errno=%d",
-            (unsigned long long)memory, (int)pid, errno);
+            "%d: %s",
+            (unsigned long long)memory, (int)pid, sce_error(errno).c_str());
     goto done;
   }
 
@@ -1018,8 +1025,8 @@ int worker_start(pid_t pid, uint8_t *elf, size_t elf_size) {
 
   if (create_result) {
     submitted = 0;
-    LOG_PRINTF("[Inject] Bootstrap pthread creation failed: %#lx\n",
-               (unsigned long)create_result);
+    LOG_PRINTF("[Inject] Bootstrap pthread creation failed: %s\n",
+               sce_error((int)create_result).c_str());
     goto done;
   }
 
@@ -1061,8 +1068,8 @@ done:
           return -1;
 
         LOG_PRINTF(
-            "[Inject] ShellUI worker acknowledged startup; notification=%#x\n",
-            context.notification_result);
+            "[Inject] ShellUI worker acknowledged startup; notification=%s\n",
+            sce_error(context.notification_result).c_str());
 
         return 0;
       }
@@ -1071,8 +1078,8 @@ done:
     }
 
     LOG_PRINTF(
-        "[Inject] Worker not ready: stage=%u create_result=%#x; no retry\n",
-        context.ready, context.create_result);
+        "[Inject] Worker not ready: stage=%u create_result=%s; no retry\n",
+        context.ready, sce_error(context.create_result).c_str());
     errno = ETIMEDOUT;
 
     return -1;
@@ -1112,9 +1119,8 @@ int worker_stop(pid_t pid, uintptr_t address) {
 
     if (attach_shell(pid)) {
       hen_log(ERROR,
-              "[Unload] Could not stop SceShellUI (pid %d) on pass %d: "
-              "errno=%d",
-              (int)pid, i, errno);
+              "[Unload] Could not stop SceShellUI (pid %d) on pass %d: %s",
+              (int)pid, i, sce_error(errno).c_str());
       return -1;
     }
 
@@ -1134,10 +1140,10 @@ int worker_stop(pid_t pid, uintptr_t address) {
 
       struct detour_hook hook = ui_detour(&context);
 
-      if (restore_features(pid, address, &context)) {
+      if (restore_features(pid, &context)) {
         hen_log(ERROR,
-                "[Unload] Could not restore the %u hooks and patches: errno=%d",
-                context.feature_count, errno);
+                "[Unload] Could not restore the %u hooks and patches: %s",
+                context.feature_count, sce_error(errno).c_str());
         detach_shell(pid);
         return -1;
       }
@@ -1177,7 +1183,7 @@ int worker_stop(pid_t pid, uintptr_t address) {
     int bootstrap_gone = thread_gone(bootstrap, bootstrap_error);
 
     if (worker_gone && bootstrap_gone) {
-      error = release_features(pid, address, &context);
+      error = release_features(pid, &context);
 
       if (!error)
         error = context.ui_trampoline
@@ -1186,6 +1192,11 @@ int worker_stop(pid_t pid, uintptr_t address) {
 
       if (!error)
         error = pt_munmap(pid, context.image, context.image_size);
+
+      if (!error && context.features)
+        error = pt_munmap(pid, context.features,
+                          context.feature_capacity *
+                              sizeof(struct shellui_feature));
 
       if (!error)
         error = pt_munmap(pid, address, context.context_size);
@@ -1206,10 +1217,11 @@ int worker_stop(pid_t pid, uintptr_t address) {
       return -1;
   }
 
-  LOG_PRINTF("[Unload] Timed out: ready=%u worker tid=%ld result=%ld errno=%d "
-             "bootstrap tid=%ld result=%ld errno=%d\n",
-             context.ready, context.worker_tid, worker, worker_error,
-             bootstrap_tid, bootstrap, bootstrap_error);
+  LOG_PRINTF("[Unload] Timed out: ready=%u worker tid=%ld result=%ld %s "
+             "bootstrap tid=%ld result=%ld %s\n",
+             context.ready, context.worker_tid, worker,
+             sce_error(worker_error).c_str(), bootstrap_tid, bootstrap,
+             sce_error(bootstrap_error).c_str());
   errno = ETIMEDOUT;
 
   return -1;

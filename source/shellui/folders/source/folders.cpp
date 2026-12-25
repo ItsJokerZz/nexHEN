@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "json.h"
 
+#include "errors.h"
 #include "globals.h"
 #include "ipc.h"
 #include "log.h"
@@ -28,15 +29,18 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "folders.h"
 #include "funcs.h"
+#include "helpers.h"
 #include "nav_patch.h"
 #include "process.h"
 #include "shellui_hooks.h"
+#include "ui.h"
 #include "utilities.h"
 
 #include <atomic>
 #include <chrono>
 #include <map>
 #include <mutex>
+#include <set>
 
 #ifdef __PROSPERO__
 
@@ -49,32 +53,14 @@ constexpr size_t kMaxTitles = 64;
 constexpr size_t kMaxNameBytes = 32;
 constexpr auto kOptionsWindow = std::chrono::seconds(3);
 constexpr auto kMenuBuildWindow = std::chrono::seconds(1);
-constexpr auto kRenameWindow = std::chrono::seconds(60);
 constexpr auto kSyncWindow = std::chrono::seconds(5);
+constexpr auto kInstalledCheck = std::chrono::seconds(3);
 constexpr auto kPickWindow = std::chrono::minutes(5);
 constexpr int kPageCloseFrames = 30;
 constexpr int kNewFolderKeyboardFrames = 45;
-constexpr int kKeyboardSettleFrames = 90;
-constexpr int kKeyboardWaitFrames = 300;
-constexpr int kImeEventsPerFrame = 32;
-constexpr int kKeyboardRetries = 2;
-constexpr auto kKeyboardTakenWindow = std::chrono::seconds(5);
-constexpr int kImeDialogWindow = 2;
-constexpr uint32_t kImeCenter = 1;
-constexpr uint32_t kImePressClose = 2, kImePressEnter = 3,
-                   kImeConfirmPreedit = 5, kImeInsertText = 6,
-                   kImeBackspace = 9, kImeDeleteAllBeforeCaret = 10,
-                   kImeDeleteAll = 11, kImeAbort = 23, kImeUpdateText = 38,
-                   kImeTerminate = 43;
-constexpr char kImeNamespace[] = "Sce.PlayStation.Core.Ime";
 constexpr char kHomeUri[] = "pshomeui:navigateToHome";
 
 using Folder = FolderSummary;
-
-struct ImePosition {
-  float x, y;
-  uint32_t horizontal, vertical;
-};
 
 std::mutex folders_lock;
 std::mutex spaces_lock;
@@ -83,8 +69,6 @@ std::string options_title;
 std::chrono::steady_clock::time_point options_time;
 std::string active_menu_title;
 std::chrono::steady_clock::time_point menu_until;
-int rename_index = -1;
-std::chrono::steady_clock::time_point rename_time;
 std::string new_folder_title;
 std::string pick_title;
 std::chrono::steady_clock::time_point pick_time;
@@ -97,17 +81,6 @@ unsigned folders_version = 1;
 bool sync_pending = false;
 std::map<unsigned, std::string> running_sync_state;
 std::chrono::steady_clock::time_point sync_deadline;
-bool keyboard_request = false;
-uint32_t keyboard_client = 0;
-uint32_t keyboard_queue = 0;
-int keyboard_delay = 0;
-int keyboard_waited = 0;
-int keyboard_settle = 0;
-int keyboard_retries = 0;
-std::chrono::steady_clock::time_point keyboard_opened;
-std::string keyboard_text;
-std::string keyboard_title = "Rename Folder";
-bool keyboard_search = false;
 std::mutex search_lock;
 std::string search_initial;
 std::string search_result;
@@ -211,7 +184,7 @@ bool save_folders(const std::vector<Folder> &folders) {
 
   if (!file) {
     hen_log(ERROR, "[Folders] Could not create %s: %s", temp.c_str(),
-            strerror(errno));
+            sce_error(errno).c_str());
     return false;
   }
 
@@ -222,12 +195,12 @@ bool save_folders(const std::vector<Folder> &folders) {
   if (!written || rename(temp.c_str(), HOME_FOLDERS_FILE) != 0) {
     hen_log(ERROR, "[Folders] Could not %s %s: %s",
             written ? "move the new list to" : "write", HOME_FOLDERS_FILE,
-            strerror(errno));
+            sce_error(errno).c_str());
     remove(temp.c_str());
     return false;
   }
 
-  hen_log(INFO, "[Folders] Saved %s", describe_folders(folders).c_str());
+  hen_log(DEBUG, "[Folders] Saved %s", describe_folders(folders).c_str());
 
   return true;
 }
@@ -274,11 +247,63 @@ void folders_changed() {
     return;
   }
 
-  hen_log(INFO, "[Folders] Now at version %u, waiting for the apps to sync",
+  hen_log(DEBUG, "[Folders] Now at version %u, waiting for the apps to sync",
           folders_version);
 
   sync_pending = true;
   sync_deadline = std::chrono::steady_clock::now() + kSyncWindow;
+}
+
+static bool title_installed(const std::string &title) {
+  static std::set<std::string> had_meta;
+  struct stat info;
+
+  for (const char *dir : {"/user/appmeta/", "/user/appmeta/external/"})
+    if (stat((dir + title).c_str(), &info) == 0) {
+      had_meta.insert(title);
+      return true;
+    }
+
+  if (had_meta.count(title))
+    return false;
+
+  for (const char *dir :
+       {"/user/app/", "/mnt/ext0/user/app/", "/mnt/ext1/user/app/"})
+    if (stat((dir + title).c_str(), &info) == 0)
+      return true;
+
+  return false;
+}
+
+static void drop_uninstalled(bool sync) {
+  std::vector<Folder> folders = load_folders();
+  bool changed = false;
+
+  for (Folder &folder : folders)
+    std::erase_if(folder.titles, [&](const std::string &title) {
+      if (title_installed(title))
+        return false;
+
+      hen_log(INFO, "[Folders] %s is no longer installed, taking it out of %s",
+              title.c_str(), folder.name.c_str());
+      changed = true;
+
+      return true;
+    });
+
+  if (!changed)
+    return;
+
+  std::erase_if(folders,
+                [](const Folder &folder) { return folder.titles.empty(); });
+
+  if (!save_folders(folders))
+    return;
+
+  if (sync)
+    folders_changed();
+  else
+    folders_version++;
 }
 
 std::string query_value(const std::string &uri, const std::string &key) {
@@ -293,16 +318,6 @@ std::string query_value(const std::string &uri, const std::string &key) {
   }
 
   return {};
-}
-
-std::vector<std::string> folder_names() {
-  std::lock_guard<std::mutex> guard(folders_lock);
-  std::vector<std::string> names;
-
-  for (const Folder &folder : load_folders())
-    names.push_back(folder.name);
-
-  return names;
 }
 
 std::string clean_folder_name(const std::string &text) {
@@ -332,20 +347,6 @@ std::string clean_folder_name(const std::string &text) {
   return name;
 }
 
-int folder_rename_index() {
-  std::lock_guard<std::mutex> guard(folders_lock);
-
-  if (rename_index < 0)
-    return -1;
-
-  if (std::chrono::steady_clock::now() - rename_time > kRenameWindow) {
-    rename_index = -1;
-    return -1;
-  }
-
-  return rename_index;
-}
-
 void rename_folder(size_t index, const std::string &text) {
   std::string name = clean_folder_name(text);
 
@@ -356,8 +357,6 @@ void rename_folder(size_t index, const std::string &text) {
 
   std::lock_guard<std::mutex> guard(folders_lock);
   std::vector<Folder> folders = load_folders();
-
-  rename_index = -1;
 
   if (index >= folders.size() || folders[index].name == name) {
     hen_log(INFO, "[Folders] Rename of folder %lu of %lu to %s changes nothing",
@@ -382,12 +381,6 @@ void rename_folder(size_t index, const std::string &text) {
   }
 
   folders_changed();
-}
-
-std::string pending_folder_title() {
-  std::lock_guard<std::mutex> guard(folders_lock);
-
-  return new_folder_title;
 }
 
 void create_new_folder(const std::string &text) {
@@ -429,199 +422,6 @@ void create_new_folder(const std::string &text) {
   hen_log(INFO, "[Folders] %s added to new folder %s", title.c_str(),
           name.c_str());
   folders_changed();
-}
-
-MonoClass *ime_class(const char *name) {
-  static MonoImage *image = nullptr;
-
-  if (!image)
-    image = get_dll_image("Sce.PlayStation.Ime.dll");
-
-  return image ? mono_class_from_name(image, kImeNamespace, name) : nullptr;
-}
-
-MonoClassField *object_field(MonoObject *object, const char *name) {
-  MonoClassField *field =
-      object
-          ? mono_class_get_field_from_name(mono_object_get_class(object), name)
-          : nullptr;
-
-  if (!field)
-    hen_log(FAIL, "[Folders] The keyboard has no field %s", name);
-
-  return field;
-}
-
-void set_field(MonoObject *object, const char *name, void *value) {
-  if (MonoClassField *field = object_field(object, name))
-    mono_field_set_value(object, field, value);
-}
-
-uint32_t read_uint(MonoObject *object, const char *name) {
-  uint32_t value = 0;
-
-  if (MonoClassField *field = object_field(object, name))
-    mono_field_get_value(object, field, &value);
-
-  return value;
-}
-
-MonoObject *new_event_queue() {
-  MonoClass *edit = pui_class(pui_ui3, "TextFieldEditIme");
-  MonoClassField *history =
-      edit ? mono_class_get_field_from_name(edit, "imeEventHistory") : nullptr;
-  MonoClass *klass =
-      history ? mono_class_from_mono_type(mono_field_get_type(history))
-              : nullptr;
-  MonoRoot queue(new_object(klass));
-  int ok = 0;
-
-  if (!queue.get())
-    return nullptr;
-
-  invoke_managed(find_method(klass, ".ctor", 0), queue.get(), nullptr, &ok);
-
-  if (!ok) {
-    int capacity = kImeEventsPerFrame;
-    void *args[] = {&capacity};
-
-    invoke_by_desc(klass, ":.ctor(int)", queue.get(), args, &ok);
-  }
-
-  return ok ? queue.get() : nullptr;
-}
-
-void close_keyboard() {
-  if (MonoObject *client = handle_target(keyboard_client))
-    invoke_managed(find_method(mono_object_get_class(client), "Close", 0),
-                   client);
-
-  release_handle(&keyboard_client);
-  release_handle(&keyboard_queue);
-  keyboard_text.clear();
-}
-
-bool open_keyboard(const std::string &name) {
-  MonoClass *client_class = ime_class("ImeClient");
-  MonoClass *param_class = ime_class("ImeParam");
-  MonoClass *handler_class = ime_class("ImeEventHandler");
-  MonoClass *delegate_class =
-      mono_class_from_name(mono_get_corlib(), "System", "Delegate");
-
-  if (!client_class || !param_class || !handler_class || !delegate_class) {
-    hen_log(FAIL, "[Folders] The keyboard classes are missing");
-    return false;
-  }
-
-  MonoRoot client(new_instance(client_class));
-  MonoRoot queue(new_event_queue());
-  MonoRoot blank(new_instance(param_class));
-
-  if (!client.get() || !queue.get() || !blank.get()) {
-    hen_log(ERROR, "[Folders] Could not make the keyboard client (%d %d %d)",
-            client.get() != nullptr, queue.get() != nullptr,
-            blank.get() != nullptr);
-    return false;
-  }
-
-  MonoObject *initial = blank.get();
-  void *init_args[] = {&initial};
-  int ok = 0;
-
-  invoke_managed(find_method(client_class, "InitImeParam", 1), client.get(),
-                 init_args, &ok);
-
-  MonoRoot param(ok && initial ? initial : blank.get());
-  MonoString *method = mono_string_new(Root_Domain, "Enqueue");
-  void *bind_args[] = {
-      mono_type_get_object(Root_Domain, mono_class_get_type(handler_class)),
-      queue.get(), method};
-  MonoRoot handler(invoke_by_desc(delegate_class,
-                                  ":CreateDelegate(System.Type,object,string)",
-                                  nullptr, bind_args, &ok));
-
-  if (!handler.get()) {
-    hen_log(ERROR, "[Folders] Could not bind the keyboard events");
-    return false;
-  }
-
-  MonoObject *settings = param.get();
-  int user = -1;
-  int window = kImeDialogWindow;
-  uint16_t length = kMaxNameBytes;
-  ImePosition position = {960.0f, 540.0f, kImeCenter, kImeCenter};
-
-  if (!sceUserServiceGetForegroundUser(&user))
-    set_field(settings, "UserId", &user);
-
-  set_field(settings, "ImeType", &window);
-  set_field(settings, "MaxStringLength", &length);
-  set_field(settings, "DialogPositionInfo", &position);
-  set_field(settings, "Title",
-            mono_string_new(Root_Domain, keyboard_title.c_str()));
-  set_field(settings, "InitString", mono_string_new(Root_Domain, name.c_str()));
-  set_field(settings, "Handler", handler.get());
-
-  void *open_args[] = {settings};
-  MonoObject *result = invoke_managed(find_method(client_class, "Open", 1),
-                                      client.get(), open_args, &ok);
-  int code = ok ? MonoResult<int>(result) : -1;
-
-  if (!ok || code < 0) {
-    hen_log(ERROR, "[Folders] The keyboard did not open (%s, 0x%x)",
-            ok ? "refused" : "call failed", (unsigned)code);
-    invoke_managed(find_method(client_class, "Close", 0), client.get());
-    return false;
-  }
-
-  hen_log(INFO, "[Folders] Keyboard open for %s", name.c_str());
-  keyboard_client = mono_gchandle_new(client.get(), 0);
-  keyboard_queue = mono_gchandle_new(queue.get(), 0);
-  keyboard_text = name;
-  keyboard_opened = std::chrono::steady_clock::now();
-
-  return true;
-}
-
-bool next_keyboard_event(MonoObject *queue, uint32_t &id, std::string &text,
-                         bool &has_text) {
-  MonoClass *klass = mono_object_get_class(queue);
-  int ok = 0;
-  int count = MonoResult<int>(invoke_managed(
-      property_accessor(klass, "Count", false), queue, nullptr, &ok));
-
-  if (!ok || count <= 0)
-    return false;
-
-  MonoRoot event(
-      invoke_managed(find_method(klass, "Dequeue", 0), queue, nullptr, &ok));
-
-  if (!ok || !event.get())
-    return false;
-
-  id = read_uint(event.get(), "Id");
-
-  MonoRoot param(get_field_value(event.get(), "Param"));
-  MonoString *confirmed =
-      param.get() ? reinterpret_cast<MonoString *>(
-                        get_field_value(param.get(), "ConfirmedString"))
-                  : nullptr;
-
-  has_text = confirmed != nullptr;
-  text = Mono_to_String(confirmed);
-
-  return true;
-}
-
-void pop_character(std::string &text) {
-  while (!text.empty()) {
-    unsigned char last = text.back();
-
-    text.pop_back();
-
-    if ((last & 0xC0) != 0x80)
-      break;
-  }
 }
 
 void run_folder_sync_fallback() {
@@ -670,204 +470,6 @@ void finish_search(const std::string &text, bool accepted) {
   search_state = accepted ? 1 : 0;
 }
 
-void run_keyboard_request() {
-  if (!keyboard_request)
-    return;
-
-  if (keyboard_search) {
-    std::string initial;
-
-    {
-      std::lock_guard<std::mutex> guard(search_lock);
-      initial = search_initial;
-    }
-
-    keyboard_request = false;
-    close_keyboard();
-
-    if (!open_keyboard(initial)) {
-      close_keyboard();
-      keyboard_search = false;
-      finish_search(initial, false);
-    }
-
-    return;
-  }
-
-  if (keyboard_delay > 0) {
-    keyboard_delay--;
-    return;
-  }
-
-  if (settings_page_open() && keyboard_waited < kKeyboardWaitFrames) {
-    keyboard_waited++;
-    keyboard_settle = 0;
-    return;
-  }
-
-  if (keyboard_settle < kKeyboardSettleFrames) {
-    keyboard_settle++;
-    return;
-  }
-
-  keyboard_waited = 0;
-  keyboard_settle = 0;
-  keyboard_request = false;
-  close_keyboard();
-
-  int index = folder_rename_index();
-  std::vector<std::string> names = folder_names();
-  std::string creating = pending_folder_title();
-  std::string initial;
-
-  if (!creating.empty()) {
-    std::lock_guard<std::mutex> guard(folders_lock);
-    initial = next_name(load_folders());
-  } else if (index >= 0 && (size_t)index < names.size()) {
-    initial = names[index];
-  } else {
-    return;
-  }
-
-  if (open_keyboard(initial))
-    return;
-
-  close_keyboard();
-
-  if (keyboard_retries >= kKeyboardRetries) {
-    if (!creating.empty())
-      create_new_folder("");
-
-    return;
-  }
-
-  keyboard_retries++;
-  keyboard_request = true;
-  keyboard_delay = kNewFolderKeyboardFrames;
-
-  {
-    std::lock_guard<std::mutex> guard(folders_lock);
-    rename_time = std::chrono::steady_clock::now();
-  }
-
-  hen_log(WARN, "[Folders] The keyboard did not open, trying again (%d of %d)",
-          keyboard_retries, kKeyboardRetries);
-}
-
-void run_keyboard_events() {
-  if (!keyboard_client)
-    return;
-
-  MonoObject *client = handle_target(keyboard_client);
-  MonoObject *queue = handle_target(keyboard_queue);
-  bool done = false, accepted = false;
-  uint32_t closed_by = 0;
-  std::string result;
-
-  if (client)
-    invoke_managed(find_method(mono_object_get_class(client), "Update", 0),
-                   client);
-
-  for (int i = 0; queue && !done && i < kImeEventsPerFrame; i++) {
-    uint32_t id = 0;
-    std::string text;
-    bool has_text = false;
-
-    if (!next_keyboard_event(queue, id, text, has_text))
-      break;
-
-    switch (id) {
-    case kImeConfirmPreedit:
-    case kImeInsertText:
-      keyboard_text += text;
-      break;
-
-    case kImeUpdateText:
-      if (has_text)
-        keyboard_text = text;
-
-      break;
-
-    case kImeBackspace:
-      pop_character(keyboard_text);
-      break;
-
-    case kImeDeleteAllBeforeCaret:
-    case kImeDeleteAll:
-      keyboard_text.clear();
-      break;
-
-    case kImePressEnter:
-      result = text.empty() ? keyboard_text : text;
-      accepted = done = true;
-      break;
-
-    case kImePressClose:
-    case kImeAbort:
-    case kImeTerminate:
-      closed_by = id;
-      done = true;
-      break;
-    }
-  }
-
-  if (!done)
-    return;
-
-  if (keyboard_search) {
-    close_keyboard();
-    keyboard_search = false;
-    finish_search(result, accepted);
-    hen_log(INFO, "[Folders] Search keyboard %s",
-            accepted ? "returned a search" : "closed without a search");
-    return;
-  }
-
-  int index = folder_rename_index();
-  bool creating = !pending_folder_title().empty();
-
-  close_keyboard();
-
-  if (!accepted) {
-    bool taken = closed_by != kImePressClose && (index >= 0 || creating) &&
-                 keyboard_retries < kKeyboardRetries &&
-                 std::chrono::steady_clock::now() - keyboard_opened <=
-                     kKeyboardTakenWindow;
-
-    if (taken) {
-      keyboard_retries++;
-      keyboard_request = true;
-      keyboard_delay = kNewFolderKeyboardFrames;
-
-      {
-        std::lock_guard<std::mutex> guard(folders_lock);
-        rename_time = std::chrono::steady_clock::now();
-      }
-
-      hen_log(WARN,
-              "[Folders] Keyboard was closed by event %u, opening it again",
-              closed_by);
-      return;
-    }
-
-    hen_log(WARN, "[Folders] Keyboard closed without a new name (event %u)",
-            closed_by);
-
-    if (creating)
-      create_new_folder("");
-
-    return;
-  }
-
-  hen_log(INFO, "[Folders] Keyboard returned %s for folder %d", result.c_str(),
-          index);
-
-  if (creating)
-    create_new_folder(result);
-  else if (index >= 0)
-    rename_folder(index, result);
-}
-
 void *leave_folder_thread(void *) {
   launch_by_uri("pshomeui:navigateToHome?bootCondition=psButton");
 
@@ -880,9 +482,13 @@ void run_go_home() {
     hen_log(INFO, "[Folders] The open folder emptied, going home");
 
     pthread_t thread;
+    int result = pthread_create(&thread, nullptr, leave_folder_thread, nullptr);
 
-    if (!pthread_create(&thread, nullptr, leave_folder_thread, nullptr))
+    if (!result)
       pthread_detach(thread);
+    else
+      hen_log(WARN, "[Folders] Could not start the go-home thread: %s",
+              sce_error(result).c_str());
   }
 
   if (!go_home || !boot_available())
@@ -914,7 +520,7 @@ std::vector<FolderOption> folder_options(const std::string &title) {
   std::string suffix = "&titleid=" + title;
 
   if (current >= 0) {
-    hen_log(INFO, "[Folders] Options for %s: it is in %s, offering Remove",
+    hen_log(DEBUG, "[Folders] Options for %s: it is in %s, offering Remove",
             title.c_str(), folders[current].name.c_str());
     options.push_back({"MENU_ID_FOLDER_REMOVE",
                        "★ Remove from " + folders[current].name,
@@ -922,7 +528,7 @@ std::vector<FolderOption> folder_options(const std::string &title) {
     return options;
   }
 
-  hen_log(INFO, "[Folders] Options for %s: in no folder, offering Add (%s)",
+  hen_log(DEBUG, "[Folders] Options for %s: in no folder, offering Add (%s)",
           title.c_str(), describe_folders(folders).c_str());
   options.push_back(
       {"MENU_ID_FOLDER_PICK", "★ Add to Folder", prefix + "Pick" + suffix});
@@ -949,7 +555,7 @@ FolderUri handle_folder_uri(const std::string &uri) {
   std::string result;
   bool emptied = false;
 
-  hen_log(INFO, "[Folders] Action %s with %s", uri.c_str() + at,
+  hen_log(DEBUG, "[Folders] Action %s with %s", uri.c_str() + at,
           describe_folders(folders).c_str());
 
   if (action.starts_with("Pick")) {
@@ -985,14 +591,12 @@ FolderUri handle_folder_uri(const std::string &uri) {
       return FolderUri::Done;
     }
 
-    rename_index = index;
-    rename_time = std::chrono::steady_clock::now();
     new_folder_title.clear();
-    keyboard_request = true;
-    keyboard_retries = 0;
-    keyboard_delay = 0;
-    keyboard_title = "Rename Folder";
-    keyboard_search = false;
+    request_keyboard("Rename Folder", folders[index].name, kMaxNameBytes, 0,
+                     true, [index](bool accepted, const std::string &text) {
+                       if (accepted)
+                         rename_folder(index, text);
+                     });
 
     return FolderUri::OpenRename;
   }
@@ -1081,6 +685,8 @@ static std::string home_running_data(std::string *title_out = nullptr,
          ".__nexhenRunningMedia = " + (cached_media ? "true" : "false") +
          ";\n" + std::string(kScriptGlobal) +
          ".__nexhenTitleIds = " + (show_title_ids.load() ? "true" : "false") +
+         ";\n" + std::string(kScriptGlobal) +
+         ".__nexhenHidePsn = " + (hide_psn_tiles.load() ? "true" : "false") +
          ";\n";
 }
 
@@ -1089,7 +695,7 @@ static std::string versions_text = "{}";
 static std::atomic<unsigned> versions_generation{0};
 static std::atomic<bool> versions_busy{false};
 
-static void *title_versions_thread(void *) {
+static void load_title_versions() {
   std::string blob;
 
   if (ipc_send(LIST, {(int32_t)LIST_VERSIONS}, &blob)) {
@@ -1102,14 +708,17 @@ static void *title_versions_thread(void *) {
       if (text != versions_text) {
         versions_text = text;
         versions_generation++;
-        hen_log(INFO, "[Folders] Got the app version of %lu title(s)",
+        hen_log(DEBUG, "[Folders] Got the app version of %lu title(s)",
                 (unsigned long)versions.size());
       }
     }
   } else {
     hen_log(WARN, "[Folders] The daemon gave no app versions");
   }
+}
 
+static void *title_versions_thread(void *) {
+  load_title_versions();
   versions_busy = false;
 
   return nullptr;
@@ -1120,14 +729,21 @@ static void refresh_title_versions() {
     return;
 
   pthread_t thread;
+  int result = pthread_create(&thread, nullptr, title_versions_thread, nullptr);
 
-  if (pthread_create(&thread, nullptr, title_versions_thread, nullptr))
+  if (result) {
+    hen_log(WARN, "[Folders] Could not start the app version thread: %s",
+            sce_error(result).c_str());
     versions_busy = false;
-  else
+  } else {
     pthread_detach(thread);
+  }
 }
 
-static std::string title_versions_data() {
+std::string title_versions_data(bool fresh) {
+  if (fresh)
+    load_title_versions();
+
   std::lock_guard<std::mutex> guard(versions_lock);
 
   return std::string(kScriptGlobal) + ".__nexhenVersions = " + versions_text +
@@ -1136,12 +752,15 @@ static std::string title_versions_data() {
 
 std::string home_folders_data(unsigned *version) {
   std::lock_guard<std::mutex> guard(folders_lock);
+
+  drop_uninstalled(false);
+
   std::vector<Folder> folders = load_folders();
 
   if (version)
     *version = folders_version;
 
-  hen_log(INFO, "[Folders] Giving a new app version %u: %s", folders_version,
+  hen_log(DEBUG, "[Folders] Giving a new app version %u: %s", folders_version,
           describe_folders(folders).c_str());
   refresh_title_versions();
 
@@ -1149,18 +768,27 @@ std::string home_folders_data(unsigned *version) {
          folders_json(folders, true).dump(-1, ' ', true) + ";\n" +
          std::string(kScriptGlobal) +
          ".__nexhenFoldersVersion = " + std::to_string(folders_version) +
-         ";\n" + home_running_data() + title_versions_data();
+         ";\n" + home_running_data() + title_versions_data(false);
 }
 
 std::string home_folders_update(unsigned instance, unsigned seen,
                                 unsigned *version) {
   std::lock_guard<std::mutex> guard(folders_lock);
+  static auto next_check = std::chrono::steady_clock::time_point{};
+  auto now = std::chrono::steady_clock::now();
+
+  if (now >= next_check) {
+    next_check = now + kInstalledCheck;
+    drop_uninstalled(true);
+  }
+
   *version = folders_version;
   std::string running;
   bool media = false;
   std::string running_script = home_running_data(&running, &media);
   std::string state = running + (media ? "|media" : "|game") +
-                      (show_title_ids.load() ? "|ids" : "") + "|" +
+                      (show_title_ids.load() ? "|ids" : "") +
+                      (hide_psn_tiles.load() ? "|nopsn" : "") + "|" +
                       std::to_string(versions_generation.load());
   auto previous = running_sync_state.find(instance);
   bool running_changed =
@@ -1174,14 +802,15 @@ std::string home_folders_update(unsigned instance, unsigned seen,
     refresh_title_versions();
   }
 
-  hen_log(INFO,
+  hen_log(DEBUG,
           "[Folders] Updating instance %u: it has version %u, the list is at "
           "%u, running app %s%s",
           instance, seen, folders_version, state.c_str(),
           running_changed ? " (changed)" : "");
 
-  std::string script =
-      running_changed ? running_script + title_versions_data() : std::string();
+  std::string script = running_changed
+                           ? running_script + title_versions_data(false)
+                           : std::string();
 
   if (seen != folders_version)
     script += std::string(kScriptGlobal) + ".__nexhenFoldersSync(" +
@@ -1191,12 +820,18 @@ std::string home_folders_update(unsigned instance, unsigned seen,
   return script;
 }
 
+void refresh_home_folders() {
+  std::lock_guard<std::mutex> guard(folders_lock);
+
+  folders_changed();
+}
+
 void home_folders_synced(unsigned version) {
   std::lock_guard<std::mutex> guard(folders_lock);
 
   if (version == folders_version) {
     if (sync_pending)
-      hen_log(INFO, "[Folders] The home screen took version %u", version);
+      hen_log(DEBUG, "[Folders] The home screen took version %u", version);
 
     sync_pending = false;
   }
@@ -1209,7 +844,7 @@ void remember_folder_options(const std::string &title) {
     return;
   }
 
-  hen_log(INFO, "[Folders] Options pressed on %s", title.c_str());
+  hen_log(DEBUG, "[Folders] Options pressed on %s", title.c_str());
 
   std::lock_guard<std::mutex> guard(folders_lock);
 
@@ -1242,7 +877,7 @@ FolderMenuStep folder_menu_step(const std::string &title,
   if (!title.empty() && title != options_title)
     return FolderMenuStep::None;
 
-  hen_log(INFO, "[Folders] Building the folder menu for %s",
+  hen_log(DEBUG, "[Folders] Building the folder menu for %s",
           options_title.c_str());
 
   if (folder_title)
@@ -1280,17 +915,31 @@ void pick_new_folder() {
 
   std::lock_guard<std::mutex> guard(folders_lock);
 
+  if (load_folders().size() >= kMaxFolders) {
+    hen_log(WARN, "[Folders] No room for a new folder for %s; %zu is the limit",
+            title.c_str(), kMaxFolders);
+
+    const std::string limit = "You already have the most folders " NAME
+                              " supports (" +
+                              std::to_string(kMaxFolders) + ").";
+    const std::string notice =
+        limit + " Delete a folder or move games into an existing one.";
+
+    if (!show_message_dialog(current_setting_page(), "Folders", notice.c_str(),
+                             "OK"))
+      ui_notify(limit.c_str());
+    return;
+  }
+
   hen_log(INFO, "[Folders] New folder for %s waits for its name",
           title.c_str());
 
   new_folder_title = title;
-  rename_index = -1;
-  rename_time = std::chrono::steady_clock::now();
-  keyboard_request = true;
-  keyboard_retries = 0;
-  keyboard_delay = kNewFolderKeyboardFrames;
-  keyboard_title = "Folder Name";
-  keyboard_search = false;
+  request_keyboard("Folder Name", next_name(load_folders()), kMaxNameBytes,
+                   kNewFolderKeyboardFrames, true,
+                   [](bool accepted, const std::string &text) {
+                     create_new_folder(accepted ? text : "");
+                   });
 
   close_pages = 1;
   close_wait = 0;
@@ -1305,11 +954,10 @@ void request_search_keyboard(const std::string &current) {
     search_state = -1;
   }
 
-  keyboard_title = "Search";
-  keyboard_search = true;
-  keyboard_retries = 0;
-  keyboard_delay = 0;
-  keyboard_request = true;
+  request_keyboard("Search", current, kMaxNameBytes, 0, false,
+                   [](bool accepted, const std::string &text) {
+                     finish_search(text, accepted);
+                   });
 }
 
 int take_search_result(std::string &text) {
@@ -1442,8 +1090,6 @@ bool folder_draft_commit() {
 void run_pending_folder_edit() {
   run_folder_sync_fallback();
   run_page_closing();
-  run_keyboard_request();
-  run_keyboard_events();
   run_go_home();
 }
 

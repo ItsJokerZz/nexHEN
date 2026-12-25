@@ -577,7 +577,7 @@ bool build_toolbox_host(SourceModule *host, int barrel, int linking) {
       "[[\"1\",\"Toolbox\",\"" HOMEUI_NAV_ICON_FILE "\"],"
       "[\"payloads\",\"Payloads\",\"" HOMEUI_NAV_ITEM_ICON_1 "\"],"
       "[\"plugins\",\"Plugins\",\"" HOMEUI_NAV_ITEM_ICON_2 "\"],"
-      "[\"cheats\",\"Cheats\",\"" HOMEUI_NAV_ITEM_ICON_3 "\"],"
+      "[\"cheats\",\"Cheats & Patches\",\"" HOMEUI_NAV_ITEM_ICON_3 "\"],"
       "[\"pkg\",\"Package Installer\",\"" HOMEUI_NAV_ITEM_ICON_4 "\"],"
       "[\"config\",\"Configuration\",\"" HOMEUI_NAV_ITEM_ICON_5 "\"]]"
       ".map(o=>R.createElement(k.FunctionControlListItem,{key:o[0],"
@@ -965,7 +965,7 @@ bool patch_source_bundle(const BufferView &payload, SourceKind kind) {
   if (kind == SourceKind::LegacyRnps && patch_source_quick_menu(payload))
     return true;
 
-  hen_log(WARN,
+  hen_log(DEBUG,
           "[RNPS] Not a known home screen or quick menu bundle (JS "
           "source, 0x%lx bytes)",
           (unsigned long)payload.size);
