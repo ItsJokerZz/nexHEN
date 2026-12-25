@@ -112,6 +112,7 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 #### Payload and service fixes
 
+- A payload that renames itself, or updates itself and comes back as a new process, such as BetterLAN, still shows as running and can be turned off.
 - Payloads set to load at startup start once per boot. Loading nexHEN again no longer starts a second copy of a payload that replaced itself, which could freeze ShellUI on PS5.
 - Payloads set to load at startup no longer fail with "The loader did not start the payload" while the ELF Loader is still starting. ([#75](https://github.com/ItsJokerZz/nexHEN/issues/75))
 - Turning on the web server no longer fails with "websrv did not open port 8080", and turning it off stops it. ([#73](https://github.com/ItsJokerZz/nexHEN/issues/73))

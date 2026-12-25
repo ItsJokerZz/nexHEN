@@ -97,6 +97,7 @@ std::string list_payloads();
 bool set_payload_autoload(const std::string &name, bool enabled);
 bool set_payload_order(const std::string &names);
 void autoload_payloads();
+void *payload_watch_thread(void *);
 
 bool set_payload_running(const std::string &name, int wanted,
                          std::string &message);
