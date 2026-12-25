@@ -31,6 +31,7 @@ along with this program; see the file COPYING. If not, see
 namespace {
 
 constexpr uint64_t kSafeExtra = 3ULL << 30;
+constexpr uint64_t kRoomHeadroom = 512ULL << 20;
 constexpr uint64_t kAppPointerGap = 0x60d8;
 constexpr uint64_t kBackingGap = 0x28;
 constexpr uint64_t kGuessBase = 5888ULL << 20;
@@ -390,8 +391,10 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
     const uint64_t stock =
         (known != stock_areas.end() ? known->second : kGuessBase) +
         budget.flexible;
+    const uint64_t usable =
+        budget.room > kRoomHeadroom ? budget.room - kRoomHeadroom : 0;
     const uint64_t room =
-        budget.room > stock ? (budget.room - stock) & ~kAligned : 0;
+        usable > stock ? (usable - stock) & ~kAligned : 0;
 
     extra = std::min(wanted, room);
     hen_log(DEBUG,
