@@ -866,7 +866,7 @@ MonoObject *create_key_guide(const char *name, float x, float y, float width) {
   Set_Property(klass, object, "MaxWidth", width);
   Set_Property(klass, object, "FitWidthToContent", true);
   Set_Property(klass, object, "FitHeightToContent", true);
-  Set_Property(klass, object, "EnableBackground", false);
+  Set_Property(klass, object, "EnableBackground", true);
   Set_Property(klass, object, "AutoHideBehavior", 0);
   Set_Property(klass, object, "Visible", true);
 
