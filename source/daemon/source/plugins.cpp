@@ -1335,15 +1335,71 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
   return true;
 }
 
+#ifdef __ORBIS__
+
+static PluginCall load_system_module(pid_t pid, const char *path) {
+  static constexpr int access_denied = (int)0x8002000D;
+
+  PluginCall call = load_module(pid, path, plugin_load_timeout_ms);
+
+  if (call.failure != PluginFailure::Rejected || call.result != access_denied ||
+      app_is_unjailed(pid))
+    return call;
+
+  proc_creds *creds = elevate_process(pid);
+
+  if (!creds) {
+    hen_log(ERROR, "[Plugins] Could not raise the credentials of PID %d",
+            (int)pid);
+    return call;
+  }
+
+  hen_log(INFO, "[Plugins] %s was denied; retrying with raised credentials",
+          path);
+  call = load_module(pid, path, plugin_load_timeout_ms);
+
+  if (!jail_process(pid, creds))
+    hen_log(ERROR, "[Plugins] Could not restore the credentials of PID %d",
+            (int)pid);
+
+  release_creds(creds);
+
+  return call;
+}
+
+#endif
+
 long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
                  const char *source) {
   PluginCall call{};
 
+#ifdef __ORBIS__
+  std::string inside;
+  bool system = false;
+
+  if (load) {
+    const process_info process = get_process(pid);
+
+    system = process.tid.starts_with("NPXS") || process.name == "SceShellUI";
+    make_plugin_executable(path);
+
+    if (system) {
+      inside = system_view(path);
+      path = inside.c_str();
+    }
+  }
+#endif
+
   {
     std::lock_guard<std::mutex> lock(switching);
 
-    call = load ? load_module(pid, path, plugin_load_timeout_ms)
-                : unload_module(pid, handle);
+#ifdef __ORBIS__
+    if (load && system)
+      call = load_system_module(pid, path);
+    else
+#endif
+      call = load ? load_module(pid, path, plugin_load_timeout_ms)
+                  : unload_module(pid, handle);
   }
 
   if (load)
