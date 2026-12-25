@@ -159,11 +159,27 @@ struct hfr_watch {
   std::vector<std::pair<uintptr_t, uint64_t>> slots;
 };
 
-const char *const kHfrMessages[] = {
-    "120Hz is on",
-    "120Hz is not available on this display or for this game",
-    "The display did not switch to 120Hz",
-};
+constexpr uint8_t kHfrOn = 1;
+
+std::atomic<bool> display_has_120hz{false}, display_notified{false};
+
+void report_120hz(const hfr_data &data, const char *tid) {
+  if (data.supported > 0)
+    display_has_120hz = true;
+
+  if (data.result == kHfrOn) {
+    hen_log(INFO, "[120Hz] %s: 120Hz is on", tid);
+    notify("120Hz is on for %s", tid);
+  } else if (!data.supported && !display_has_120hz) {
+    hen_log(INFO, "[120Hz] %s: this display does not support 120Hz", tid);
+
+    if (!display_notified.exchange(true))
+      notify("This display does not support 120Hz");
+  } else {
+    hen_log(INFO, "[120Hz] %s: this game cannot run at 120Hz", tid);
+    notify("%s cannot run at 120Hz", tid);
+  }
+}
 
 void import_slots(pid_t pid, uint32_t skip, const char *const (&names)[2],
                   std::vector<uintptr_t> (&slots)[2],
@@ -241,17 +257,12 @@ void *watch_120hz(void *arg) {
     }
 
     if (data.result) {
-      const char *message = data.result <= std::size(kHfrMessages)
-                                ? kHfrMessages[data.result - 1]
-                                : "120Hz gave an unknown result";
-
-      hen_log(INFO, "[120Hz] %s: %s", tid, message);
+      report_120hz(data, tid);
       hen_log(DEBUG,
               "[120Hz] %s: sceVideoOutIsOutputSupported returned %d, "
               "sceVideoOutConfigureOutput returned %#x, after %d ms",
               tid, data.supported, (unsigned)data.configured,
               (step + 1) * (int)(kHfrWatchUs / 1000));
-      notify("%s for %s", message, tid);
       return nullptr;
     }
   }
