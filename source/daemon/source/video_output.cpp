@@ -28,6 +28,7 @@ along with this program; see the file COPYING. If not, see
 #ifdef __PROSPERO__
 
 extern "C" const uint8_t hfr_stub[], hfr_stub_regbuf[], hfr_stub_end[];
+extern "C" const uint32_t hfr_stub_refs[], hfr_stub_refs_end[];
 extern "C" const uint8_t resolution_stub[], resolution_stub_end[];
 extern "C" const uint8_t hfr_flag_stub[], hfr_flag_info[], hfr_flag_call[],
     hfr_flag_field[], hfr_flag_stub_end[];
@@ -42,10 +43,15 @@ asm(R"(
   .hidden hfr_stub_regbuf
   .globl hfr_stub_end
   .hidden hfr_stub_end
+  .globl hfr_stub_refs
+  .hidden hfr_stub_refs
+  .globl hfr_stub_refs_end
+  .hidden hfr_stub_refs_end
 hfr_stub:
 .Lhfr:
   push rbx
   call qword ptr [rip + .Lhfr + 0x4000]
+.Lhfr_ref0:
   mov ebx, eax
   test eax, eax
   jle 1f
@@ -68,9 +74,11 @@ hfr_stub_regbuf:
   pop rsi
   pop rdi
   jmp qword ptr [rip + .Lhfr + 0x4008]
+.Lhfr_ref1:
 .Lhfr_set:
   mov al, 1
   xchg byte ptr [rip + .Lhfr + 0x4021], al
+.Lhfr_ref2:
   test al, al
   jnz 6f
   push rbx
@@ -80,7 +88,9 @@ hfr_stub_regbuf:
   xor ecx, ecx
   xor r8d, r8d
   call qword ptr [rip + .Lhfr + 0x4010]
+.Lhfr_ref3:
   mov dword ptr [rip + .Lhfr + 0x4024], eax
+.Lhfr_ref4:
   test eax, eax
   jle 3f
   mov edi, ebx
@@ -89,7 +99,9 @@ hfr_stub_regbuf:
   xor ecx, ecx
   xor r8d, r8d
   call qword ptr [rip + .Lhfr + 0x4018]
+.Lhfr_ref5:
   mov dword ptr [rip + .Lhfr + 0x4028], eax
+.Lhfr_ref6:
   mov ecx, 1
   test eax, eax
   jz 4f
@@ -99,13 +111,27 @@ hfr_stub_regbuf:
   mov ecx, 2
 4:
   cmp byte ptr [rip + .Lhfr + 0x4020], 0
+.Lhfr_ref7:
   jne 5f
   mov byte ptr [rip + .Lhfr + 0x4020], cl
+.Lhfr_ref8:
 5:
   pop rbx
 6:
   ret
 hfr_stub_end:
+  .p2align 2
+hfr_stub_refs:
+  .long .Lhfr_ref0 - 4 - .Lhfr
+  .long .Lhfr_ref1 - 4 - .Lhfr
+  .long .Lhfr_ref2 - 4 - .Lhfr
+  .long .Lhfr_ref3 - 4 - .Lhfr
+  .long .Lhfr_ref4 - 4 - .Lhfr
+  .long .Lhfr_ref5 - 4 - .Lhfr
+  .long .Lhfr_ref6 - 4 - .Lhfr
+  .long .Lhfr_ref7 - 5 - .Lhfr
+  .long .Lhfr_ref8 - 4 - .Lhfr
+hfr_stub_refs_end:
   .att_syntax prefix
   .popsection
 )");
@@ -161,7 +187,7 @@ hfr_flag_call:
   js 1f
   test rcx, rcx
   je 1f
-  cmp dword ptr [rdx], 0x41535543
+  cmp word ptr [rdx + 2], 0x4153
   jne 1f
   .byte 0x81, 0x89
 hfr_flag_field:
@@ -206,7 +232,8 @@ struct hfr_data {
 static_assert(offsetof(hfr_data, result) == 0x20 &&
                   offsetof(hfr_data, attempted) == 0x21 &&
                   offsetof(hfr_data, supported) == 0x24 &&
-                  offsetof(hfr_data, configured) == 0x28,
+                  offsetof(hfr_data, configured) == 0x28 &&
+                  sizeof(hfr_data) == kHfrDataRoom,
               "offsets used by the stub");
 
 struct hfr_watch {
@@ -347,7 +374,14 @@ void *watch_120hz(void *arg) {
   return nullptr;
 }
 
-bool write_slot(pid_t pid, uintptr_t slot, uint64_t value) {
+bool write_slot(pid_t pid, uintptr_t slot, uint64_t value, bool attached) {
+  uint64_t written = 0;
+
+  if (!attached)
+    return !kernel_proc_copyin(pid, &value, slot, sizeof(value)) &&
+           !kernel_proc_copyout(pid, slot, &written, sizeof(written)) &&
+           written == value;
+
   if (!pt_copyin(pid, &value, slot, sizeof(value)))
     return true;
 
@@ -355,6 +389,58 @@ bool write_slot(pid_t pid, uintptr_t slot, uint64_t value) {
                   PROT_READ | PROT_WRITE);
 
   return !pt_copyin(pid, &value, slot, sizeof(value));
+}
+
+uintptr_t map_hook(pid_t pid, const hfr_data &data) {
+  const intptr_t stub = pt_mmap(pid, 0, 2 * kHfrPage, PROT_READ | PROT_WRITE,
+                                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+  if (stub == -1 || !stub)
+    return 0;
+
+  std::vector<uint8_t> page(2 * kHfrPage, 0);
+
+  memcpy(page.data(), hfr_stub, (size_t)(hfr_stub_end - hfr_stub));
+  memcpy(page.data() + kHfrPage, &data, sizeof(data));
+
+  if (!pt_copyin(pid, page.data(), stub, page.size()) &&
+      !pt_mprotect(pid, stub, kHfrPage, PROT_READ) &&
+      !kernel_mprotect(pid, stub, kHfrPage, PROT_READ | PROT_EXEC))
+    return (uintptr_t)stub;
+
+  pt_munmap(pid, stub, page.size());
+
+  return 0;
+}
+
+bool place_hook(pid_t pid, const hfr_data &data, uintptr_t code,
+                uintptr_t address) {
+  std::vector<uint8_t> bytes(hfr_stub, hfr_stub_end);
+  const int64_t shift = (int64_t)address - (int64_t)(code + kHfrPage);
+
+  if (bytes.size() > kHfrCodeRoom)
+    return false;
+
+  for (const uint32_t *ref = hfr_stub_refs; ref < hfr_stub_refs_end; ++ref) {
+    int32_t distance = 0;
+
+    memcpy(&distance, &bytes[*ref], sizeof(distance));
+
+    const int64_t moved = distance + shift;
+
+    if (moved != (int32_t)moved)
+      return false;
+
+    distance = (int32_t)moved;
+    memcpy(&bytes[*ref], &distance, sizeof(distance));
+  }
+
+  std::vector<uint8_t> written(bytes.size());
+
+  return !kernel_proc_copyin(pid, &data, address, sizeof(data)) &&
+         !kernel_proc_copyin(pid, bytes.data(), code, bytes.size()) &&
+         !kernel_proc_copyout(pid, code, written.data(), written.size()) &&
+         written == bytes;
 }
 
 struct flag_block {
@@ -685,14 +771,22 @@ bool set_flag_hook(bool on) {
     const uintptr_t original = block_original(block, address);
     const uintptr_t from = on ? original : address;
     const uintptr_t to = on ? address : original;
+    uint32_t field = 0;
+
+    memcpy(&field, block.code + (hfr_flag_field - hfr_flag_stub),
+           sizeof(field));
+
+    const flag_block fresh = make_block(address, original, block.site, field);
+    const bool stale = on && memcmp(&fresh, &block, sizeof(block));
 
     if (!read_call(image.pid, site, target))
       return false;
 
-    if (target != from)
+    if (target != from && !stale)
       return true;
 
-    return write_attached(image.pid, site, from, to, address, nullptr);
+    return write_attached(image.pid, site, target, target == from ? to : target,
+                          address, stale ? &fresh : nullptr);
   }
 
   if (!on)
@@ -726,7 +820,8 @@ bool set_flag_hook(bool on) {
 }
 
 bool wants_120hz(const std::string &tid) {
-  return tid.starts_with("CUSA") && config_enabled("video.120hz");
+  return (tid.starts_with("CUSA") || tid.starts_with("PPSA")) &&
+         config_enabled("video.120hz");
 }
 
 void update_120hz_flag() {
@@ -739,14 +834,14 @@ void update_120hz_flag() {
 
   const bool done = set_flag_hook(wanted);
 
-  hen_log(done ? INFO : WARN, "[120Hz] PS4 games %s flagged for 120Hz%s",
+  hen_log(done ? INFO : WARN, "[120Hz] Games %s flagged for 120Hz%s",
           wanted ? "are" : "are no longer", done ? "" : ": failed");
 
   failures = done || !wanted ? 0 : failures + 1;
   applied = wanted && done;
 }
 
-void enable_120hz(const process_info &game) {
+void enable_120hz(const process_info &game, uintptr_t code, uintptr_t address) {
   const pid_t pid = game.process_id;
   uint32_t videoout = 0;
 
@@ -785,49 +880,40 @@ void enable_120hz(const process_info &game) {
     return;
   }
 
-  const intptr_t stub = pt_mmap(pid, 0, 2 * kHfrPage, PROT_READ | PROT_WRITE,
-                                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  const bool attached = !code;
 
-  if (stub == -1 || !stub) {
-    hen_log(ERROR, "[120Hz] %s: could not map the hook", game.tid.c_str());
-    return;
-  }
+  if (attached) {
+    code = map_hook(pid, data);
+    address = code + kHfrPage;
+  } else if (!place_hook(pid, data, code, address))
+    code = 0;
 
-  std::vector<uint8_t> page(2 * kHfrPage, 0);
-
-  memcpy(page.data(), hfr_stub, (size_t)(hfr_stub_end - hfr_stub));
-  memcpy(page.data() + kHfrPage, &data, sizeof(data));
-
-  if (pt_copyin(pid, page.data(), stub, page.size()) ||
-      pt_mprotect(pid, stub, kHfrPage, PROT_READ) ||
-      kernel_mprotect(pid, stub, kHfrPage, PROT_READ | PROT_EXEC)) {
+  if (!code) {
     hen_log(ERROR, "[120Hz] %s: could not write the hook", game.tid.c_str());
-    pt_munmap(pid, stub, page.size());
     return;
   }
 
-  const uint64_t hooks[2] = {
-      (uint64_t)stub, (uint64_t)stub + (uint64_t)(hfr_stub_regbuf - hfr_stub)};
+  const uint64_t hooks[2] = {code,
+                             code + (uint64_t)(hfr_stub_regbuf - hfr_stub)};
   int moved = 0, failed = 0;
 
   for (int i = 0; i < 2; ++i)
     for (uintptr_t slot : slots[i])
-      write_slot(pid, slot, hooks[i]) ? ++moved : ++failed;
+      write_slot(pid, slot, hooks[i], attached) ? ++moved : ++failed;
 
   hen_log(INFO,
           "[120Hz] %s: hooked %d import(s) of sceVideoOutOpen and "
           "sceVideoOutRegisterBuffers, %d failed",
           game.tid.c_str(), moved, failed);
   hen_log(DEBUG, "[120Hz] %s: hook at %#lx, %zu and %zu import slot(s)",
-          game.tid.c_str(), (unsigned long)stub, slots[0].size(),
+          game.tid.c_str(), (unsigned long)code, slots[0].size(),
           slots[1].size());
 
   if (!moved)
     return;
 
   pthread_t thread;
-  hfr_watch *watch =
-      new hfr_watch{pid, (uintptr_t)stub + kHfrPage, game.tid, {}};
+  hfr_watch *watch = new hfr_watch{pid, address, game.tid, {}};
 
   for (int i = 0; i < 2; ++i)
     for (uintptr_t slot : slots[i])
@@ -903,7 +989,7 @@ void allow_high_resolution(const process_info &game) {
   size_t moved = 0;
 
   for (uintptr_t slot : slots[0])
-    moved += write_slot(pid, slot, stub);
+    moved += write_slot(pid, slot, stub, true);
 
   hen_log(moved == slots[0].size() ? INFO : WARN,
           "[Resolution] %s: output above 1080p allowed, %zu of %zu import(s) "

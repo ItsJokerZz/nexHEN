@@ -532,6 +532,7 @@ struct entry_stub {
   uintptr_t code = 0;
   uintptr_t code_end = 0;
   uintptr_t flag = 0;
+  uintptr_t flag_end = 0;
   uintptr_t gate = 0;
   uint32_t step = 0;
 };
@@ -675,6 +676,7 @@ static bool stub_room(const process_info &game, entry_stub &stub) {
   stub.code = code;
   stub.code_end = code_end;
   stub.flag = flag;
+  stub.flag_end = flag_end;
 
   return true;
 }
@@ -836,6 +838,39 @@ static bool stub_call(entry_stub &stub, const process_info &game,
   }
 
   return stub_wait(stub, game, stub_call_ms, result);
+}
+
+static bool stub_reserve(entry_stub &stub, uintptr_t &code, uintptr_t &data) {
+  const uintptr_t at = (stub.code_end - kHfrCodeRoom) & ~(uintptr_t)0xf;
+  const uintptr_t slot = stub.flag + stub_flag_size;
+  static const uint8_t clear[kHfrDataRoom] = {};
+  uint8_t used[kHfrDataRoom] = {};
+
+  if (at < stub.gate + stub_room_min || slot + sizeof(used) > stub.flag_end ||
+      kernel_proc_copyout(stub.pid, slot, used, sizeof(used)) ||
+      memcmp(used, clear, sizeof(used)))
+    return false;
+
+  stub.code_end = at;
+  code = at;
+  data = slot;
+
+  return true;
+}
+
+static void hold_120hz(const process_info &game, entry_stub *stub) {
+  uintptr_t code = 0, data = 0;
+
+  if (!wants_120hz(game.tid))
+    return;
+
+  if (stub && !stub_reserve(*stub, code, data)) {
+    hen_log(WARN, "[120Hz] %s has no room for the 120Hz request",
+            game.tid.c_str());
+    return;
+  }
+
+  enable_120hz(game, code, data);
 }
 
 static void stub_leave(entry_stub &stub) {
@@ -1198,12 +1233,22 @@ static bool load_before_main(const process_info &game,
 
 #ifdef __PROSPERO__
   entry_stub stub;
-  const StubEntry stubbed = patches_wanted(game.tid) || wants_120hz(game.tid)
+  const bool native = game.tid.starts_with("PPSA");
+  const bool patching = patches_wanted(game.tid);
+  const StubEntry stubbed = patching || (!native && wants_120hz(game.tid))
                                 ? StubEntry::NoRoom
                                 : stub_enter(game, entry, stub);
 
   if (stubbed == StubEntry::Missed)
     return false;
+
+  if (stubbed == StubEntry::NoRoom && native && !patching && paths.empty()) {
+    hen_log(WARN, "[120Hz] %s has no room for the 120Hz request",
+            game.tid.c_str());
+    mount_drives_early(game, true);
+
+    return true;
+  }
 
   if (stubbed == StubEntry::Entered)
     held.stub = &stub;
@@ -1239,7 +1284,7 @@ static bool load_before_main(const process_info &game,
   apply_patches(game);
 
 #ifdef __PROSPERO__
-  enable_120hz(game);
+  hold_120hz(game, held.stub);
   allow_high_resolution(game);
   wait_game_flexible(pid);
 #endif

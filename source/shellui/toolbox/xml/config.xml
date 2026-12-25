@@ -99,7 +99,7 @@ along with this program; see the file COPYING. If not, see
       <toggle_switch id="id_config_home_screen_hide_psn_tiles" title="Hide PSN Tiles on Home Screen" detail="Hides PlayStation Plus, PlayStation Store, Welcome, Discover and Live TV" icon="title_ids" console="ps5"/>
       <toggle_switch id="id_config_disc_close_player" title="Close Disc Player on Load" detail="Closes the disc player once {NAME} has loaded from it" icon="disc"/>
       <toggle_switch id="id_config_disc_eject" title="Eject Disc on Load" detail="Ejects the disc {NAME} was loaded from" icon="eject"/>
-      <toggle_switch id="id_config_video_120hz" title="120Hz for PS4 Games" detail="Asks the display for 120Hz when a PS4 game starts" icon="overlay" console="ps5"/>
+      <toggle_switch id="id_config_video_120hz" title="120Hz for Games" detail="Asks the display for 120Hz when a PS4 or PS5 game starts" icon="overlay" console="ps5"/>
       <toggle_switch id="id_config_memory_ps4_games" title="Extra Memory for PS4 Games" detail="Gives PS4 games all the memory the console allows when they start" icon="system" console="ps5"/>
       <toggle_switch id="id_config_power_skip_rest" title="Turn Off Instead of Rest Mode" detail="Turns the console off whenever it would go into rest mode" icon="system"/>
       <button id="id_remote_play" title="Remote Play" detail="Pair a phone, PC or handheld with this console" icon="remote_play"/>

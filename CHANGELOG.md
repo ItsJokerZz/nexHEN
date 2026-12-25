@@ -29,9 +29,13 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 ### PS5
 
+#### Toolbox
+
+- **120Hz for PS4 Games** is now **120Hz for Games** and covers PS5 games too. Turn it on before starting the game.
+
 #### Toolbox fixes
 
-- **120Hz for PS4 Games** now also marks PS4 games as able to run at 120Hz in the system itself. Without that, the console could refuse 120Hz and nexHEN said the display does not support it, and plugins that ask for 120Hz themselves were refused too. Turn it on before starting the game.
+- Games are now marked as able to run at 120Hz in the system itself. Without that, the console could refuse 120Hz and nexHEN said the display does not support it, and plugins that ask for 120Hz themselves were refused too.
 
 <br>
 
