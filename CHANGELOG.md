@@ -25,9 +25,22 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 ### Both consoles
 
+#### Cheats & Patches fixes
+
+- Cheats that use spare memory for their own code or values, such as many master codes, are no longer refused because that memory doesn't match the cheat file. The game's own code is still checked. ([#146](https://github.com/ItsJokerZz/nexHEN/issues/146))
+
 <br>
 
 ### PS5
+
+#### Cheats & Patches fixes
+
+- Turning a cheat on or off no longer pauses the game or changes the protection of its code, which could freeze or crash games. The game is only paused when a cheat needs memory the game doesn't have yet. ([#152](https://github.com/ItsJokerZz/nexHEN/issues/152))
+- Patches are written the same way, so applying one no longer changes the protection of the game's code either.
+- On 14.00 and later the console can lock the code of PS5 games so nothing can read or change it. Cheats and patches for a locked game are now refused with a notification. Before, cheats said the game was still loading, and writing to locked code could crash the console. ([#152](https://github.com/ItsJokerZz/nexHEN/issues/152))
+- Turning on a cheat before the game has loaded that part of its code now says to try again in a moment.
+- Cheats that change a system library are refused, because every running app shares those files.
+- If a game doesn't start in Pro mode, patches that need Pro mode are left out and a notification says to start the game again. Applying them anyway could hang the game, such as Driveclub.
 
 #### Toolbox
 

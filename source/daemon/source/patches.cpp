@@ -1236,6 +1236,21 @@ void apply_patches(const process_info &game) {
 
     hen_log(pro ? INFO : WARN, "[Pro] %s runs in %s mode (attribute %#x)",
             game.tid.c_str(), pro ? "Pro" : "base", info.Attribute);
+
+    if (!pro) {
+      const size_t left_out = std::erase_if(wanted, needs_pro_mode);
+
+      ++patch_revision;
+      hen_log(WARN, "[Patches] %zu patch(es) need Pro mode, so %s runs without "
+                    "them",
+              left_out, game.tid.c_str());
+      notify("%s did not start in Pro mode; close it and start it again to use "
+             "its Pro patches",
+             game.tid.c_str());
+
+      if (wanted.empty())
+        return;
+    }
   }
 
   const patch_target target{pid, (uintptr_t)module.mapbase,

@@ -92,6 +92,8 @@ nexHEN speaks the same language as the HENs you already use, so your tools keep 
 - Cheats and master codes for the running game, from the toolbox, a game's options menu or a shortcut.
 - Download the latest cheats for the running game, or every cheat at once.
 - Game patches are applied before any plugin loads when the game starts and stay applied in that game until it closes. Turning a patch off stops it being applied the next time the game starts; it does not undo it in the running game. Turn them on for any installed game from its options menu, and download the latest patches from the toolbox.
+- **PS5 on 14.00 and later**: the console can lock the code of PS5 games. Cheats and patches for a locked game are refused with a notification.
+- **PS5**: NEO Enabler patches, which run PS4 games above 1080p. nexHEN starts a game in PS4 Pro mode by itself when one of its patches needs it.
 
 ## Package installer
 
