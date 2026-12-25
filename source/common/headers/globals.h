@@ -52,7 +52,7 @@ along with this program; see the file COPYING. If not, see
 
 #define FAN_TARGET_MIN 50
 #define FAN_TARGET_MAX 95
-#define FAN_TARGET_STOCK 95
+#define FAN_TARGET_STOCK 91
 
 #define NEXHEN_PKG_PORT 9090
 
