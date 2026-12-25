@@ -35,6 +35,7 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 #### Toolbox fixes
 
+- Extra Memory for PS4 Games now reaches games that start quickly, such as Driveclub and Minecraft. It was added after the console had already set the game's memory, so patches that need it could crash the game. On 7.00 and up, the part that goes to flexible memory was also written to the wrong place.
 - Games are now marked as able to run at 120Hz in the system itself. Without that, the console could refuse 120Hz and nexHEN said the display does not support it, and plugins that ask for 120Hz themselves were refused too.
 
 <br>

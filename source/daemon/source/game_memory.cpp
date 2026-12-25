@@ -51,29 +51,35 @@ constexpr int64_t kTitleWaitMs = 10000;
 constexpr int64_t kProcScanMs = 25;
 constexpr int64_t kRiseSlackUs = 500000;
 constexpr uint64_t kFlexibleShift = 256ULL << 20;
-constexpr uint64_t kFlexibleField = 0xa8;
 constexpr uint64_t kFlexibleSlack = 16ULL << 20;
 constexpr uint64_t kFlexibleMin = 16ULL << 20;
 constexpr uint64_t kFlexibleAligned = 0x3fff;
 constexpr int64_t kFlexibleWaitMs = 10000;
 constexpr useconds_t kFlexiblePollUs = 50000;
-constexpr int64_t kRestartCheckMs = 1000;
-constexpr int64_t kCreateSettleMs = 300;
+constexpr int64_t kCreateWaitMs = 300;
+constexpr useconds_t kCreateSettleUs = 30000;
+constexpr uint64_t kSmallestStock = 0x128000000ULL;
 constexpr size_t kFlexibleCandidates = 1024;
 constexpr int kFlexibleChecks = 5;
 constexpr int64_t kFlexibleHoldMs = 8000;
+constexpr int64_t kPendingHoldMs = 1500;
 
 struct extended_block {
   uint64_t size;
   uint64_t refs;
 };
 
+struct app_layout {
+  uint32_t flexible, type;
+};
+
 struct app_budget {
-  uint64_t record, area, room, flexible;
+  uint64_t record, area, room, flexible, flexible_field;
+  uint32_t type;
 };
 
 std::map<std::string, uint64_t> stock_areas;
-std::atomic<bool> flexible_busy{false};
+std::atomic<bool> memory_pending{false}, flexible_busy{false};
 
 bool read_kernel_page(uint64_t va, uint8_t *page) {
   unsigned long pa = 0, len = 0;
@@ -105,6 +111,17 @@ unsigned refs_offset() {
          : version < 0x700 ? 0x28
          : version < 0x900 ? 0x40
                            : 0x58;
+}
+
+app_layout record_layout() {
+  const uint32_t version = kernel_get_fw_version() >> 16;
+
+  return version < 0x105   ? app_layout{0x98, 0xd0}
+         : version < 0x200 ? app_layout{0xa0, 0xd8}
+         : version < 0x700 ? app_layout{0xa8, 0xe0}
+         : version < 0x800 ? app_layout{0xb0, 0xf0}
+         : version < 0x900 ? app_layout{0xb0, 0xf8}
+                           : app_layout{0xb0, 0x118};
 }
 
 bool block_shape(const uint64_t *q, unsigned at, bool &anchored) {
@@ -245,13 +262,14 @@ uint32_t read_refs(const extended_block &block) {
 }
 
 std::string launching_title(const extended_block &block,
-                            const std::set<std::string> &before) {
+                            const std::set<std::string> &before,
+                            int64_t wait_ms) {
   const int64_t since = realtime_us() - kRiseSlackUs;
   const int64_t started = uptime_ms();
-  const int64_t deadline = started + kTitleWaitMs;
+  const int64_t deadline = started + wait_ms;
   int64_t next_scan = 0;
 
-  while (uptime_ms() < deadline) {
+  do {
     if (!read_refs(block)) {
       hen_log(DEBUG,
               "[Memory] The app closed after %lld ms, before its title "
@@ -297,7 +315,7 @@ std::string launching_title(const extended_block &block,
     }
 
     usleep(kTitlePollUs);
-  }
+  } while (uptime_ms() < deadline);
 
   return "";
 }
@@ -322,7 +340,8 @@ std::string size_text(uint64_t bytes) {
 
 bool read_app_budget(const extended_block &block, app_budget &budget) {
   const uint64_t pointer = block.size - kAppPointerGap;
-  uint64_t backing = 0, fields[0xb0 / 8];
+  const app_layout layout = record_layout();
+  uint64_t backing = 0, fields[0x120 / 8];
 
   budget = {};
 
@@ -343,13 +362,16 @@ bool read_app_budget(const extended_block &block, app_budget &budget) {
 
   budget.area = fields[0x38 / 8];
   budget.room = limit - backing + used;
-  budget.flexible = fields[0xa8 / 8];
+  budget.flexible = fields[layout.flexible / 8];
+  budget.flexible_field = budget.record + layout.flexible;
+  budget.type = (uint32_t)fields[layout.type / 8];
   return true;
 }
 
 uint64_t add_memory(const extended_block &block, const std::string &tid) {
   uint64_t size = UINT64_MAX;
   const uint64_t wanted = wanted_extra();
+  const char *name = tid.empty() ? "A PS4 game" : tid.c_str();
   app_budget budget{};
 
   if (read_refs(block) != 1 ||
@@ -357,7 +379,7 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
     hen_log(WARN,
             "[Memory] %s: left alone, another app is starting or the size is "
             "already %#lx",
-            tid.c_str(), size);
+            name, size);
     return 0;
   }
 
@@ -375,7 +397,7 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
     hen_log(DEBUG,
             "[Memory] %s: %llu MiB of room, stock %llu MiB (%s), %llu MiB "
             "free above it",
-            tid.c_str(), (unsigned long long)(budget.room >> 20),
+            name, (unsigned long long)(budget.room >> 20),
             (unsigned long long)(stock >> 20),
             known != stock_areas.end() ? "measured" : "estimated",
             (unsigned long long)(room >> 20));
@@ -385,9 +407,9 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
 
     if (extra > kFlexibleShift && budget.flexible &&
         !(budget.flexible & kFlexibleAligned)) {
-      if (!kernel_copyin(&flexible, budget.record + kFlexibleField,
+      if (!kernel_copyin(&flexible, budget.flexible_field,
                          sizeof(flexible)) &&
-          !kernel_copyout(budget.record + kFlexibleField, &check,
+          !kernel_copyout(budget.flexible_field, &check,
                           sizeof(check)) &&
           check == flexible) {
         shifted = kFlexibleShift;
@@ -395,40 +417,40 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
         hen_log(INFO,
                 "[Memory] %s: flexible memory size raised from %llu to %llu "
                 "MiB",
-                tid.c_str(), (unsigned long long)(budget.flexible >> 20),
+                name, (unsigned long long)(budget.flexible >> 20),
                 (unsigned long long)(flexible >> 20));
       } else {
-        kernel_copyin(&budget.flexible, budget.record + kFlexibleField,
+        kernel_copyin(&budget.flexible, budget.flexible_field,
                       sizeof(budget.flexible));
         hen_log(WARN, "[Memory] %s: could not raise the flexible memory size",
-                tid.c_str());
+                name);
       }
     }
   } else {
-    hen_log(WARN,
-            "[Memory] %s: the game's memory record was not found, so it gets "
-            "at most %s",
-            tid.c_str(), size_text(kSafeExtra).c_str());
+    hen_log(WARN, "[Memory] %s: %s, so it gets at most %s", name,
+            budget.area ? "the kernel already set the game's memory"
+                        : "the game's memory record was not found",
+            size_text(kSafeExtra).c_str());
   }
 
   if (!extra) {
-    hen_log(WARN, "[Memory] %s: no room for extra memory", tid.c_str());
+    hen_log(WARN, "[Memory] %s: no room for extra memory", name);
     return 0;
   }
 
   if (kernel_copyin(&extra, block.size, sizeof(extra)) ||
       kernel_copyout(block.size, &size, sizeof(size)) || size != extra) {
     if (shifted)
-      kernel_copyin(&budget.flexible, budget.record + kFlexibleField,
+      kernel_copyin(&budget.flexible, budget.flexible_field,
                     sizeof(budget.flexible));
 
     hen_log(ERROR, "[Memory] %s: could not raise the extended memory size",
-            tid.c_str());
+            name);
     return 0;
   }
 
   hen_log(INFO, "[Memory] %s: added %llu MiB of direct memory (%s)",
-          tid.c_str(), (unsigned long long)(extra >> 20),
+          name, (unsigned long long)(extra >> 20),
           size_text(extra).c_str());
   return extra + shifted;
 }
@@ -441,6 +463,13 @@ void learn_stock_area(const extended_block &block, const std::string &tid,
     return;
 
   const uint64_t stock = budget.area - extra;
+
+  if (stock < kSmallestStock) {
+    hen_log(WARN,
+            "[Memory] %s: the extra memory came too late, the game has %s",
+            tid.c_str(), size_text(budget.area).c_str());
+    return;
+  }
 
   if (stock_areas[tid] != stock)
     hen_log(DEBUG, "[Memory] %s: stock memory area is %llu MiB", tid.c_str(),
@@ -507,7 +536,7 @@ int game_pid(const std::string &tid, int skip) {
 }
 
 bool flexible_slot(const uint64_t *q, uint64_t configured, uint64_t most) {
-  return q[0] == q[2] && q[2] >= kFlexibleMin && q[2] < configured &&
+  return q[0] == q[2] && q[2] >= kFlexibleMin && q[2] <= configured &&
          !(q[2] & kFlexibleAligned) && q[3] <= q[2] && q[1] <= q[0] &&
          q[2] - q[3] <= most + kFlexibleSlack;
 }
@@ -574,13 +603,61 @@ uint64_t find_flexible_slot(flexible_mib &mib, int pid, uint64_t configured,
 }
 
 struct busy_scope {
-  busy_scope() { flexible_busy = true; }
-  ~busy_scope() { flexible_busy = false; }
+  std::atomic<bool> &flag;
+
+  explicit busy_scope(std::atomic<bool> &set) : flag(set) { flag = true; }
+  ~busy_scope() { flag = false; }
 };
 
-void settle_after_create(const extended_block &block, int64_t rose) {
-  while (uptime_ms() - rose < kCreateSettleMs && read_refs(block))
-    usleep(kPollUs);
+bool wait_created(const extended_block &block, app_budget &budget) {
+  const int64_t started = uptime_ms();
+
+  while (uptime_ms() - started < kCreateWaitMs && read_refs(block)) {
+    if (read_app_budget(block, budget) && budget.flexible) {
+      usleep(kCreateSettleUs);
+      return read_app_budget(block, budget) && budget.flexible;
+    }
+
+    usleep(kTitlePollUs);
+  }
+
+  return false;
+}
+
+bool ps4_game(uint32_t type) {
+  return (type & 0xffff) == 0xf000 || type == 0xf100;
+}
+
+uint64_t raise_at_launch(const extended_block &block,
+                         const std::set<std::string> &before,
+                         std::string &tid) {
+  app_budget budget{};
+  const bool created =
+      wait_created(block, budget) && ps4_game(budget.type);
+
+  if (!created)
+    hen_log(DEBUG,
+            "[Memory] App type %#x is not a known PS4 game type, checking its "
+            "title",
+            budget.type);
+
+  tid = launching_title(block, before, created ? 0 : kTitleWaitMs);
+
+  const uint64_t extra =
+      tid.starts_with("CUSA") || (created && tid.empty() && read_refs(block))
+          ? add_memory(block, tid)
+          : 0;
+
+  if (tid.empty() && created)
+    tid = launching_title(block, before, kTitleWaitMs);
+
+  if (tid.empty())
+    hen_log(WARN,
+            "[Memory] An app started but its title was not found in time");
+  else if (!tid.starts_with("CUSA"))
+    hen_log(DEBUG, "[Memory] %s is not a PS4 game, left alone", tid.c_str());
+
+  return extra;
 }
 
 int add_flexible(const extended_block &block, const std::string &tid,
@@ -606,13 +683,16 @@ int add_flexible(const extended_block &block, const std::string &tid,
     usleep(kFlexiblePollUs);
   }
 
+  if (!read_refs(block))
+    return pid;
+
   if (!configured || avail >= configured) {
     hen_log(WARN, "[Memory] %s: its flexible memory was not set in time",
             tid.c_str());
     return pid;
   }
 
-  busy_scope busy;
+  busy_scope busy(flexible_busy);
   const uint64_t limit_va = find_flexible_slot(mib, pid, configured, avail);
   uint64_t q[4], before = 0, after = 0;
 
@@ -622,6 +702,13 @@ int add_flexible(const extended_block &block, const std::string &tid,
     return pid;
 
   const uint64_t extra = configured - q[2];
+
+  if (!extra) {
+    hen_log(DEBUG, "[Memory] %s: already has all %llu MiB of its flexible memory",
+            tid.c_str(), (unsigned long long)(configured >> 20));
+    return pid;
+  }
+
   const uint64_t old_limit = q[2];
   const uint64_t new_limit = old_limit + extra;
 
@@ -653,10 +740,11 @@ int add_flexible(const extended_block &block, const std::string &tid,
 void wait_game_flexible(pid_t pid) {
   const int64_t started = uptime_ms();
 
-  if (!flexible_busy)
+  if (!memory_pending)
     return;
 
-  while (flexible_busy && uptime_ms() - started < kFlexibleHoldMs)
+  while (memory_pending && uptime_ms() - started <
+                               (flexible_busy ? kFlexibleHoldMs : kPendingHoldMs))
     usleep(kPollUs);
 
   hen_log(DEBUG,
@@ -672,7 +760,6 @@ void *game_memory_thread(void *) {
   std::set<std::string> idle;
   std::string game;
   int game_process = -1;
-  int64_t next_restart_check = 0;
 
   while (true) {
     if (!wanted_extra()) {
@@ -724,41 +811,29 @@ void *game_memory_thread(void *) {
       }
 
       if (refs && last && last != UINT32_MAX && game_process >= 0 &&
-          uptime_ms() >= next_restart_check) {
-        next_restart_check = uptime_ms() + kRestartCheckMs;
+          kill(game_process, 0)) {
+        busy_scope pending(memory_pending);
 
-        if (kill(game_process, 0)) {
-          hen_log(DEBUG, "[Memory] %s restarted itself (PID %d ended)",
-                  game.c_str(), game_process);
-          game_process = add_flexible(block, game, game_process);
-        }
+        hen_log(DEBUG, "[Memory] %s: PID %d ended while the app is open",
+                game.c_str(), game_process);
+        game_process = add_flexible(block, game, game_process);
       }
 
       if (!refs) {
         idle = game_sandboxes();
         game_process = -1;
       } else if (!last) {
-        const int64_t rose = uptime_ms();
-        const std::string tid = launching_title(block, idle);
+        busy_scope pending(memory_pending);
+        std::string tid;
+        const uint64_t extra = raise_at_launch(block, idle, tid);
 
         if (tid.starts_with("CUSA")) {
-          settle_after_create(block, rose);
-
-          const uint64_t extra = add_memory(block, tid);
-
           game = tid;
           game_process = add_flexible(block, tid, -1);
 
           if (extra)
             learn_stock_area(block, tid, extra);
-          next_restart_check = uptime_ms() + kRestartCheckMs;
-        } else if (tid.empty())
-          hen_log(WARN,
-                  "[Memory] An app started but its title was not found in "
-                  "time");
-        else
-          hen_log(DEBUG, "[Memory] %s is not a PS4 game, left alone",
-                  tid.c_str());
+        }
       }
 
       last = refs;
