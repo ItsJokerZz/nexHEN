@@ -21,7 +21,28 @@ along with this program; see the file COPYING. If not, see
 Every release of nexHEN, newest first. Each version is split into changes for both consoles, PS5 only and PS4 only, with fixes listed separately under each area.
 
 <details>
-<summary><strong>v1.50 [NIGHTLY]</strong></summary>
+<summary><strong>v2.00 [NIGHTLY]</strong></summary>
+
+### Both consoles
+
+<br>
+
+### PS5
+
+#### Toolbox fixes
+
+- **120Hz for PS4 Games** now also marks PS4 games as able to run at 120Hz in the system itself. Without that, the console could refuse 120Hz and nexHEN said the display does not support it, and plugins that ask for 120Hz themselves were refused too. Turn it on before starting the game.
+
+<br>
+
+### PS4
+
+</details>
+
+<br>
+
+<details>
+<summary><strong>v1.50</strong></summary>
 
 ### Both consoles
 

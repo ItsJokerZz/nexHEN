@@ -23,10 +23,14 @@ along with this program; see the file COPYING. If not, see
 #include "system.h"
 #include "system_includes.h"
 
+#include <string_view>
+
 #ifdef __PROSPERO__
 
 extern "C" const uint8_t hfr_stub[], hfr_stub_regbuf[], hfr_stub_end[];
 extern "C" const uint8_t resolution_stub[], resolution_stub_end[];
+extern "C" const uint8_t hfr_flag_stub[], hfr_flag_info[], hfr_flag_call[],
+    hfr_flag_field[], hfr_flag_stub_end[];
 
 asm(R"(
   .pushsection .rodata
@@ -128,6 +132,48 @@ resolution_stub_end:
   .popsection
 )");
 
+asm(R"(
+  .pushsection .rodata
+  .intel_syntax noprefix
+  .p2align 4
+  .globl hfr_flag_stub
+  .hidden hfr_flag_stub
+  .globl hfr_flag_info
+  .hidden hfr_flag_info
+  .globl hfr_flag_call
+  .hidden hfr_flag_call
+  .globl hfr_flag_field
+  .hidden hfr_flag_field
+  .globl hfr_flag_stub_end
+  .hidden hfr_flag_stub_end
+hfr_flag_stub:
+  push rdi
+hfr_flag_info:
+  push rdx
+  sub rsp, 8
+hfr_flag_call:
+  .byte 0xe8
+  .long 0
+  add rsp, 8
+  pop rcx
+  pop rdx
+  test eax, eax
+  js 1f
+  test rcx, rcx
+  je 1f
+  cmp dword ptr [rdx], 0x41535543
+  jne 1f
+  .byte 0x81, 0x89
+hfr_flag_field:
+  .long 0
+  .long 0x40040
+1:
+  ret
+hfr_flag_stub_end:
+  .att_syntax prefix
+  .popsection
+)");
+
 namespace {
 
 constexpr size_t kHfrPage = 0x4000;
@@ -137,6 +183,17 @@ constexpr useconds_t kHfrWatchUs = 500000;
 constexpr uint32_t kResolutionFirmware = 0x403;
 constexpr uint64_t kResolutionRead = 0x2d0;
 constexpr size_t kResolutionValues = 0x100;
+constexpr size_t kScanChunk = 0x40000;
+constexpr size_t kCallSize = 5;
+constexpr size_t kLeaSize = 7;
+constexpr size_t kFunctionReach = 0x2000;
+constexpr size_t kAfterLea = 0x80;
+constexpr uint8_t kPushRcx = 0x51;
+constexpr uint32_t kFourArguments = 0x900;
+constexpr uint64_t kFlagMagic = 0x0131524648584e00;
+constexpr int kFlagAttempts = 3;
+constexpr char kShellCorePath[] = "/system/vsh/SceShellCore.elf";
+constexpr char kAttributeName[] = "\0ATTRIBUTE3";
 
 struct hfr_data {
   uint64_t functions[kHfrDataCount];
@@ -300,10 +357,393 @@ bool write_slot(pid_t pid, uintptr_t slot, uint64_t value) {
   return !pt_copyin(pid, &value, slot, sizeof(value));
 }
 
+struct flag_block {
+  uint8_t code[48];
+  uint64_t magic;
+  uint32_t site;
+  uint32_t reserved;
+};
+
+static_assert(sizeof(flag_block) == 0x40, "fits the end of the last code page");
+
+struct shellcore_image {
+  pid_t pid = -1;
+  uintptr_t base = 0;
+  size_t text_start = 0, text_end = 0;
+  std::vector<Elf64_Phdr> data;
+
+  uintptr_t block() const {
+    return base + ((text_end + kHfrPage - 1) & ~(kHfrPage - 1)) - sizeof(flag_block);
+  }
+};
+
+struct app_info_function {
+  size_t start = 0;
+  uint32_t field = 0;
+  std::vector<size_t> callers;
+};
+
+int32_t relative(const uint8_t *bytes) {
+  int32_t value = 0;
+
+  memcpy(&value, bytes, sizeof(value));
+
+  return value;
+}
+
+template <typename F>
+bool scan(const shellcore_image &image, size_t start, size_t end, size_t extra,
+          F &&visit) {
+  std::vector<uint8_t> bytes(kScanChunk + extra);
+
+  for (size_t at = start; at < end; at += kScanChunk) {
+    const size_t length = std::min(bytes.size(), end - at);
+
+    if (kernel_proc_copyout(image.pid, image.base + at, bytes.data(), length))
+      return false;
+
+    visit(bytes.data(), at, std::min(kScanChunk, length), length);
+  }
+
+  return true;
+}
+
+bool open_shellcore(shellcore_image &image) {
+  dynlib_obj_t module{};
+  char path[PATH_MAX] = {};
+  std::vector<Elf64_Phdr> phdrs;
+
+  image.pid = find_proc_by_name("SceShellCore");
+
+  if (image.pid <= 0 || kernel_dynlib_obj(image.pid, 0, &module) ||
+      !module.mapbase ||
+      (!self_program_headers(kShellCorePath, phdrs) &&
+       (kernel_dynlib_path(image.pid, 0, path, sizeof(path)) ||
+        !self_program_headers(path, phdrs))))
+    return false;
+
+  image.base = module.mapbase;
+
+  for (const Elf64_Phdr &segment : phdrs) {
+    if (segment.p_type == PT_LOAD && (segment.p_flags & PF_X)) {
+      image.text_start = segment.p_vaddr;
+      image.text_end = segment.p_vaddr + segment.p_memsz;
+    } else if (segment.p_type == PT_LOAD && segment.p_filesz)
+      image.data.push_back(segment);
+  }
+
+  return image.text_end > image.text_start && !image.data.empty();
+}
+
+std::vector<size_t> attribute_names(const shellcore_image &image) {
+  std::vector<size_t> found;
+
+  for (const Elf64_Phdr &segment : image.data)
+    scan(image, segment.p_vaddr, segment.p_vaddr + segment.p_filesz,
+         sizeof(kAttributeName),
+         [&](const uint8_t *bytes, size_t at, size_t fresh, size_t length) {
+           const std::string_view text((const char *)bytes, length);
+           const std::string_view name(kAttributeName, sizeof(kAttributeName));
+
+           for (size_t i = text.find(name); i < fresh;
+                i = text.find(name, i + 1))
+             found.push_back(at + i + 1);
+         });
+
+  return found;
+}
+
+bool contains(const uint8_t *bytes, size_t length, uint8_t first,
+              uint8_t second) {
+  for (size_t i = 0; i + 1 < length; ++i)
+    if (bytes[i] == first && bytes[i + 1] == second)
+      return true;
+
+  return false;
+}
+
+uint32_t stored_field(const uint8_t *bytes, size_t length) {
+  for (size_t i = 0; i + 8 <= length; ++i) {
+    if (bytes[i] != 0x89)
+      continue;
+
+    const uint8_t mode = bytes[i + 1];
+
+    if (mode == 0x84 && bytes[i + 2] == 0x24)
+      return (uint32_t)relative(bytes + i + 3);
+
+    if (mode >= 0x80 && mode <= 0x87 && mode != 0x84)
+      return (uint32_t)relative(bytes + i + 2);
+  }
+
+  return 0;
+}
+
+bool read_function(const shellcore_image &image, size_t lea,
+                   app_info_function &function) {
+  static const uint8_t prologue[] = {0x55, 0x48, 0x89, 0xe5};
+  const size_t before = std::min(lea - image.text_start, kFunctionReach);
+  std::vector<uint8_t> bytes(before + kAfterLea);
+
+  if (before < 24 || lea + kAfterLea > image.text_end ||
+      kernel_proc_copyout(image.pid, image.base + lea - before, bytes.data(),
+                          bytes.size()))
+    return false;
+
+  const uint8_t *here = bytes.data() + before;
+  const uint8_t *call =
+      (const uint8_t *)memchr(here + kLeaSize, 0xe8, 32 - kLeaSize);
+
+  if (!call || contains(here - 12, (size_t)(call - here) + 12, 0x31, 0xc9) ||
+      !contains(here - 24, (size_t)(call - here) + 24, 0x31, 0xd2))
+    return false;
+
+  function.field = stored_field(call + kCallSize, 60);
+
+  if (function.field < 0x100 || function.field >= 0x1000)
+    return false;
+
+  for (size_t i = before - sizeof(prologue) + 1; i-- > 0;)
+    if (!memcmp(bytes.data() + i, prologue, sizeof(prologue))) {
+      function.start = lea - before + i;
+      return true;
+    }
+
+  return false;
+}
+
+bool find_app_info_call(const shellcore_image &image, size_t &site,
+                        uint32_t &field) {
+  const std::vector<size_t> names = attribute_names(image);
+  std::vector<app_info_function> functions;
+  std::vector<size_t> uses;
+
+  if (names.empty())
+    return false;
+
+  if (!scan(image, image.text_start, image.text_end, kLeaSize,
+            [&](const uint8_t *bytes, size_t at, size_t fresh, size_t length) {
+              for (size_t i = 0; i < fresh && i + kLeaSize <= length; ++i)
+                if (bytes[i] == 0x48 && bytes[i + 1] == 0x8d &&
+                    bytes[i + 2] == 0x35 &&
+                    std::find(names.begin(), names.end(),
+                              at + i + kLeaSize + relative(bytes + i + 3)) !=
+                        names.end())
+                  uses.push_back(at + i);
+            }))
+    return false;
+
+  for (size_t use : uses) {
+    app_info_function function;
+
+    if (read_function(image, use, function))
+      functions.push_back(std::move(function));
+  }
+
+  if (functions.empty() ||
+      !scan(image, image.text_start, image.text_end, kCallSize,
+            [&](const uint8_t *bytes, size_t at, size_t fresh, size_t length) {
+              for (size_t i = 0; i < fresh && i + kCallSize <= length; ++i) {
+                if (bytes[i] != 0xe8)
+                  continue;
+
+                const size_t target =
+                    at + i + kCallSize + relative(bytes + i + 1);
+
+                for (app_info_function &function : functions)
+                  if (function.start == target)
+                    function.callers.push_back(at + i);
+              }
+            }))
+    return false;
+
+  int matches = 0;
+
+  for (const app_info_function &function : functions)
+    if (function.callers.size() == 1) {
+      site = function.callers[0];
+      field = function.field;
+      ++matches;
+    }
+
+  return matches == 1;
+}
+
+bool read_call(pid_t pid, uintptr_t address, uintptr_t &target) {
+  uint8_t bytes[kCallSize];
+
+  if (kernel_proc_copyout(pid, address, bytes, sizeof(bytes)) ||
+      bytes[0] != 0xe8)
+    return false;
+
+  target = address + kCallSize + relative(bytes + 1);
+
+  return true;
+}
+
+void encode_call(uint8_t *bytes, uintptr_t address, uintptr_t target) {
+  const int32_t distance = (int32_t)(target - address - kCallSize);
+
+  bytes[0] = 0xe8;
+  memcpy(bytes + 1, &distance, sizeof(distance));
+}
+
+bool write_code(pid_t pid, uintptr_t address, const void *bytes,
+                size_t length) {
+  const uintptr_t page = address & ~(kHfrPage - 1);
+  const size_t size =
+      ((address + length + kHfrPage - 1) & ~(kHfrPage - 1)) - page;
+  const int protection = kernel_get_vmem_protection(pid, page, size);
+  std::vector<uint8_t> written(length);
+
+  if (protection < 0 || !(protection & PROT_EXEC) ||
+      kernel_mprotect(pid, page, size, PROT_READ | PROT_WRITE | PROT_EXEC))
+    return false;
+
+  const bool done = !pt_copyin(pid, bytes, address, length) &&
+                    !pt_copyout(pid, address, written.data(), length) &&
+                    !memcmp(written.data(), bytes, length);
+
+  kernel_mprotect(pid, page, size, protection);
+
+  return done;
+}
+
+bool write_attached(pid_t pid, uintptr_t site, uintptr_t expected,
+                    uintptr_t target, uintptr_t address,
+                    const flag_block *block) {
+  uint8_t call[kCallSize], original[kCallSize];
+  uintptr_t current = 0;
+
+  encode_call(call, site, target);
+  encode_call(original, site, expected);
+
+  if (pt_attach(pid)) {
+    hen_log(WARN, "[120Hz] Could not attach to SceShellCore: %s",
+            sce_error(errno).c_str());
+    return false;
+  }
+
+  bool done = read_call(pid, site, current) && current == expected &&
+              (!block || write_code(pid, address, block, sizeof(*block)));
+
+  if (done && !write_code(pid, site, call, sizeof(call))) {
+    write_code(pid, site, original, sizeof(original));
+    done = false;
+  }
+
+  if (pt_detach(pid, 0) && pt_detach(pid, 0))
+    hen_log(ERROR, "[120Hz] Could not detach from SceShellCore: %s",
+            sce_error(errno).c_str());
+
+  return done;
+}
+
+uintptr_t block_original(const flag_block &block, uintptr_t address) {
+  const size_t call = (size_t)(hfr_flag_call - hfr_flag_stub);
+
+  return address + call + kCallSize + relative(block.code + call + 1);
+}
+
+flag_block make_block(uintptr_t address, uintptr_t original, size_t site,
+                      uint32_t field) {
+  flag_block block{};
+  const size_t call = (size_t)(hfr_flag_call - hfr_flag_stub);
+
+  memcpy(block.code, hfr_flag_stub, (size_t)(hfr_flag_stub_end - hfr_flag_stub));
+  encode_call(block.code + call, address + call, original);
+  memcpy(block.code + (hfr_flag_field - hfr_flag_stub), &field, sizeof(field));
+
+  if (kernel_get_fw_version() >> 16 >= kFourArguments)
+    block.code[hfr_flag_info - hfr_flag_stub] = kPushRcx;
+
+  block.magic = kFlagMagic;
+  block.site = (uint32_t)site;
+
+  return block;
+}
+
+bool set_flag_hook(bool on) {
+  shellcore_image image;
+  flag_block block{};
+  uintptr_t target = 0;
+
+  if (!open_shellcore(image)) {
+    hen_log(WARN, "[120Hz] SceShellCore could not be read");
+    return false;
+  }
+
+  const uintptr_t address = image.block();
+
+  if (kernel_proc_copyout(image.pid, address, &block, sizeof(block))) {
+    hen_log(WARN, "[120Hz] SceShellCore could not be read");
+    return false;
+  }
+
+  if (block.magic == kFlagMagic) {
+    const uintptr_t site = image.base + block.site;
+    const uintptr_t original = block_original(block, address);
+    const uintptr_t from = on ? original : address;
+    const uintptr_t to = on ? address : original;
+
+    if (!read_call(image.pid, site, target))
+      return false;
+
+    if (target != from)
+      return true;
+
+    return write_attached(image.pid, site, from, to, address, nullptr);
+  }
+
+  if (!on)
+    return true;
+
+  static const flag_block empty{};
+  size_t site = 0;
+  uint32_t field = 0;
+
+  if (memcmp(&block, &empty, sizeof(block))) {
+    hen_log(WARN, "[120Hz] The room for the 120Hz flag in SceShellCore is "
+                  "already in use");
+    return false;
+  }
+
+  if (!find_app_info_call(image, site, field) ||
+      !read_call(image.pid, image.base + site, target)) {
+    hen_log(WARN, "[120Hz] SceShellCore's game information was not found");
+    return false;
+  }
+
+  hen_log(DEBUG, "[120Hz] SceShellCore call %#zx, flags at %#x, hook at %#lx",
+          site, field, (unsigned long)(address - image.base));
+
+  block = make_block(address, target, site, field);
+
+  return write_attached(image.pid, image.base + site, target, address, address,
+                        &block);
+}
+
 }
 
 bool wants_120hz(const std::string &tid) {
   return tid.starts_with("CUSA") && config_enabled("video.120hz");
+}
+
+void update_120hz_flag() {
+  static bool applied = false;
+  static int failures = 0;
+  const bool wanted = config_enabled("video.120hz");
+
+  if (wanted == applied || (wanted && failures >= kFlagAttempts))
+    return;
+
+  const bool done = set_flag_hook(wanted);
+
+  hen_log(done ? INFO : WARN, "[120Hz] PS4 games %s flagged for 120Hz%s",
+          wanted ? "are" : "are no longer", done ? "" : ": failed");
+
+  failures = done || !wanted ? 0 : failures + 1;
+  applied = wanted && done;
 }
 
 void enable_120hz(const process_info &game) {

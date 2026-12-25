@@ -437,6 +437,10 @@ static void *app_thread(void *) {
 
     track_play_time(false, app_tid(), app_pid());
 
+#ifdef __PROSPERO__
+    update_120hz_flag();
+#endif
+
     pid_t current_pid = app_pid();
     std::string current_tid = app_tid();
     const process_info running = front_app();

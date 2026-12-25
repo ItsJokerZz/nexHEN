@@ -191,6 +191,7 @@ void apply_patches(const process_info &game);
 #ifdef __PROSPERO__
 bool wants_120hz(const std::string &tid);
 void enable_120hz(const process_info &game);
+void update_120hz_flag();
 void allow_high_resolution(const process_info &game);
 #endif
 
