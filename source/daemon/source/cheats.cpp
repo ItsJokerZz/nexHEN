@@ -130,6 +130,47 @@ static void make_executable(pid_t pid, uintptr_t addr, size_t size) {
   unlock_code(pid, addr, size);
 }
 
+/* --- XOM safety probe (FW 14.xx retail execute-only .text) ----------------
+ *
+ * Retail PS5 game eboot .text is hardware eXecute-Only Memory (XOM): prot is
+ * execute-only and the restriction is enforced at the physical level. With
+ * kstuff's "noxo" active the XO fault is suppressed and the page is safely
+ * accessible; WITHOUT it, any ptrace read (pt_copyout), mprotect flip
+ * (unlock_code) or write (pt_copyin) of .text raises SYSTEM_XO_VIOLATION and
+ * instantly kernel-panics the console (CE-118528-5). That is exactly the panic
+ * users hit when enabling cheats on retail games on 14.00-14.4x without kstuff.
+ *
+ * mdbg_copyout is the one memory primitive that does NOT fault on an enforced
+ * XOM page -- it simply leaves the destination buffer untouched. We use it as a
+ * non-destructive probe BEFORE unlock_code/pt_copyout/pt_copyin ever touch
+ * .text, so the cheat engine refuses to apply (with a clear notice to load
+ * kstuff) instead of panicking the machine. Under noxo (or on a decrypted /
+ * FSELF dump) the read succeeds, the probe returns false, and patching proceeds
+ * exactly as before. */
+extern "C" int mdbg_copyout(pid_t pid, intptr_t addr, void *buf, size_t len);
+
+static bool xom_text_enforced(pid_t pid, uintptr_t addr) {
+  /* Two independent sentinel fills: if neither is overwritten, the kernel read
+   * never touched our buffer -> .text is enforced execute-only (no noxo). The
+   * second, different sentinel rules out the rare case of real code bytes that
+   * happen to equal the first sentinel pattern. */
+  uint8_t a[16], b[16];
+
+  memset(a, 0xA5, sizeof(a));
+  mdbg_copyout(pid, (intptr_t)addr, a, sizeof(a));
+  for (size_t i = 0; i < sizeof(a); i++)
+    if (a[i] != 0xA5)
+      return false; /* real bytes came back -> accessible (noxo live / FSELF) */
+
+  memset(b, 0x5A, sizeof(b));
+  mdbg_copyout(pid, (intptr_t)addr, b, sizeof(b));
+  for (size_t i = 0; i < sizeof(b); i++)
+    if (b[i] != 0x5A)
+      return false;
+
+  return true; /* untouched under both sentinels -> enforced XOM, unsafe */
+}
+
 std::string json_text(const std::string &text) { return text; }
 
 #endif
@@ -1057,6 +1098,35 @@ bool toggle_cheat(size_t index) {
       return false;
     }
   }
+
+#ifdef __PROSPERO__
+  /* Refuse to patch execute-only code when kstuff/noxo is not active: on retail
+   * games (FW 14.xx XOM) that would instantly kernel-panic the console
+   * (CE-118528-5). Only code patches touch .text; absolute/ps2 patches target
+   * data and are exempt. Probe once, before anything reads or writes .text. */
+  if (enable && !ps2 && base) {
+    bool touches_text = false;
+
+    for (const cheat_patch &patch : entry.patches)
+      if (!patch.absolute) {
+        touches_text = true;
+        break;
+      }
+
+    if (touches_text && xom_text_enforced(pid, base)) {
+      hen_log(FAIL,
+              "[Cheats] %s: target code is execute-only (XOM) and kstuff/noxo "
+              "is not active; refusing to patch to avoid a kernel panic",
+              entry.name.c_str());
+      notify("Can't enable %s on %s: this game's code is execute-only. Load "
+             "kstuff (noxo) before enabling cheats on retail games.",
+             entry.name.c_str(), tid.c_str());
+      pt_detach(pid, 0);
+
+      return false;
+    }
+  }
+#endif
 
   fix_master_dependent(pid, base, entry, index);
 
