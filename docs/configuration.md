@@ -273,4 +273,4 @@ Game names set with **★ Rename** in a game's options menu, by title ID. Renami
 }
 ```
 
-A name can be up to 128 bytes. **PS5:** the new name shows everywhere the system shows the game's name. **PS4:** it shows in the toolbox; home screen tiles keep the original name.
+A name can be up to 128 bytes. **PS5:** the new name shows everywhere the system shows the game's name. **PS4:** it shows on the home screen, in the Library, on the game's Information page and in the toolbox.

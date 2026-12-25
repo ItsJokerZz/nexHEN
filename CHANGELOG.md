@@ -56,13 +56,14 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 #### Toolbox
 
-- **120Hz for PS4 Games** is now **120Hz for Games** and covers PS5 games too. Turn it on before starting the game.
-- New **NEO Enabler** Patch Source, with gasb07's patches that run PS4 games above 1080p in PS4 Pro mode. Turn one on and nexHEN starts that game in Pro mode by itself; games without such a patch are left alone. This replaces the 4.03-only way of allowing output above 1080p, which showed a broken picture in some games. ([#140](https://github.com/ItsJokerZz/nexHEN/issues/140))
+- **120Hz for PS4 Games** is now **120Hz for Games** and covers PS5 games too, including games run from a mounted folder. Turn it on before starting the game.
+- **Patch Source**, inside the **Patches** page, has [NEO Enabler](https://github.com/gasb07/NeoEnabler) as a third choice. It has patches by gasb07 that run PS4 games above 1080p. Choose it, use **Download Patches**, and turn on the patch for your game; nexHEN then starts that game in PS4 Pro mode by itself. Games without such a patch are left alone, and Cheat Source is unchanged. This replaces the 4.03-only way of allowing output above 1080p, which showed a broken picture in some games. ([#140](https://github.com/ItsJokerZz/nexHEN/issues/140))
 
 #### Toolbox fixes
 
+- The button prompts at the bottom of toolbox pages have the same dark background as the console's own.
 - Extra Memory for PS4 Games now reaches games that start quickly, such as Driveclub and Minecraft. It was added after the console had already set the game's memory, so patches that need it could crash the game. On 7.00 and up, the part that goes to flexible memory was also written to the wrong place. It also no longer asks for more memory than the console has left, which stopped games such as BO3 from starting.
-- Games are now marked as able to run at 120Hz in the system itself. Without that, the console could refuse 120Hz and nexHEN said the display does not support it, and plugins that ask for 120Hz themselves were refused too.
+- Games are now marked as able to run at 120Hz in the system itself. Without that, the console could refuse 120Hz and nexHEN said the display does not support it, and plugins that ask for 120Hz themselves were refused too. ([#149](https://github.com/ItsJokerZz/nexHEN/issues/149))
 
 #### Plugins
 
@@ -71,6 +72,11 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 #### Plugin fixes
 
 - The log no longer warns about a plugin that is set for a different game.
+
+#### Payload and service fixes
+
+- The FTP server and the RNPS dumper can decrypt system files on 14.40 and 14.42.
+- The GDB server uses the right startup address on 14.00 and later.
 
 <br>
 

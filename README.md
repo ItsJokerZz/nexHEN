@@ -29,7 +29,7 @@ along with this program; see the file COPYING. If not, see
 <p align="center">
   <a href="https://github.com/ItsJokerZz/nexHEN/releases/latest"><img src="https://img.shields.io/github/v/release/ItsJokerZz/nexHEN?include_prereleases&style=flat-square&label=version&color=8957e5" alt="Latest version"></a>
   <a href="https://github.com/ItsJokerZz/nexHEN/releases"><img src="https://img.shields.io/github/downloads/ItsJokerZz/nexHEN/total?style=flat-square&label=downloads&color=2ea44f" alt="Downloads"></a>
-  <a href="https://github.com/ItsJokerZz/nexHEN/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ItsJokerZz/nexHEN/build.yml?branch=main&style=flat-square&label=build" alt="Build status"></a>
+  <a href="https://github.com/ItsJokerZz/nexHEN/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ItsJokerZz/nexHEN/build.yml?branch=release&style=flat-square&label=build" alt="Build status"></a>
   <img src="https://img.shields.io/badge/PS4-003791?style=flat-square" alt="PS4">
   <img src="https://img.shields.io/badge/PS5-0070d1?style=flat-square" alt="PS5">
   <a href="LICENSE"><img src="https://img.shields.io/badge/GPLv3%2B-d73a49?style=flat-square" alt="License: GPLv3+"></a>

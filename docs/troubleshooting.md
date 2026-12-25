@@ -20,7 +20,7 @@ along with this program; see the file COPYING. If not, see
 
 ## Try this first
 
-- **Reload ShellUI** or **Restart Daemon** in **Configuration > Debug** fixes most problems without a reboot.
+- **Reload ShellUI** or **Restart Daemon** in **Debug Settings > nexHEN** fixes most problems without a reboot.
 - If the toolbox is gone after rest mode or a crash, load nexHEN again; it takes over from the copy that was running.
 
 ## Logs
