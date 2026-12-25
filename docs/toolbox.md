@@ -108,7 +108,7 @@ A switch for each service in the [service list](features.md#services); each one 
 | Close Disc Player on Load | Closes the disc player once nexHEN has loaded from it |
 | Eject Disc on Load | Ejects the disc nexHEN was loaded from |
 | 120Hz for Games | PS5 only: asks the display for 120Hz when a PS4 or PS5 game starts. A notification says when it is on, once if the display does not support it, and at every start of a game that cannot run at it |
-| Extra Memory for PS4 Games | PS5 only: when on, gives a PS4 game all the extra memory the kernel allows when it starts (about 5.7 GB on 4.03, 256 MB of it as flexible memory); off by default |
+| Extra Memory for PS4 Games | PS5 only: when on, gives a PS4 game all the extra memory the kernel allows when it starts (about 5.2 GB on 4.03, 256 MB of it as flexible memory); off by default |
 | Turn Off Instead of Rest Mode | The console turns off whenever it would go into rest mode, from the power menu or the rest timer. Off by default |
 | Remote Play | Pair a phone, PC or handheld with the console |
 | Debug Menu | Off, Mini Menu or Full Menu of the console's own debug menu |

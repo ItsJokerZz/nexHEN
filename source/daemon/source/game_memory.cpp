@@ -57,7 +57,8 @@ constexpr uint64_t kFlexibleAligned = 0x3fff;
 constexpr int64_t kFlexibleWaitMs = 10000;
 constexpr useconds_t kFlexiblePollUs = 50000;
 constexpr int64_t kCreateWaitMs = 300;
-constexpr useconds_t kCreateSettleUs = 30000;
+constexpr useconds_t kCreateSettleUs = 5000;
+constexpr uint64_t kLateCarve = 32ULL << 20;
 constexpr uint64_t kSmallestStock = 0x128000000ULL;
 constexpr size_t kFlexibleCandidates = 1024;
 constexpr int kFlexibleChecks = 5;
@@ -70,12 +71,13 @@ struct extended_block {
 };
 
 struct app_layout {
-  uint32_t flexible, type;
+  uint32_t flexible, type, ready;
 };
 
 struct app_budget {
-  uint64_t record, area, room, flexible, flexible_field;
+  uint64_t record, area, room, used, flexible, flexible_field;
   uint32_t type;
+  bool ready;
 };
 
 std::map<std::string, uint64_t> stock_areas;
@@ -116,12 +118,12 @@ unsigned refs_offset() {
 app_layout record_layout() {
   const uint32_t version = kernel_get_fw_version() >> 16;
 
-  return version < 0x105   ? app_layout{0x98, 0xd0}
-         : version < 0x200 ? app_layout{0xa0, 0xd8}
-         : version < 0x700 ? app_layout{0xa8, 0xe0}
-         : version < 0x800 ? app_layout{0xb0, 0xf0}
-         : version < 0x900 ? app_layout{0xb0, 0xf8}
-                           : app_layout{0xb0, 0x118};
+  return version < 0x105   ? app_layout{0x98, 0xd0, 0x48}
+         : version < 0x200 ? app_layout{0xa0, 0xd8, 0x50}
+         : version < 0x700 ? app_layout{0xa8, 0xe0, 0x50}
+         : version < 0x800 ? app_layout{0xb0, 0xf0, 0x50}
+         : version < 0x900 ? app_layout{0xb0, 0xf8, 0x50}
+                           : app_layout{0xb0, 0x118, 0x50};
 }
 
 bool block_shape(const uint64_t *q, unsigned at, bool &anchored) {
@@ -354,17 +356,19 @@ bool read_app_budget(const extended_block &block, app_budget &budget) {
       kernel_copyout(budget.record, fields, sizeof(fields)))
     return false;
 
-  const uint64_t used = fields[0x40 / 8], limit = fields[0x80 / 8];
+  const uint64_t limit = fields[0x80 / 8];
 
   if (backing < kTotalMin || (backing & kAligned) || (limit & kAligned) ||
       limit > kTotalMax || limit < backing)
     return false;
 
   budget.area = fields[0x38 / 8];
-  budget.room = limit - backing + used;
+  budget.room = limit - backing;
+  budget.used = fields[0x40 / 8];
   budget.flexible = fields[layout.flexible / 8];
   budget.flexible_field = budget.record + layout.flexible;
   budget.type = (uint32_t)fields[layout.type / 8];
+  budget.ready = fields[layout.ready / 8] != 0;
   return true;
 }
 
@@ -388,8 +392,9 @@ uint64_t add_memory(const extended_block &block, const std::string &tid) {
   if (read_app_budget(block, budget) && !budget.area) {
     const auto known = stock_areas.find(tid);
     const uint64_t stock =
-        (known != stock_areas.end() ? known->second : kGuessBase) +
-        budget.flexible;
+        kLateCarve + (known != stock_areas.end()
+                          ? known->second
+                          : kGuessBase + budget.flexible - budget.used);
     const uint64_t room =
         budget.room > stock ? (budget.room - stock) & ~kAligned : 0;
 
@@ -613,9 +618,9 @@ bool wait_created(const extended_block &block, app_budget &budget) {
   const int64_t started = uptime_ms();
 
   while (uptime_ms() - started < kCreateWaitMs && read_refs(block)) {
-    if (read_app_budget(block, budget) && budget.flexible) {
+    if (read_app_budget(block, budget) && budget.ready) {
       usleep(kCreateSettleUs);
-      return read_app_budget(block, budget) && budget.flexible;
+      return read_app_budget(block, budget) && budget.ready;
     }
 
     usleep(kTitlePollUs);
