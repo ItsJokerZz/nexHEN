@@ -205,13 +205,15 @@ uintptr_t code_target(const code_bytes &code, uintptr_t address, size_t at) {
 bool find_ports(const code_bytes &status, uintptr_t address, uintptr_t &lookup,
                 flip_layout &layout) {
   const size_t call =
-      find_code(status, 0, {0xe8, -1, -1, -1, -1, 0x48, 0x85, 0xc0});
+      std::min(find_code(status, 0, {0xe8, -1, -1, -1, -1, 0x48, 0x85, 0xc0}),
+               find_code(status, 0, {0xe8, -1, -1, -1, -1, 0x48, 0x89, 0xc3}));
 
   if (call == kNoCode)
     return false;
 
-  const size_t method = find_code(
-      status, call, {0x48, 0x8b, 0x40, 0x08, 0x48, 0x8b, 0x40, -1});
+  const size_t method = std::min(
+      find_code(status, call, {0x48, 0x8b, 0x40, 0x08, 0x48, 0x8b, 0x40, -1}),
+      find_code(status, call, {0x48, 0x8b, 0x43, 0x08, 0x48, 0x8b, 0x40, -1}));
 
   if (method == kNoCode)
     return false;
