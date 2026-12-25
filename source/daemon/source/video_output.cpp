@@ -31,7 +31,7 @@ extern "C" const uint8_t hfr_stub[], hfr_stub_regbuf[], hfr_stub_end[];
 extern "C" const uint32_t hfr_stub_refs[], hfr_stub_refs_end[];
 extern "C" const uint8_t resolution_stub[], resolution_stub_end[];
 extern "C" const uint8_t hfr_flag_stub[], hfr_flag_info[], hfr_flag_call[],
-    hfr_flag_field[], hfr_flag_stub_end[];
+    hfr_flag_next[], hfr_flag_field[], hfr_flag_stub_end[];
 
 asm(R"(
   .pushsection .rodata
@@ -168,6 +168,8 @@ asm(R"(
   .hidden hfr_flag_info
   .globl hfr_flag_call
   .hidden hfr_flag_call
+  .globl hfr_flag_next
+  .hidden hfr_flag_next
   .globl hfr_flag_field
   .hidden hfr_flag_field
   .globl hfr_flag_stub_end
@@ -176,24 +178,39 @@ hfr_flag_stub:
   push rdi
 hfr_flag_info:
   push rdx
-  sub rsp, 8
+  push rax
 hfr_flag_call:
   .byte 0xe8
   .long 0
-  add rsp, 8
+  jmp 2f
+hfr_flag_next:
+  .rept 2
+  push rdi
+  push rdx
+  push rax
+  .byte 0xe8
+  .long 0
+  jmp 2f
+  .endr
+2:
+  pop rcx
   pop rcx
   pop rdx
   test eax, eax
-  js 1f
+  js 3f
   test rcx, rcx
-  je 1f
-  cmp word ptr [rdx + 2], 0x4153
-  jne 1f
+  je 3f
+1:
+  cmp byte ptr [rdx], 0
+  je 3f
+  cmp word ptr [rdx], 0x4153
+  lea rdx, [rdx + 1]
+  jne 1b
   .byte 0x81, 0x89
 hfr_flag_field:
   .long 0
   .long 0x40040
-1:
+3:
   ret
 hfr_flag_stub_end:
   .att_syntax prefix
@@ -216,7 +233,9 @@ constexpr size_t kFunctionReach = 0x2000;
 constexpr size_t kAfterLea = 0x80;
 constexpr uint8_t kPushRcx = 0x51;
 constexpr uint32_t kFourArguments = 0x900;
-constexpr uint64_t kFlagMagic = 0x0131524648584e00;
+constexpr uint64_t kFlagMagic = 0x0231524648584e00;
+constexpr size_t kFlagCalls = 3;
+constexpr size_t kFlagCallReach = 0x400;
 constexpr int kFlagAttempts = 3;
 constexpr char kShellCorePath[] = "/system/vsh/SceShellCore.elf";
 constexpr char kAttributeName[] = "\0ATTRIBUTE3";
@@ -444,13 +463,19 @@ bool place_hook(pid_t pid, const hfr_data &data, uintptr_t code,
 }
 
 struct flag_block {
-  uint8_t code[48];
+  uint8_t code[72];
   uint64_t magic;
-  uint32_t site;
+  uint32_t sites[kFlagCalls];
   uint32_t reserved;
 };
 
-static_assert(sizeof(flag_block) == 0x40, "fits the end of the last code page");
+static_assert(sizeof(flag_block) == 0x60, "fits the end of the last code page");
+
+struct call_patch {
+  uintptr_t site;
+  uintptr_t from;
+  uintptr_t to;
+};
 
 struct shellcore_image {
   pid_t pid = -1;
@@ -580,14 +605,12 @@ bool read_function(const shellcore_image &image, size_t lea,
   const uint8_t *call =
       (const uint8_t *)memchr(here + kLeaSize, 0xe8, 32 - kLeaSize);
 
-  if (!call || contains(here - 12, (size_t)(call - here) + 12, 0x31, 0xc9) ||
-      !contains(here - 24, (size_t)(call - here) + 24, 0x31, 0xd2))
-    return false;
-
-  function.field = stored_field(call + kCallSize, 60);
+  if (call && !contains(here - 12, (size_t)(call - here) + 12, 0x31, 0xc9) &&
+      contains(here - 24, (size_t)(call - here) + 24, 0x31, 0xd2))
+    function.field = stored_field(call + kCallSize, 60);
 
   if (function.field < 0x100 || function.field >= 0x1000)
-    return false;
+    function.field = 0;
 
   for (size_t i = before - sizeof(prologue) + 1; i-- > 0;)
     if (!memcmp(bytes.data() + i, prologue, sizeof(prologue))) {
@@ -598,8 +621,8 @@ bool read_function(const shellcore_image &image, size_t lea,
   return false;
 }
 
-bool find_app_info_call(const shellcore_image &image, size_t &site,
-                        uint32_t &field) {
+bool find_app_info_calls(const shellcore_image &image,
+                         std::vector<size_t> &sites, uint32_t &field) {
   const std::vector<size_t> names = attribute_names(image);
   std::vector<app_info_function> functions;
   std::vector<size_t> uses;
@@ -622,8 +645,19 @@ bool find_app_info_call(const shellcore_image &image, size_t &site,
   for (size_t use : uses) {
     app_info_function function;
 
-    if (read_function(image, use, function))
+    if (!read_function(image, use, function))
+      continue;
+
+    const auto known = std::find_if(
+        functions.begin(), functions.end(),
+        [&](const app_info_function &other) {
+          return other.start == function.start;
+        });
+
+    if (known == functions.end())
       functions.push_back(std::move(function));
+    else if (function.field)
+      known->field = function.field;
   }
 
   if (functions.empty() ||
@@ -646,13 +680,26 @@ bool find_app_info_call(const shellcore_image &image, size_t &site,
   int matches = 0;
 
   for (const app_info_function &function : functions)
-    if (function.callers.size() == 1) {
-      site = function.callers[0];
+    if (function.field && function.callers.size() == 1) {
+      sites = {function.callers[0]};
       field = function.field;
       ++matches;
     }
 
-  return matches == 1;
+  if (matches != 1)
+    return false;
+
+  const size_t first = sites[0];
+
+  for (const app_info_function &function : functions)
+    for (size_t caller : function.callers)
+      if (caller > first && caller - first < kFlagCallReach)
+        sites.push_back(caller);
+
+  if (sites.size() > kFlagCalls)
+    sites.resize(1);
+
+  return true;
 }
 
 bool read_call(pid_t pid, uintptr_t address, uintptr_t &target) {
@@ -695,14 +742,18 @@ bool write_code(pid_t pid, uintptr_t address, const void *bytes,
   return done;
 }
 
-bool write_attached(pid_t pid, uintptr_t site, uintptr_t expected,
-                    uintptr_t target, uintptr_t address,
-                    const flag_block *block) {
-  uint8_t call[kCallSize], original[kCallSize];
-  uintptr_t current = 0;
+bool write_call(pid_t pid, uintptr_t site, uintptr_t target) {
+  uint8_t call[kCallSize];
 
   encode_call(call, site, target);
-  encode_call(original, site, expected);
+
+  return write_code(pid, site, call, sizeof(call));
+}
+
+bool write_attached(pid_t pid, const std::vector<call_patch> &patches,
+                    uintptr_t address, const flag_block *block) {
+  uintptr_t current = 0;
+  bool done = true;
 
   if (pt_attach(pid)) {
     hen_log(WARN, "[120Hz] Could not attach to SceShellCore: %s",
@@ -710,12 +761,17 @@ bool write_attached(pid_t pid, uintptr_t site, uintptr_t expected,
     return false;
   }
 
-  bool done = read_call(pid, site, current) && current == expected &&
-              (!block || write_code(pid, address, block, sizeof(*block)));
+  for (const call_patch &patch : patches)
+    done = done && read_call(pid, patch.site, current) && current == patch.from;
 
-  if (done && !write_code(pid, site, call, sizeof(call))) {
-    write_code(pid, site, original, sizeof(original));
-    done = false;
+  done = done && (!block || write_code(pid, address, block, sizeof(*block)));
+
+  for (size_t i = 0; done && i < patches.size(); ++i) {
+    done = write_call(pid, patches[i].site, patches[i].to);
+
+    if (!done)
+      for (size_t undo = i + 1; undo-- > 0;)
+        write_call(pid, patches[undo].site, patches[undo].from);
   }
 
   if (pt_detach(pid, 0) && pt_detach(pid, 0))
@@ -725,28 +781,12 @@ bool write_attached(pid_t pid, uintptr_t site, uintptr_t expected,
   return done;
 }
 
-uintptr_t block_original(const flag_block &block, uintptr_t address) {
-  const size_t call = (size_t)(hfr_flag_call - hfr_flag_stub);
-
-  return address + call + kCallSize + relative(block.code + call + 1);
+size_t flag_entry(size_t index) {
+  return index * (size_t)(hfr_flag_next - hfr_flag_stub);
 }
 
-flag_block make_block(uintptr_t address, uintptr_t original, size_t site,
-                      uint32_t field) {
-  flag_block block{};
-  const size_t call = (size_t)(hfr_flag_call - hfr_flag_stub);
-
-  memcpy(block.code, hfr_flag_stub, (size_t)(hfr_flag_stub_end - hfr_flag_stub));
-  encode_call(block.code + call, address + call, original);
-  memcpy(block.code + (hfr_flag_field - hfr_flag_stub), &field, sizeof(field));
-
-  if (kernel_get_fw_version() >> 16 >= kFourArguments)
-    block.code[hfr_flag_info - hfr_flag_stub] = kPushRcx;
-
-  block.magic = kFlagMagic;
-  block.site = (uint32_t)site;
-
-  return block;
+size_t flag_call(size_t index) {
+  return flag_entry(index) + (size_t)(hfr_flag_call - hfr_flag_stub);
 }
 
 bool set_flag_hook(bool on) {
@@ -766,34 +806,34 @@ bool set_flag_hook(bool on) {
     return false;
   }
 
+  std::vector<call_patch> patches;
+
   if (block.magic == kFlagMagic) {
-    const uintptr_t site = image.base + block.site;
-    const uintptr_t original = block_original(block, address);
-    const uintptr_t from = on ? original : address;
-    const uintptr_t to = on ? address : original;
-    uint32_t field = 0;
+    for (size_t i = 0; i < kFlagCalls; ++i) {
+      const uintptr_t site = image.base + block.sites[i];
+      const uintptr_t entry = address + flag_entry(i);
+      const uintptr_t original = address + flag_call(i) + kCallSize +
+                                 relative(block.code + flag_call(i) + 1);
 
-    memcpy(&field, block.code + (hfr_flag_field - hfr_flag_stub),
-           sizeof(field));
+      if (!block.sites[i])
+        continue;
 
-    const flag_block fresh = make_block(address, original, block.site, field);
-    const bool stale = on && memcmp(&fresh, &block, sizeof(block));
+      if (!read_call(image.pid, site, target))
+        return false;
 
-    if (!read_call(image.pid, site, target))
-      return false;
+      if (target == (on ? original : entry))
+        patches.push_back({site, target, on ? entry : original});
+    }
 
-    if (target != from && !stale)
-      return true;
-
-    return write_attached(image.pid, site, target, target == from ? to : target,
-                          address, stale ? &fresh : nullptr);
+    return patches.empty() ||
+           write_attached(image.pid, patches, address, nullptr);
   }
 
   if (!on)
     return true;
 
   static const flag_block empty{};
-  size_t site = 0;
+  std::vector<size_t> sites;
   uint32_t field = 0;
 
   if (memcmp(&block, &empty, sizeof(block))) {
@@ -802,19 +842,36 @@ bool set_flag_hook(bool on) {
     return false;
   }
 
-  if (!find_app_info_call(image, site, field) ||
-      !read_call(image.pid, image.base + site, target)) {
+  if (!find_app_info_calls(image, sites, field)) {
     hen_log(WARN, "[120Hz] SceShellCore's game information was not found");
     return false;
   }
 
-  hen_log(DEBUG, "[120Hz] SceShellCore call %#zx, flags at %#x, hook at %#lx",
-          site, field, (unsigned long)(address - image.base));
+  memcpy(block.code, hfr_flag_stub, (size_t)(hfr_flag_stub_end - hfr_flag_stub));
+  memcpy(block.code + (hfr_flag_field - hfr_flag_stub), &field, sizeof(field));
 
-  block = make_block(address, target, site, field);
+  if (kernel_get_fw_version() >> 16 >= kFourArguments)
+    block.code[hfr_flag_info - hfr_flag_stub] = kPushRcx;
 
-  return write_attached(image.pid, image.base + site, target, address, address,
-                        &block);
+  for (size_t i = 0; i < sites.size(); ++i) {
+    const uintptr_t site = image.base + sites[i];
+
+    if (!read_call(image.pid, site, target))
+      return false;
+
+    encode_call(block.code + flag_call(i), address + flag_call(i), target);
+    block.sites[i] = (uint32_t)sites[i];
+    patches.push_back({site, target, address + flag_entry(i)});
+  }
+
+  block.magic = kFlagMagic;
+
+  hen_log(DEBUG, "[120Hz] SceShellCore calls %#x, %#x and %#x, flags at %#x, "
+                 "hook at %#lx",
+          block.sites[0], block.sites[1], block.sites[2], field,
+          (unsigned long)(address - image.base));
+
+  return write_attached(image.pid, patches, address, &block);
 }
 
 }
