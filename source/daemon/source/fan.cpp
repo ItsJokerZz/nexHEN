@@ -25,6 +25,7 @@ along with this program; see the file COPYING. If not, see
 #include "errors.h"
 #include "globals.h"
 #include "log.h"
+#include "system.h"
 #include "system_includes.h"
 
 #include <sys/ioctl.h>
@@ -43,20 +44,40 @@ along with this program; see the file COPYING. If not, see
 #define FAN_CONFIG_SIZE 28
 #define FAN_TARGET_BYTE 5
 #define FAN_POLL_SECONDS 2
+#define FAN_VERIFY_TRIES 10
+#define FAN_VERIFY_WAIT 50000
 
 static bool valid_target(unsigned value) {
   return value >= FAN_TARGET_MIN && value <= FAN_TARGET_MAX;
 }
 
-static bool write_target(int fd, const uint8_t *current, unsigned target) {
+static bool write_target(int fd, const uint8_t *current, unsigned target,
+                         std::string &error) {
   uint8_t request[FAN_CONFIG_SIZE], verified[FAN_CONFIG_SIZE]{};
 
   memcpy(request, current, sizeof(request));
   request[FAN_TARGET_BYTE] = (uint8_t)target;
 
-  return !ioctl(fd, FAN_SET_AUTOSERVO, request) &&
-         !ioctl(fd, FAN_GET_AUTOSERVO, verified) &&
-         verified[FAN_TARGET_BYTE] == target;
+  if (ioctl(fd, FAN_SET_AUTOSERVO, request)) {
+    error = "The fan controller refused " + std::to_string(target) +
+            " C: " + sce_error(errno);
+    return false;
+  }
+
+  for (int attempt = 0; attempt < FAN_VERIFY_TRIES; ++attempt) {
+    if (attempt)
+      usleep(FAN_VERIFY_WAIT);
+
+    if (!ioctl(fd, FAN_GET_AUTOSERVO, verified) &&
+        verified[FAN_TARGET_BYTE] == target)
+      return true;
+  }
+
+  error = "The fan controller kept " +
+          std::to_string(verified[FAN_TARGET_BYTE]) + " C instead of " +
+          std::to_string(target) + " C";
+
+  return false;
 }
 
 static bool control(int requested, unsigned &target, unsigned &stock,
@@ -105,10 +126,10 @@ static bool control(int requested, unsigned &target, unsigned &stock,
 
   bool changed = current[FAN_TARGET_BYTE] != target;
 
-  if (changed && !write_target(fd, current, target)) {
-    error = "Fan target write/readback failed";
+  std::string ignored;
 
-    if (!write_target(fd, current, current[FAN_TARGET_BYTE]))
+  if (changed && !write_target(fd, current, target, error)) {
+    if (!write_target(fd, current, current[FAN_TARGET_BYTE], ignored))
       error += "; previous target could not be restored";
 
     close(fd);
@@ -119,7 +140,8 @@ static bool control(int requested, unsigned &target, unsigned &stock,
   if (saved != target && !set_config_int("fan.target", target)) {
     error = "Cannot save fan target to config.ini";
 
-    if (changed && !write_target(fd, current, current[FAN_TARGET_BYTE]))
+    if (changed &&
+        !write_target(fd, current, current[FAN_TARGET_BYTE], ignored))
       error += "; previous target could not be restored";
 
     close(fd);
@@ -154,7 +176,13 @@ bool set_fan_target(unsigned requested, std::string &error) {
 
   unsigned target, stock;
 
-  return control((int)requested, target, stock, error);
+  if (control((int)requested, target, stock, error))
+    return true;
+
+  hen_log(FAIL, "[Fan] %s", error.c_str());
+  notify("%s", error.c_str());
+
+  return false;
 }
 
 void update_fan_control() {

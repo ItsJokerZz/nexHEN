@@ -19,7 +19,6 @@ along with this program; see the file COPYING. If not, see
 #include "daemon.h"
 
 #include "config.h"
-#include "errors.h"
 #include "globals.h"
 #include "log.h"
 #include "process.h"
@@ -39,6 +38,10 @@ size_t byte_stores(pid_t pid, intptr_t function, uint8_t value,
   if (function <= 0)
     return 0;
 
+#ifdef __PROSPERO__
+  if (kernel_proc_copyout(pid, function, code, sizeof(code)))
+    return 0;
+#else
   const uintptr_t page = (uintptr_t)function & ~(uintptr_t)(PAGE_SIZE - 1);
 
   kernel_mprotect(pid, page, (uintptr_t)function + sizeof(code) - page,
@@ -46,6 +49,7 @@ size_t byte_stores(pid_t pid, intptr_t function, uint8_t value,
 
   if (pt_copyout(pid, function, code, sizeof(code)))
     return 0;
+#endif
 
   for (size_t i = 0; i + 7 <= sizeof(code) && count < kHmdStores; i++) {
     if (code[i] != 0xc6 || code[i + 1] != 0x05 || code[i + 6] != value)
@@ -137,8 +141,15 @@ bool headset_open(pid_t pid) {
 
     uint8_t opened = 0;
 
-    if (known.flag && !pt_copyout(pid, known.flag, &opened, sizeof(opened)) &&
-        opened)
+#ifdef __PROSPERO__
+    if (known.flag)
+      kernel_proc_copyout(pid, known.flag, &opened, sizeof(opened));
+#else
+    if (known.flag && pt_copyout(pid, known.flag, &opened, sizeof(opened)))
+      opened = 0;
+#endif
+
+    if (opened)
       return true;
   }
 
@@ -211,17 +222,7 @@ void *headset_thread(void *) {
 
     checked = now;
 
-    bool opened = open;
-
-    if (pt_attach(pid) == 0) {
-      opened = headset_open(pid);
-
-      if (pt_detach(pid, 0))
-        hen_log(ERROR, "[VR] Could not detach from pid %d: %s", (int)pid,
-                sce_error(errno).c_str());
-    } else
-      hen_log(WARN, "[VR] Could not attach to pid %d: %s", (int)pid,
-              sce_error(errno).c_str());
+    const bool opened = headset_open(pid);
 
     if (opened != open)
       hen_log(INFO, "[VR] pid %d %s the VR headset; overlay %s", (int)pid,

@@ -42,7 +42,7 @@ bool headset_shown;
 bool reading_logged;
 bool range_logged;
 int announced_app = -1;
-char failure_detail[96];
+std::string failure_detail;
 process_info pending_detach;
 int cached_remote = -1;
 uint64_t cached_port;
@@ -166,6 +166,97 @@ process_info game_process(int app) {
   return {};
 }
 
+struct flip_layout {
+  uintptr_t ports = 0;
+  uintptr_t descriptor = 0;
+  uint32_t port = 0;
+  uint8_t callback = 0;
+};
+
+using code_bytes = std::vector<uint8_t>;
+
+constexpr size_t kNoCode = SIZE_MAX;
+constexpr size_t kCodeSize = 0xa0;
+
+size_t find_code(const code_bytes &code, size_t from,
+                 std::initializer_list<int> pattern) {
+  for (size_t at = from; at + pattern.size() <= code.size(); ++at)
+    if (std::equal(pattern.begin(), pattern.end(), code.begin() + at,
+                   [](int wanted, uint8_t byte) {
+                     return wanted < 0 || wanted == byte;
+                   }))
+      return at;
+
+  return kNoCode;
+}
+
+uint32_t code_value(const code_bytes &code, size_t at) {
+  uint32_t value = 0;
+
+  memcpy(&value, &code[at], sizeof(value));
+
+  return value;
+}
+
+uintptr_t code_target(const code_bytes &code, uintptr_t address, size_t at) {
+  return address + at + 4 + (int32_t)code_value(code, at);
+}
+
+bool find_ports(const code_bytes &status, uintptr_t address, uintptr_t &lookup,
+                flip_layout &layout) {
+  const size_t call =
+      find_code(status, 0, {0xe8, -1, -1, -1, -1, 0x48, 0x85, 0xc0});
+
+  if (call == kNoCode)
+    return false;
+
+  const size_t method = find_code(
+      status, call, {0x48, 0x8b, 0x40, 0x08, 0x48, 0x8b, 0x40, -1});
+
+  if (method == kNoCode)
+    return false;
+
+  lookup = code_target(status, address, call + 1);
+  layout.callback = status[method + 7];
+
+  return true;
+}
+
+bool find_table(const code_bytes &lookup, uintptr_t address,
+                flip_layout &layout) {
+  const size_t index =
+      find_code(lookup, 0, {0x48, 0xc1, 0xe0, 0x04, 0x48, 0x8d, 0x0d, -1, -1,
+                            -1, -1});
+
+  if (index == kNoCode)
+    return false;
+
+  layout.ports = code_target(lookup, address, index + 7);
+
+  return true;
+}
+
+bool find_query(const code_bytes &callback, uintptr_t address,
+                flip_layout &layout) {
+  const size_t port = find_code(callback, 0, {0x48, 0x8b, 0x87, -1, -1, 0, 0});
+  size_t descriptor = find_code(callback, 1, {0x8b, 0x3d, -1, -1, -1, -1});
+
+  while (descriptor != kNoCode && (callback[descriptor - 1] & 0xf0) == 0x40)
+    descriptor =
+        find_code(callback, descriptor + 1, {0x8b, 0x3d, -1, -1, -1, -1});
+
+  if (port == kNoCode || descriptor == kNoCode ||
+      find_code(callback, 0, {0xbe, 0x03, 0x82, 0x30, 0xc0}) == kNoCode ||
+      find_code(callback, 0, {0x0a, 0, 0, 0}) == kNoCode ||
+      find_code(callback, 0, {(int)sizeof(DceFlipStatus), 0, 0, 0}) == kNoCode)
+    return false;
+
+  layout.port = code_value(callback, port + 3);
+  layout.descriptor = code_target(callback, address, descriptor + 2);
+
+  return true;
+}
+
 bool read_count(int app, const process_info &process, uint64_t &count,
                 uint64_t &port, uintptr_t &base, bool &headset,
                 bool headset_only = false) {
@@ -182,7 +273,7 @@ bool read_count(int app, const process_info &process, uint64_t &count,
   int remote_fd = -1;
   const char *stage = "identity";
 
-  failure_detail[0] = 0;
+  failure_detail.clear();
 
   errno = 0;
 
@@ -206,54 +297,83 @@ bool read_count(int app, const process_info &process, uint64_t &count,
 
     if (kernel_dynlib_handle(pid, "libSceVideoOut.sprx", &handle) ||
         kernel_dynlib_obj(pid, handle, &obj)) {
-      snprintf(failure_detail, sizeof(failure_detail),
-               "libSceVideoOut.sprx not found");
+      failure_detail = "libSceVideoOut.sprx not found";
       return false;
     }
 
     const intptr_t flip_status =
         kernel_dynlib_dlsym(pid, handle, "sceVideoOutGetFlipStatus");
 
-    if (obj.textsize != 0x18000 ||
-        flip_status != (intptr_t)(obj.mapbase + 0xba20)) {
-      snprintf(failure_detail, sizeof(failure_detail),
-               "firmware %x.%02x, text size 0x%lx, GetFlipStatus at +0x%lx",
-               (kernel_get_fw_version() >> 24) & 0xff,
-               (kernel_get_fw_version() >> 16) & 0xff,
-               (unsigned long)obj.textsize,
-               (unsigned long)(flip_status - (intptr_t)obj.mapbase));
+    const auto inside = [&](uintptr_t address, size_t size) {
+      return address >= (uintptr_t)obj.mapbase &&
+             address + size <= (uintptr_t)obj.mapbase + obj.mapsize;
+    };
+
+    code_bytes code(kCodeSize);
+
+    const auto unknown = [&](const char *part) {
+      const uint32_t firmware = kernel_get_fw_version();
+      char text[96];
+
+      snprintf(text, sizeof(text), "%s is not known on firmware %x.%02x: ",
+               part, (firmware >> 24) & 0xff, (firmware >> 16) & 0xff);
+      failure_detail = text;
+
+      for (const uint8_t byte : code) {
+        snprintf(text, sizeof(text), "%02x", byte);
+        failure_detail += text;
+      }
+
       return false;
-    }
+    };
 
-    const uint8_t signature[] = {0x48, 0x89, 0xe2, 0xbe, 0x03, 0x82,
-                                 0x30, 0xc0, 0x45, 0x31, 0xf6, 0x48,
-                                 0x8b, 0x87, 0x38, 0x04, 0x00, 0x00};
+    const auto read_code = [&](uintptr_t address) {
+      std::fill(code.begin(), code.end(), 0);
 
-    uint8_t actual[sizeof(signature)];
+      return inside(address, code.size()) &&
+             !pt_copyout(pid, address, code.data(), code.size());
+    };
 
-    if (pt_copyout(pid, obj.mapbase + 0x15a9, actual, sizeof(actual)) ||
-        memcmp(actual, signature, sizeof(actual))) {
-      snprintf(failure_detail, sizeof(failure_detail),
-               "flip code signature differs");
-      return false;
-    }
+    flip_layout layout;
+    uintptr_t lookup = 0;
+
+    if (!read_code(flip_status) ||
+        !find_ports(code, flip_status, lookup, layout))
+      return unknown("sceVideoOutGetFlipStatus");
+
+    if (!read_code(lookup) || !find_table(code, lookup, layout) ||
+        !inside(layout.ports, 16))
+      return unknown("the port lookup");
 
     uint64_t slot[2]{}, entry[2]{}, callback = 0;
 
-    if (pt_copyout(pid, obj.mapbase + 0x1cad0, slot, sizeof(slot)) ||
-        !slot[1] || !(uint32_t)slot[0] || ((uint32_t)slot[0] & 0xff) ||
-        pt_copyout(pid, slot[1], entry, sizeof(entry)) || !entry[0] ||
-        !entry[1] ||
-        pt_copyout(pid, entry[1] + 0x70, &callback, sizeof(callback)) ||
-        callback != obj.mapbase + 0x1550 ||
-        pt_copyout(pid, entry[0] + 0x438, &port, sizeof(port)) ||
-        pt_copyout(pid, obj.mapbase + 0x1c034, &remote_fd, sizeof(remote_fd)) ||
-        remote_fd < 0) {
-      snprintf(failure_detail, sizeof(failure_detail),
+    const auto not_ready = [&]() {
+      char text[96];
+
+      snprintf(text, sizeof(text),
                "flip port not set up yet (slot 0x%lx, fd %d)",
                (unsigned long)slot[1], remote_fd);
+      failure_detail = text;
+
       return false;
-    }
+    };
+
+    if (pt_copyout(pid, layout.ports, slot, sizeof(slot)) || !slot[1] ||
+        !(uint32_t)slot[0] || ((uint32_t)slot[0] & 0xff) ||
+        pt_copyout(pid, slot[1], entry, sizeof(entry)) || !entry[0] ||
+        !entry[1] ||
+        pt_copyout(pid, entry[1] + layout.callback, &callback,
+                   sizeof(callback)))
+      return not_ready();
+
+    if (!read_code(callback) || !find_query(code, callback, layout) ||
+        !inside(layout.descriptor, sizeof(remote_fd)))
+      return unknown("the flip query");
+
+    if (pt_copyout(pid, entry[0] + layout.port, &port, sizeof(port)) ||
+        pt_copyout(pid, layout.descriptor, &remote_fd, sizeof(remote_fd)) ||
+        remote_fd < 0)
+      return not_ready();
 
     stage = "DCE descriptor";
 
@@ -299,8 +419,8 @@ bool read_count(int app, const process_info &process, uint64_t &count,
 
   if (!ok && !failed)
     hen_log(ERROR, "[FPS] Sample failed: pid=%d stage=%s %s%s%s", pid, stage,
-            sce_error(error).c_str(), failure_detail[0] ? ": " : "",
-            failure_detail);
+            sce_error(error).c_str(), failure_detail.empty() ? "" : ": ",
+            failure_detail.c_str());
 
   errno = error;
 

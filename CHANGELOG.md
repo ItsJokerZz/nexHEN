@@ -29,6 +29,10 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 - Cheats that use spare memory for their own code or values, such as many master codes, are no longer refused because that memory doesn't match the cheat file. The game's own code is still checked. ([#146](https://github.com/ItsJokerZz/nexHEN/issues/146))
 
+#### Toolbox fixes
+
+- **Fan Target** now says why when the console doesn't take the new target, instead of quietly going back to the old one. ([#150](https://github.com/ItsJokerZz/nexHEN/issues/150))
+
 <br>
 
 ### PS5
@@ -41,6 +45,10 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 - Turning on a cheat before the game has loaded that part of its code now says to try again in a moment.
 - Cheats that change a system library are refused, because every running app shares those files.
 - If a game doesn't start in Pro mode, patches that need Pro mode are left out and a notification says to start the game again. Applying them anyway could hang the game, such as Driveclub.
+
+#### Overlay fixes
+
+- Checking whether a PS VR headset is in use no longer pauses the game or changes the protection of a system library.
 
 #### Toolbox
 
@@ -67,6 +75,10 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 #### Plugin fixes
 
 - Apps that load their own module into the home screen through syscall 500, such as SSPI for background downloads, are no longer refused with a permission error. The home screen keeps its own view of the console's folders while the module loads. ([#88](https://github.com/ItsJokerZz/nexHEN/issues/88))
+
+#### Overlay fixes
+
+- The FPS counter no longer depends on firmware 11.00. It finds what it needs in the console's own video library, so it can work on other firmware too. ([#144](https://github.com/ItsJokerZz/nexHEN/issues/144))
 
 </details>
 

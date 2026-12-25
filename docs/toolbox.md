@@ -99,7 +99,7 @@ A switch for each service in the [service list](features.md#services); each one 
 
 | Option | What it does |
 | --- | --- |
-| Fan Target | Temperature the fan works to hold, 45 to 95 °C on PS4 and 50 to 95 °C on PS5. A target another app sets is shown here and kept |
+| Fan Target | Temperature the fan works to hold, 45 to 95 °C on PS4 and 50 to 95 °C on PS5. A target another app sets is shown here and kept. If the console does not take a new target, a notification says why |
 | Reset Fan Target | Restores the stock temperature target |
 | Console Info Overlay | Console information on the home screen |
 | Mount USB and External Drives | Makes connected drives available to apps |
