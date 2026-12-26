@@ -568,6 +568,18 @@ static void *app_thread(void *) {
 
           make_plugin_executable(binding.path);
 
+          if (plugin_plain_elf(binding.path)) {
+            std::string message;
+
+            if (set_plugin(current_pid, binding.path, true, message))
+              loaded++;
+            else
+              hen_log(WARN, "[Plugins] Autoload %s into %s failed: %s",
+                      binding.path.c_str(), tid.c_str(), message.c_str());
+
+            continue;
+          }
+
           abi_spoof spoof;
           const std::string path =
               spoof.path_for(binding.path, tid, current_pid);
