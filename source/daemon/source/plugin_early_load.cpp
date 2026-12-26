@@ -1235,9 +1235,10 @@ static bool load_before_main(const process_info &game,
   entry_stub stub;
   const bool native = game.tid.starts_with("PPSA");
   const bool patching = patches_wanted(game.tid);
-  const StubEntry stubbed = patching || (!native && wants_120hz(game.tid))
-                                ? StubEntry::NoRoom
-                                : stub_enter(game, entry, stub);
+  /* Patched native games used to skip the stub and go through the ptrace
+   * stop at the entry. On 14.40 that crashed GTA VI at startup, so try the
+   * stub first and keep ptrace only for when there is no room. */
+  const StubEntry stubbed = stub_enter(game, entry, stub);
 
   if (stubbed == StubEntry::Missed)
     return false;
