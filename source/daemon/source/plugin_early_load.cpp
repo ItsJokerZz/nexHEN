@@ -1334,7 +1334,7 @@ static void early_load(const process_info &game) {
 
   for (const plugin_binding &binding : plugin_bindings())
     if (!plugin_auto_titles(&binding).empty() &&
-        plugin_auto(&binding, game.tid))
+        plugin_auto(&binding, game.tid) && !plugin_plain_elf(binding.path))
       paths.push_back(binding.path);
 
   const bool patching = patches_wanted(game.tid);

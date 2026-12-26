@@ -87,6 +87,8 @@ static bool raw_elf(const std::string &path, bool module) {
 
 static bool elf_plugin(const std::string &path) { return raw_elf(path, false); }
 
+bool plugin_plain_elf(const std::string &path) { return elf_plugin(path); }
+
 static bool raw_module(const std::string &path) { return raw_elf(path, true); }
 
 static bool usable_plugin(const std::string &path) {
