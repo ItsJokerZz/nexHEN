@@ -199,9 +199,9 @@ MonoObject *show_message_dialog(MonoObject *scene, const char *title,
 
   Set_Property(klass, dialog.get(), "HideOnButtonPressed", true);
   Set_Property(klass, dialog.get(), "NavigationTextEnter",
-               mono_string_new(Root_Domain, "Enter"));
+               mono_string_new(Root_Domain, "确认"));
   Set_Property(klass, dialog.get(), "NavigationTextBack",
-               mono_string_new(Root_Domain, "Back"));
+               mono_string_new(Root_Domain, "返回"));
 
   return dialog.get();
 }

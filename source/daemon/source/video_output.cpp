@@ -169,15 +169,15 @@ void report_120hz(const hfr_data &data, const char *tid) {
 
   if (data.result == kHfrOn) {
     hen_log(INFO, "[120Hz] %s: 120Hz is on", tid);
-    notify("120Hz is on for %s", tid);
+    notify("%s 已启用 120Hz", tid);
   } else if (!data.supported && !display_has_120hz) {
     hen_log(INFO, "[120Hz] %s: this display does not support 120Hz", tid);
 
     if (!display_notified.exchange(true))
-      notify("This display does not support 120Hz");
+      notify("此显示器不支持 120Hz");
   } else {
     hen_log(INFO, "[120Hz] %s: this game cannot run at 120Hz", tid);
-    notify("%s cannot run at 120Hz", tid);
+    notify("%s 无法以 120Hz 运行", tid);
   }
 }
 

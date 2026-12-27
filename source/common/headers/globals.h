@@ -61,7 +61,9 @@ along with this program; see the file COPYING. If not, see
 
 #endif
 
-#define TOOLBOX_TITLE "★ " NAME_SYM " Toolbox"
+/* Keep this title 21 UTF-8 bytes: the PS5 bundle patch replaces a fixed-width
+   Hermes string in place. */
+#define TOOLBOX_TITLE "★" NAME_SYM "工具箱"
 
 #define RPC_SERVER_PORT 8000
 

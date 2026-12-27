@@ -47,7 +47,7 @@ bool toolbox_slider_text(const std::string &id, std::string &text) {
   unsigned value = shellui_integer_value(index);
 
   if (index == SHELLUI_FAN_INDEX && value < FAN_TARGET_MIN) {
-    text = std::string(detail) + " - reading the stock target";
+    text = std::string(detail) + " - 正在读取出厂默认温度";
     return true;
   }
 

@@ -82,13 +82,13 @@ inline bool cpu_temperature(int &celsius) {
 }
 
 #ifdef __ORBIS__
-inline const char *fps_placeholder() { return "N/A"; }
+inline const char *fps_placeholder() { return "暂无"; }
 #endif
 
 #ifdef __PROSPERO__
 inline const char *fps_placeholder() {
   static unsigned step = 0;
-  static const char *const frames[] = {"LOADING.", "LOADING..", "LOADING..."};
+  static const char *const frames[] = {"加载中", "加载中.", "加载中.."};
 
   return frames[step++ % 3];
 }

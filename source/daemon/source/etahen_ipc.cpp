@@ -356,7 +356,7 @@ void decrypt_game(const std::string &target) {
   int failed = 0;
 
   decrypt_game_selfs(target, decrypted, failed);
-  notify("Decryption done: %d decrypted, %d failed", decrypted, failed);
+  notify("解密完成：成功 %d 个，失败 %d 个", decrypted, failed);
   mkdir("/data/decryption_done.log", 0777);
   launch_app("DUMP00000", nullptr);
 }

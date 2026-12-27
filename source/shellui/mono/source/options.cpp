@@ -252,7 +252,7 @@ static void add_cheats_option(MonoObject *factory, MonoString *title) {
       "titleid=" +
       Mono_to_String(title);
   MonoRoot label(
-      (MonoObject *)mono_string_new(Root_Domain, "★ Cheats & Patches"));
+      (MonoObject *)mono_string_new(Root_Domain, "★ 金手指与补丁"));
   MonoRoot uri((MonoObject *)mono_string_new(Root_Domain, target.c_str()));
 
   if (!label.get() || !uri.get())
@@ -272,7 +272,7 @@ static void add_delete_update_option(MonoObject *factory, MonoString *title,
     if (!isalnum((unsigned char)c))
       return;
 
-  MonoRoot label((MonoObject *)mono_string_new(Root_Domain, "★ Delete Update"));
+  MonoRoot label((MonoObject *)mono_string_new(Root_Domain, "★ 删除更新"));
   MonoRoot uri((MonoObject *)mono_string_new(
       Root_Domain, ("appinst:pat-uninstall?titleid=" + id).c_str()));
 
@@ -289,7 +289,7 @@ static void add_rename_option(MonoObject *factory, MonoString *title,
       "pssettings:play?mode=settings&function=nexhen_toolbox&section=rename&"
       "titleid=" +
       id;
-  MonoRoot label((MonoObject *)mono_string_new(Root_Domain, "★ Rename"));
+  MonoRoot label((MonoObject *)mono_string_new(Root_Domain, "★ 重命名"));
   MonoRoot uri((MonoObject *)mono_string_new(Root_Domain, target.c_str()));
 
   if (!label.get() || !uri.get())
@@ -320,14 +320,14 @@ static void add_play_time_row(MonoObject *scene) {
   const std::map<std::string, play_record> records = load_play_time();
   auto found = records.find(key);
   const std::string text = found == records.end() || !found->second.seconds
-                               ? "None yet"
+                               ? "暂无记录"
                                : play_time_text(found->second.seconds);
   MonoClass *panel_class =
       mono_class_from_name(AppSystem_img, kInfoSpace, "ContentInfoPanel");
   MonoClass *list_class =
       mono_class_from_name(AppSystem_img, kInfoSpace, "ScrollPanelExtender");
   MonoRoot panel(panel_class ? new_instance(panel_class) : nullptr);
-  MonoRoot title((MonoObject *)mono_string_new(Root_Domain, "Play time"));
+  MonoRoot title((MonoObject *)mono_string_new(Root_Domain, "游戏时长"));
   MonoRoot value((MonoObject *)mono_string_new(Root_Domain, text.c_str()));
   int type = 0, ok = 0;
   void *ctor_args[] = {&type, title.get(), value.get()};
@@ -721,7 +721,7 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
 
   MonoRoot close_label(close_running_game
                            ? reinterpret_cast<MonoObject *>(
-                                 mono_string_new(Root_Domain, "Close Game"))
+                                 mono_string_new(Root_Domain, "关闭游戏"))
                            : nullptr);
 
   if (close_running_game) {
@@ -747,14 +747,14 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
     MonoString *action = reinterpret_cast<MonoString *>(no_action.get());
     std::string suffix = "&titleid=" + folder_title;
 
-    add_option_entry(inst, array, "MENU_ID_FOLDER_EDIT", "★ Edit Folder",
+    add_option_entry(inst, array, "MENU_ID_FOLDER_EDIT", "★ 编辑文件夹",
                      std::string(NAME) + "?FolderEdit" + suffix, action,
                      nullptr, true);
 
-    add_option_entry(inst, array, "MENU_ID_FOLDER_RENAME", "★ Rename Folder",
+    add_option_entry(inst, array, "MENU_ID_FOLDER_RENAME", "★ 重命名文件夹",
                      std::string(NAME) + "?FolderRename" + suffix, action,
                      nullptr, true);
-    add_option_entry(inst, array, "MENU_ID_FOLDER_DELETE", "★ Delete Folder",
+    add_option_entry(inst, array, "MENU_ID_FOLDER_DELETE", "★ 删除文件夹",
                      std::string(NAME) + "?FolderDelete" + suffix, action,
                      nullptr, true);
 
@@ -770,17 +770,17 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
     MonoRoot array_root(array), sub_root(subMenu);
     MonoRoot action_root(reinterpret_cast<MonoObject *>(actionId));
 
-    add_option_entry(inst, array, "MENU_ID_CHEATS", "★ Cheats & Patches",
+    add_option_entry(inst, array, "MENU_ID_CHEATS", "★ 金手指与补丁",
                      std::string(NAME) + "?Cheats" +
                          (title.empty() ? "" : "&titleid=" + title),
                      actionId, subMenu, enable);
 
     if (!title.empty())
-      add_option_entry(inst, array, "MENU_ID_RENAME_TITLE", "★ Rename",
+      add_option_entry(inst, array, "MENU_ID_RENAME_TITLE", "★ 重命名",
                        rename_option_uri(title), actionId, subMenu, enable);
 
     if (!title.empty() && app_tid() != title) {
-      add_option_entry(inst, array, "MENU_ID_REMOVE_UPDATE", "★ Delete Update",
+      add_option_entry(inst, array, "MENU_ID_REMOVE_UPDATE", "★ 删除更新",
                        "psappinst:pat-uninstall?titleid=" + title, actionId,
                        subMenu, enable);
     }
@@ -798,7 +798,7 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
     MonoRoot array_root(array), sub_root(subMenu);
     MonoRoot action_root(reinterpret_cast<MonoObject *>(actionId));
 
-    add_option_entry(inst, array, "MENU_ID_GAME_HUB", "Go to Game Hub",
+    add_option_entry(inst, array, "MENU_ID_GAME_HUB", "前往游戏中心",
                      "psgamehub:main?titleId=" + title, actionId, subMenu,
                      enable);
   }

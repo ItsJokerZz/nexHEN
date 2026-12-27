@@ -512,7 +512,7 @@ inline const char *pui_ui3 = "Sce.PlayStation.PUI.UI3";
 inline constexpr const char *appsystem_namespace = "Sce.Vsh.ShellUI.AppSystem";
 inline constexpr const char *Sysinfo = "SystemSoftwareVersionInfo";
 inline constexpr const char *update_prompt_text =
-    "Download and install the latest " NAME " nightly build or release?";
+    "要下载并安装最新的 " NAME " 每日构建版或正式版吗？";
 
 #ifdef __PROSPERO__
 inline const char *SettingsPage_dec = "SettingPage";

@@ -279,16 +279,16 @@ static bool inject_game_elf(const process_info &process,
 static const char *plugin_error(PluginFailure failure, bool enabled) {
   switch (failure) {
   case PluginFailure::BadPath:
-    return "Invalid plugin path";
+    return "插件路径无效";
   case PluginFailure::NoLoader:
-    return "Target module-loader export is unavailable";
+    return "目标进程未提供模块加载器导出接口";
   case PluginFailure::NoThread:
-    return "Could not start the plugin loader thread";
+    return "无法启动插件加载线程";
   case PluginFailure::TimedOut:
-    return "Plugin operation timed out; see daemon log";
+    return "插件操作超时，请查看守护进程日志";
   case PluginFailure::Rejected:
-    return enabled ? "Module load failed; see daemon log"
-                   : "Module stop failed; see daemon log";
+    return enabled ? "模块加载失败，请查看守护进程日志"
+                   : "模块停止失败，请查看守护进程日志";
   case PluginFailure::None:
     break;
   }
@@ -761,7 +761,7 @@ static bool switch_game_plugin(const process_info &process,
 
   if (elf) {
     if (!enabled) {
-      message = "ELF plugins stay loaded until the game closes";
+      message = "ELF 插件会保持加载，直到游戏关闭";
       return false;
     }
 
@@ -804,12 +804,12 @@ static bool switch_game_plugin(const process_info &process,
                 plugin_header_text(path).c_str());
 
         if (call.result == (int)0x80020008 && plain_elf_file(path))
-          message = "The file is a plain ELF, not a signed SELF; use the "
-                    "original plugin file";
+          message = "该文件是普通 ELF，并非已签名的 SELF；"
+                    "请使用原始插件文件";
       }
 
       if (!settle_game(process))
-        message = "The game closed while the plugin was loading";
+        message = "插件加载期间游戏已关闭";
     }
 
     return call.done;
@@ -823,7 +823,7 @@ static bool switch_game_plugin(const process_info &process,
   message = call.done ? "0" : plugin_error(call.failure, false);
 
   if (!settle_game(process))
-    message = "The game closed while the plugin was unloading";
+    message = "插件卸载期间游戏已关闭";
 
   return call.done;
 }
@@ -1228,8 +1228,8 @@ bool set_plugin(pid_t pid, const std::string &input, bool enabled,
   const bool open = find_game(pid, game);
 
   if (!open && (pid <= 0 || game.process_id <= 0)) {
-    message = pid > 0 ? "That process is no longer running"
-                      : "Open a game before loading plugins";
+    message = pid > 0 ? "该进程已不再运行"
+                      : "请先打开游戏，再加载插件";
     return false;
   }
 
@@ -1237,14 +1237,14 @@ bool set_plugin(pid_t pid, const std::string &input, bool enabled,
   bool elf;
 
   if (!plugin_path(input, path, elf)) {
-    message = "Plugin not found";
+    message = "未找到插件";
     return false;
   }
 
   const std::string target = load_path(path, elf);
 
   if (enabled && !stage_plugin(path, target)) {
-    message = "Cannot copy the plugin to where the game can load it";
+    message = "无法将插件复制到游戏可加载的位置";
     return false;
   }
 
@@ -1290,7 +1290,7 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
     process_info game;
 
     if (!find_game(pid, game)) {
-      message = "Open a game, or name a title ID or DEFAULT";
+      message = "请打开游戏，或指定 Title ID 或 DEFAULT";
       return false;
     }
 
@@ -1302,7 +1302,7 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
 
   if (name.find('/') != std::string::npos ||
       (enabled && !plugin_path(name, path, elf))) {
-    message = "Plugin not found";
+    message = "未找到插件";
     return false;
   }
 
@@ -1312,7 +1312,7 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
     target = load_path(path, elf);
 
     if (!stage_plugin(path, target)) {
-      message = "Cannot copy the plugin to where the game can load it";
+      message = "无法将插件复制到游戏可加载的位置";
       return false;
     }
 
@@ -1322,8 +1322,7 @@ bool set_plugin_rule(const std::string &name, const std::string &title,
   }
 
   if (!set_plugin_auto(name, scope, enabled, target)) {
-    message = "Expected DEFAULT, a title ID or a process name, and a writable "
-              "plugins.ini";
+    message = "需要 DEFAULT、Title ID 或进程名，以及可写的 plugins.ini";
     return false;
   }
 

@@ -34,10 +34,10 @@ constexpr const char *credit_lines[] = {
     "idc   Joonie   xvortex   red_prig   Kernel Panic   TheMagịcalBlob",
     "Niels Lohmann   Lee Thomason   kokke   Lasse Collin   Igor Pavlov",
     "Tsuda Kageyu   Michael Maltsev   Andrey Unis   Vyacheslav Patkov",
-    "illusionyy   Bucanero   ... and everyone else <3"};
+    "illusionyy   Bucanero   ……以及所有其他帮助过我们的人 <3"};
 
 constexpr const char *tester_lines[] = {
-    "Thank you to everyone who tested " NAME_SYM " on their consoles.",
+    "感谢所有在自己的主机上测试 " NAME_SYM " 的人。",
     "ArabPixel   kalaposfos   zReal   Grum   GOTAY   RaringM",
     "Nobody64   Optus   Basil   earthonion   TRESOP"};
 
@@ -71,9 +71,9 @@ void append_about_page(XMLDocument &doc, XMLElement *list, const char *page) {
   std::vector<std::string> lines;
 
   if (!strcmp(page, "id_credits")) {
-    lines.push_back(std::string("Thanks for choosing " NAME_SYM " ") +
-                    version_name + " (build " + build_number +
-                    "), open-source by ItsJokerZz.");
+    lines.push_back(std::string("感谢选择 " NAME_SYM " ") + version_name +
+                    "（构建 " + build_number +
+                    "），本项目由 ItsJokerZz 开源。");
   } else if (!strcmp(page, "id_about_credits")) {
     lines.assign(std::begin(credit_lines), std::end(credit_lines));
   } else if (!strcmp(page, "id_about_testers")) {
@@ -99,14 +99,13 @@ void append_qr_text(XMLDocument &doc, XMLElement *list, const char *page) {
 #endif
 
   static const char *const lines[] = {
-      "Consider a small donation @ https://www.github.com/sponsors/ItsJokerZz "
+      "欢迎小额捐赠 @ https://www.github.com/sponsors/ItsJokerZz "
       "<3",
-      "Found a bug? Please report it @ "
+      "发现 Bug？请前往以下地址反馈 @ "
       "https://github.com/ItsJokerZz/nexHEN/issues",
-      "Feel free to hang out in the community Discord @ "
+      "欢迎加入社区 Discord 交流 @ "
       "https://discord.gg/RjG4Whf",
-      "This is not a support focused server, so please report issues on the "
-      "GitHub Repository."};
+      "该服务器并非专门的技术支持渠道，请前往 GitHub 仓库反馈问题。"};
 
   list->SetAttribute("style", "center");
 

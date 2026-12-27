@@ -615,8 +615,8 @@ static pid_t launch_image(const uint8_t *data, size_t size,
 
   if (pid <= 0)
     message = find_proc_by_name("elfldr.elf") > 0
-                  ? "The loader did not start the payload"
-                  : "Turn on ELF Loader in the toolbox to start payloads";
+                  ? "加载器未能启动该载荷"
+                  : "请在工具箱中启用 ELF 加载器以启动载荷";
 
   return pid;
 }
@@ -629,7 +629,7 @@ static pid_t launch(const std::string &, const MappedFile &image,
 static bool forward_payload(const std::string &name, const uint8_t *data,
                             size_t size, std::string &message) {
   if (!data || !size || name.find('/') != std::string::npos) {
-    message = "Invalid payload";
+    message = "无效的载荷";
     return false;
   }
 
@@ -654,8 +654,8 @@ static pid_t launch(const std::string &name, const MappedFile &image,
 
   if (pid <= 0)
     message = self && find_proc_by_name("elfldr.elf") <= 0
-                  ? "Turn on ELF Loader in the toolbox to start SELF payloads"
-                  : "The payload could not be started";
+                  ? "请在工具箱中启用 ELF 加载器以启动 SELF 载荷"
+                  : "无法启动该载荷";
 
   return pid;
 }
@@ -663,7 +663,7 @@ static pid_t launch(const std::string &name, const MappedFile &image,
 static bool forward_payload(const std::string &name, const uint8_t *data,
                             size_t size, std::string &message) {
   if (!data || !size || name.find('/') != std::string::npos) {
-    message = "Invalid payload";
+    message = "无效的载荷";
     return false;
   }
 
@@ -671,7 +671,7 @@ static bool forward_payload(const std::string &name, const uint8_t *data,
   const bool self = is_self_header(data, size);
 
   if (!self && !elf_valid(image.data(), image.size())) {
-    message = "Only ELF and SELF payloads can be started on PS5";
+    message = "在 PS5 上只能启动 ELF 和 SELF 载荷";
     return false;
   }
 
@@ -680,12 +680,12 @@ static bool forward_payload(const std::string &name, const uint8_t *data,
                    : spawn_payload(name.c_str(), image.data(), image.size());
 
   if (pid <= 0) {
-    message = "The payload could not be started";
+    message = "无法启动该载荷";
     return false;
   }
 
   hen_log(PASS, "[Payload] Started %s as PID %d", name.c_str(), pid);
-  message = "Started " + name + " as PID " + std::to_string(pid);
+  message = "已启动 " + name + "，PID 为 " + std::to_string(pid);
 
   return true;
 }
@@ -697,7 +697,7 @@ static bool switch_payload(const std::string &name, int wanted,
   std::lock_guard<std::mutex> lock(payload_process_mutex);
 
   if (!valid_payload_name(name)) {
-    message = "Invalid payload filename";
+    message = "载荷文件名无效";
     return false;
   }
 
@@ -709,7 +709,7 @@ static bool switch_payload(const std::string &name, int wanted,
       if (kill(pid, SIGKILL) && errno != ESRCH) {
         hen_log(ERROR, "[Payload] Could not stop %s (PID %d): %s", name.c_str(),
                 (int)pid, sce_error(errno).c_str());
-        message = "Cannot stop payload";
+        message = "无法停止载荷";
         return false;
       }
 
@@ -721,8 +721,7 @@ static bool switch_payload(const std::string &name, int wanted,
 
     if (pid > 0) {
       forget_stuck_payload(name);
-      notify("%s was stopped but is stuck closing. Restart the console to "
-             "clear it.",
+      notify("%s 已停止，但进程卡在关闭阶段。请重启主机以清除该进程。",
              name.c_str());
     }
 
@@ -739,7 +738,7 @@ static bool switch_payload(const std::string &name, int wanted,
   MappedFile image(payload_path(name), O_NOFOLLOW);
 
   if (!image.data) {
-    message = "Cannot open payload";
+    message = "无法打开载荷";
     return false;
   }
 
@@ -753,7 +752,7 @@ static bool switch_payload(const std::string &name, int wanted,
             "[Payload] Could not record PID %d for %s; stopping it again",
             (int)pid, name.c_str());
     kill(pid, SIGKILL);
-    message = "Cannot save payload process identity";
+    message = "无法保存载荷进程标识";
     return false;
   }
 
@@ -778,7 +777,7 @@ bool set_payload_running(const std::string &name, int wanted,
     }
 
     hen_log(INFO, "[Payload] %s ran and exited", name.c_str());
-    notify("%s ran and finished", name.c_str());
+    notify("%s 已运行完毕并退出", name.c_str());
     message = "0";
     break;
   }
@@ -789,7 +788,7 @@ bool set_payload_running(const std::string &name, int wanted,
 bool launch_payload(const std::string &name, const std::string &requested,
                     std::string &message) {
   if (requested.empty() || requested.front() != '/') {
-    message = "Invalid payload path";
+    message = "载荷路径无效";
     return false;
   }
 
@@ -806,7 +805,7 @@ bool launch_payload(const std::string &name, const std::string &requested,
   MappedFile image(path, 0);
 
   if (!image.data) {
-    message = "Cannot read payload path";
+    message = "无法读取载荷路径";
     return false;
   }
 

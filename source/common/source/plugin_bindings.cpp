@@ -230,7 +230,7 @@ std::string plugin_titles(const plugin_binding *binding) {
 
   for (const plugin_rule &rule : binding->rules) {
     if (rule.title == kPluginEveryTitle)
-      return "any title";
+      return "任何游戏";
 
     if (!out.empty())
       out += ", ";
@@ -246,7 +246,7 @@ std::string plugin_auto_text(const plugin_binding *binding) {
 
   for (const std::string &title : plugin_auto_titles(binding)) {
     if (title == kPluginEveryTitle)
-      return "every title";
+      return "所有游戏";
 
     if (!out.empty())
       out += ", ";

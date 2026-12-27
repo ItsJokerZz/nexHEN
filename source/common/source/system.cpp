@@ -761,7 +761,7 @@ int notify(const char *format, ...) {
                   {"parameters", {{"url", ICONS_DIR "logo.png"}}}};
   view["message"]["body"] = message;
   view["subMessage"]["body"] =
-      std::string(NAME_SYM " ") + version_name + " by ItsJokerZz";
+      std::string(NAME_SYM " ") + version_name + " · 作者 ItsJokerZz";
 
   if (action_uri) {
     json &action = view["actions"].emplace_back();
@@ -774,7 +774,7 @@ int notify(const char *format, ...) {
 
   summary["icon"] = {{"type", "Predefined"},
                      {"parameters", {{"icon", "download"}}}};
-  summary["message"]["body"] = std::string(NAME) + " Notification";
+  summary["message"]["body"] = std::string(NAME) + " 通知";
 
   toast["createdDateTime"] = created;
   toast["updatedDateTime"] = created;

@@ -102,11 +102,11 @@ static bool is_conflict_error(uint32_t code) {
 
 static const char *describe_error(uint32_t code) {
   if (is_conflict_error(code))
-    return "Conflicts with installed title";
+    return "与已安装的游戏冲突";
 
   if ((code & 0xFFFF0000) == 0x80B20000)
-    return "Source could not be read - it must stay mounted and readable for "
-           "the whole install (try copying it to internal storage)";
+    return "无法读取安装源：整个安装过程中，安装源必须保持已挂载且可读"
+           "（请尝试将其复制到内部存储）";
 
   return nullptr;
 }
@@ -340,7 +340,7 @@ static int appinst_status(const std::string &content_id,
       snprintf(b, sizeof(b), "0x%08X: %s", st.error_info.error_code,
                st.error_info.description);
     else
-      snprintf(b, sizeof(b), "Error 0x%08X", st.error_info.error_code);
+      snprintf(b, sizeof(b), "错误 0x%08X", st.error_info.error_code);
 
     *err = b;
 
@@ -356,7 +356,7 @@ static int appinst_status(const std::string &content_id,
   }
 
   if (!strcmp(st.status, "error"))
-    *err = "Install error";
+    *err = "安装错误";
 
   return 0;
 }
@@ -421,15 +421,15 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       char m[224];
 
       snprintf(m, sizeof(m),
-               "Incomplete package: %llu MiB present, %llu MiB expected "
-               "(%llu MiB missing) - the download did not finish",
+               "软件包不完整：现有 %llu MiB，应为 %llu MiB"
+               "（缺少 %llu MiB），下载未完成",
                (unsigned long long)((uint64_t)actual >> 20),
                (unsigned long long)(declared >> 20),
                (unsigned long long)((declared - (uint64_t)actual) >> 20));
 
       hen_log(INFO, "[PKG] %s: %s", label.c_str(), m);
       set_state(id, QState::Error, m);
-      notify("Incomplete package: %s", label.c_str());
+      notify("软件包不完整：%s", label.c_str());
 
       return false;
     }
@@ -455,9 +455,9 @@ bool run_install(int id, const std::string &target, const std::string &label) {
   if (irc) {
     set_state(id, QState::Error,
               is_conflict_error((uint32_t)irc)
-                  ? "Conflicts with installed title"
-                  : "Install failed to start");
-    notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)irc);
+                  ? "与已安装的游戏冲突"
+                  : "安装未能启动");
+    notify("安装失败：%s（0x%08X）", label.c_str(), (uint32_t)irc);
     return false;
   }
 
@@ -523,7 +523,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       set_state(id, QState::Paused,
                 sceAppInstUtilPauseInstall_f
                     ? ""
-                    : "Paused (console keeps downloading)");
+                    : "已暂停（主机仍在继续下载）");
 
       if (!wait_while_paused(id))
         continue;
@@ -558,8 +558,8 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 label.c_str(),
                 last_status.empty() ? "no status" : last_status.c_str(),
                 last_pct, sce_error(ret).c_str());
-        set_state(id, QState::Error, "Lost track of install");
-        notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)ret);
+        set_state(id, QState::Error, "无法继续跟踪安装进度");
+        notify("安装失败：%s（0x%08X）", label.c_str(), (uint32_t)ret);
         break;
       }
 
@@ -576,7 +576,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 content_title_id(content_id).c_str());
 
       set_state(id, QState::Error, err);
-      notify("Install failed: %s: %s", label.c_str(), err.c_str());
+      notify("安装失败：%s，原因：%s", label.c_str(), err.c_str());
       break;
     }
 
@@ -613,8 +613,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 "[PKG] %s handed to the console - update progress is "
                 "not reported through GetInstallStatus",
                 label.c_str());
-        set_state(id, QState::Done,
-                  "Handed to console - watch Downloads for progress");
+        set_state(id, QState::Done, "已交给主机处理，请在“下载”中查看进度");
         break;
       }
 
@@ -623,15 +622,15 @@ bool run_install(int id, const std::string &target, const std::string &label) {
                 "[PKG] %s did not report update progress (status '%s', "
                 "%.1f%%) - package kept",
                 label.c_str(), status.c_str(), first_pct);
-        set_state(id, QState::Error, "Update not confirmed - check Downloads");
-        notify("Update not confirmed: %s", label.c_str());
+        set_state(id, QState::Error, "无法确认更新结果，请检查“下载”");
+        notify("无法确认更新：%s", label.c_str());
         break;
       }
 
       hen_log(WARN, "[PKG] No install progress for %s (status '%s', %.1f%%)",
               label.c_str(), status.c_str(), first_pct);
-      set_state(id, QState::Error, "No install progress reported");
-      notify("No install progress reported for %s", label.c_str());
+      set_state(id, QState::Error, "未报告安装进度");
+      notify("未报告安装进度：%s", label.c_str());
       break;
     }
 
@@ -657,12 +656,12 @@ bool run_install(int id, const std::string &target, const std::string &label) {
             verdict == UpdateVerdict::DidNotApply) {
           const char *message =
               verdict == UpdateVerdict::Regressed
-                  ? "Update version went backwards - package kept"
-                  : "Update did not apply - package kept";
+                  ? "更新版本倒退，已保留软件包"
+                  : "更新未生效，已保留软件包";
 
           hen_log(WARN, "[PKG] %s %s", label.c_str(), message);
           set_state(id, QState::Error, message);
-          notify("Update failed: %s", label.c_str());
+          notify("更新失败：%s", label.c_str());
           break;
         }
       }
@@ -707,18 +706,18 @@ static struct Backend {
 static std::string error_text(const char *operation, int code) {
   char out[160];
 
-  snprintf(out, sizeof(out), "%s: %s", operation, sce_error(code).c_str());
+  snprintf(out, sizeof(out), "%s：%s", operation, sce_error(code).c_str());
 
   std::string result(out);
 
   if ((uint32_t)code == 0x80990088)
-    result += " (conflicts with installed title)";
+    result += "（与已安装的游戏冲突）";
 
   if ((uint32_t)code == bgft_task_duplicate)
-    result += " (duplicate download task)";
+    result += "（重复的下载任务）";
 
   if ((uint32_t)code == bgft_task_queued)
-    result += " (already in the system download queue)";
+    result += "（已在系统下载队列中）";
 
   return result;
 }
@@ -758,7 +757,7 @@ static bool init_backend(std::string &error) {
     int rc = sceSysmoduleLoadModuleInternal(0x8000002a);
 
     if (rc || kernel_dynlib_handle(getpid(), "libSceBgft.sprx", &handle)) {
-      error = error_text("Load BGFT", rc);
+      error = error_text("加载 BGFT", rc);
       return false;
     }
   }
@@ -780,7 +779,7 @@ static bool init_backend(std::string &error) {
            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 
   if (backend.memory.heap == MAP_FAILED) {
-    error = "Cannot allocate BGFT heap";
+    error = "无法分配 BGFT 堆内存";
     return false;
   }
 
@@ -789,7 +788,7 @@ static bool init_backend(std::string &error) {
   if (rc) {
     munmap(backend.memory.heap, backend.memory.size);
     backend.memory.heap = MAP_FAILED;
-    error = error_text("Initialize BGFT", rc);
+    error = error_text("初始化 BGFT", rc);
 
     return false;
   }
@@ -820,7 +819,7 @@ static bool update_slot(const std::string &content, uint32_t &slot,
     module = sceKernelLoadStartModule("/system/common/lib/libSceAppInstUtil.sprx",
                                       0, nullptr, 0, 0, 0);
   if (module < 0) {
-    error = error_text("Load update slot service", module);
+    error = error_text("加载更新槽服务", module);
     return false;
   }
 
@@ -833,7 +832,7 @@ static bool update_slot(const std::string &content, uint32_t &slot,
       return false;
     int rc = init();
     if (rc) {
-      error = error_text("Initialize update slot service", rc);
+      error = error_text("初始化更新槽服务", rc);
       return false;
     }
     initialized = true;
@@ -842,7 +841,7 @@ static bool update_slot(const std::string &content, uint32_t &slot,
   std::string title = content.substr(7, 9);
   int rc = get_slot(title.c_str(), &slot);
   if (rc)
-    error = error_text("Get primary application slot for update", rc);
+    error = error_text("获取用于更新的主应用槽", rc);
   return rc == 0;
 }
 
@@ -851,21 +850,21 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content, 
   char canonical[PATH_MAX];
 
   if (!realpath(path.c_str(), canonical)) {
-    error = "Package path: " + sce_error(errno);
+    error = "软件包路径：" + sce_error(errno);
     return false;
   }
 
   path = canonical;
 
   if (!valid_target(path)) {
-    error = "Invalid package path";
+    error = "软件包路径无效";
     return false;
   }
 
   int fd = open(path.c_str(), O_RDONLY);
 
   if (fd < 0) {
-    error = "Open package: " + sce_error(errno);
+    error = "打开软件包：" + sce_error(errno);
     return false;
   }
 
@@ -888,7 +887,7 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content, 
              "CNT",
              4) ||
       declared != (uint64_t)st.st_size) {
-    error = "Invalid or incomplete PS4 PKG (header/file size mismatch)";
+    error = "PS4 PKG 无效或不完整（文件头与文件大小不匹配）";
     return false;
   }
 
@@ -896,7 +895,7 @@ static bool local_info(std::string &path, uint64_t &size, std::string &content, 
 
   for (unsigned char c : content)
     if (!(isalnum(c) || c == '-' || c == '_')) {
-      error = "Invalid package content ID";
+      error = "软件包内容 ID 无效";
       return false;
     }
 
@@ -933,7 +932,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
     hen_log(INFO, "[PKG] %s: %s", label.c_str(), message.c_str());
     set_state(id, QState::Error, message);
-    notify("Install failed: %s", label.c_str());
+    notify("安装失败：%s", label.c_str());
 
     return false;
   };
@@ -966,7 +965,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
   }
 
   if (rc < 0)
-    return fail(error_text("Get foreground user", rc));
+    return fail(error_text("获取前台用户", rc));
 
   std::string name = label.substr(label.find_last_of('/') + 1).substr(0, 255);
 
@@ -998,7 +997,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
           !backend.progress(current, &latest) && latest.error == progress.error) {
         int cleanup = backend.unregister(current);
         if (cleanup)
-          return fail(error_text("Release failed duplicate task", cleanup));
+          return fail(error_text("释放失败的重复任务", cleanup));
         hen_log(INFO, "[PKG] Released failed task %d for %s (error %s)",
                 current, content.c_str(), sce_error(latest.error).c_str());
         task = -1;
@@ -1008,9 +1007,9 @@ bool run_install(int id, const std::string &target, const std::string &label) {
   }
 
   if (rc)
-    return fail(error_text("Register package", rc));
+    return fail(error_text("注册软件包", rc));
   if (task < 0)
-    return fail("BGFT registered package without a valid task ID");
+    return fail("BGFT 已注册软件包，但未返回有效的任务 ID");
 
   if (!remote_target(target))
     hen_log(INFO, "[PKG] Registered local task %d: %s (%llu bytes, user %d)",
@@ -1020,7 +1019,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
   rc = backend.start(task);
 
   if (rc)
-    return fail(error_text("Start package", rc));
+    return fail(error_text("启动软件包", rc));
 
   hen_log(INFO, "[PKG] Install started: %s (task %d)", target.c_str(), task);
 
@@ -1058,7 +1057,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       }
 
       set_state(id, QState::Paused,
-                backend.pause ? "" : "Paused (console keeps downloading)");
+                backend.pause ? "" : "已暂停（主机仍在继续下载）");
 
       if (!wait_while_paused(id))
         continue;
@@ -1083,14 +1082,14 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       missing = (uint32_t)rc == bgft_task_missing ? missing + 1 : 0;
       if (missing >= missing_polls) {
         owned = -1;
-        return fail(error_text("Task disappeared from system Downloads", rc));
+        return fail(error_text("任务已从系统“下载”中消失", rc));
       }
 
       if (++misses >= 15) {
         owned = -1;
         hen_log(ERROR, "[PKG] Lost status for task %d: %s", task,
                 sce_error(rc).c_str());
-        return fail("Lost track of install");
+        return fail("无法继续跟踪安装进度");
       }
 
       sleep(1);
@@ -1106,7 +1105,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
               (unsigned long long)p.transferred_total,
               (unsigned long long)p.length_total, p.index, p.count,
               p.preparing, p.copying);
-      return fail(error_text("Install error", p.error));
+      return fail(error_text("安装错误", p.error));
     }
 
     misses = missing = 0;

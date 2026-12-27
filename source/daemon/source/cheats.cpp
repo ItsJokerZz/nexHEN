@@ -1020,7 +1020,7 @@ bool toggle_cheat(size_t index) {
 
   if (tid != target_tid || target_pid <= 0 || kill(target_pid, 0) != 0) {
     hen_log(WARN, "[Cheats] %s is not mapped yet", tid.c_str());
-    notify("Is still reading %s, try again in a moment", tid.c_str());
+    notify("仍在读取 %s，请稍后再试", tid.c_str());
     return false;
   }
 
@@ -1051,7 +1051,7 @@ bool toggle_cheat(size_t index) {
       hen_log(FAIL, "[Cheats] No module base for %s, refusing to patch %s",
               entry.module.empty() ? "the executable" : entry.module.c_str(),
               entry.name.c_str());
-      notify("Could not locate %s in memory", tid.c_str());
+      notify("无法在内存中定位 %s", tid.c_str());
       pt_detach(pid, 0);
 
       return false;
@@ -1088,7 +1088,7 @@ bool toggle_cheat(size_t index) {
             "not applied, so the game is left untouched",
             entry.name.c_str(), (unsigned long long)patch.offset,
             found.c_str());
-    notify("%s doesn't match this version of %s, so it was not applied",
+    notify("%s 与此版本的 %s 不匹配，因此未应用",
            entry.name.c_str(), tid.c_str());
     pt_detach(pid, 0);
 
@@ -1246,7 +1246,7 @@ static int fetch_from(const std::string &raw, int repo, const std::string &tid,
       misses = 0;
 
       if (++taken % 500 == 0 && everything)
-        notify("Downloaded %d cheat files so far; still downloading", taken);
+        notify("已下载 %d 个金手指文件，仍在继续…", taken);
     } else if (++misses >= 20) {
       hen_log(ERROR, "[Cheats] Giving up after %d failures in a row", misses);
       return taken;
@@ -1333,10 +1333,10 @@ static void *cheat_download_thread(void *) {
 
   if (everything) {
     tid = "every title";
-    notify("Is downloading every %s cheat", name);
+    notify("正在下载所有 %s 金手指", name);
   } else if (no_game(tid)) {
     hen_log(WARN, "[Cheats] Download from %s needs a running game", name);
-    notify("Needs a game running to find its cheats");
+    notify("需要先运行游戏才能查找其金手指");
     download_running = false;
     return nullptr;
   }
@@ -1365,16 +1365,15 @@ static void *cheat_download_thread(void *) {
     std::lock_guard<std::mutex> guard(cheat_lock);
 
     if (!everything && tid == loaded_tid && !usable && skipped_files)
-      notify("Found cheats for %s, but none for version %s", tid.c_str(),
+      notify("找到了 %s 的金手指，但没有适用于版本 %s 的", tid.c_str(),
              loaded_version.c_str());
     else
-      notify("Downloaded %d cheat file(s) for %s", taken, tid.c_str());
+      notify("已下载 %d 个金手指文件，游戏：%s", taken, tid.c_str());
   } else if (taken < 0) {
-    notify("Could not reach %s for cheats; check the "
-           "network",
+    notify("无法连接 %s 获取金手指，请检查网络",
            name);
   } else {
-    notify("Found no %s cheats for %s", name, tid.c_str());
+    notify("在 %s 来源中未找到 %s 的金手指", name, tid.c_str());
   }
 
   hen_log(INFO, "[Cheats] Fetched %d file(s) for %s from %s", taken,
@@ -1390,7 +1389,7 @@ bool download_cheats(int source, const std::string &title_id, bool everything) {
     return false;
 
   if (download_running.exchange(true)) {
-    notify("A cheat download is already running; wait for it to finish");
+    notify("已有金手指下载任务正在进行，请等待完成");
     return true;
   }
 

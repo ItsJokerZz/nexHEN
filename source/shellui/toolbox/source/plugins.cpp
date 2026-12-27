@@ -81,8 +81,8 @@ bool plugin_files(std::vector<PluginFile> &files) {
     files.push_back(
         {name, path,
          (entry->BoolAttribute("elf")
-              ? "Load into the game; ELF plugins remain until the game closes"
-              : "Load or unload in the running game") +
+              ? "在游戏中加载；ELF 插件会保留到游戏关闭"
+              : "在正在运行的游戏中加载或卸载") +
              where,
          entry->BoolAttribute("loaded"), false,
          entry->BoolAttribute("auto_all"),
@@ -95,11 +95,11 @@ bool plugin_files(std::vector<PluginFile> &files) {
     bool auto_all = false;
     std::string automatic = plugin_auto_text(binding);
     std::string second_title = autoload
-                                   ? "Loads automatically with " + automatic
-                                   : "Load into the running game";
+                                   ? "随 " + automatic + " 自动加载"
+                                   : "加载到正在运行的游戏";
 
     if (!plugin_allows(binding, running))
-      second_title += " · only for " + plugin_titles(binding);
+      second_title += " · 仅限 " + plugin_titles(binding);
 
     for (auto title = auto_titles.begin(); title != auto_titles.end();) {
       if (*title == kPluginEveryTitle) {
@@ -146,7 +146,7 @@ autoload_titles(const std::vector<PluginFile> &files) {
         listed |= known.id == title;
 
       if (!listed)
-        titles.push_back({title, "Not installed"});
+        titles.push_back({title, "未安装"});
     }
   }
 
@@ -172,7 +172,7 @@ XMLElement *add_title_link(XMLDocument &doc, XMLElement *list,
 
   if (set)
     detail += (detail.empty() ? "" : " · ") + std::to_string(set) +
-              (set == 1 ? " plugin" : " plugins");
+              " 个插件";
 
   const std::string key = folded_title(scope, false);
   XMLElement *row = add_row(doc, list, "link", "id_plugin_rule_" + key, title,
@@ -203,7 +203,7 @@ void append_autoload_titles(XMLDocument &doc, XMLElement *list) {
     }
   };
 
-  add_title(kPluginEveryTitle, "Every title, including ones installed later");
+  add_title(kPluginEveryTitle, "所有游戏，包括之后安装的游戏");
 
   size_t rules = 0;
 
@@ -211,14 +211,13 @@ void append_autoload_titles(XMLDocument &doc, XMLElement *list) {
     for (const std::string &title : file.auto_titles)
       rules += process_scope(title);
 
-  std::string detail = "Load whenever a process such as ShellUI starts";
+  std::string detail = "当 ShellUI 等进程启动时加载";
 
   if (rules)
-    detail +=
-        " · " + std::to_string(rules) + (rules == 1 ? " plugin" : " plugins");
+    detail += " · " + std::to_string(rules) + " 个插件";
 
   XMLElement *processes = add_row(doc, list, "link", "id_plugin_rule_processes",
-                                  "System Processes", detail, "autoload");
+                                  "系统进程", detail, "autoload");
 
   processes->SetAttribute(
       "file",
@@ -230,7 +229,7 @@ void append_autoload_titles(XMLDocument &doc, XMLElement *list) {
     std::string detail = title.name;
 
     if (title.id == open)
-      detail += detail.empty() ? "Open now" : " · open now";
+      detail += detail.empty() ? "当前打开" : " · 当前打开";
 
     add_title(title.id, detail);
   }
@@ -261,11 +260,11 @@ void append_title_plugins(XMLDocument &doc, XMLElement *list,
 #endif
 
     add_row(doc, list, "toggle_switch", id, file.name,
-            scope == kPluginEveryTitle ? "Load by itself with every title"
+            scope == kPluginEveryTitle ? "随所有游戏自动加载"
             : process_scope(scope)
-                ? "Load by itself whenever this process starts"
-            : file.auto_all ? "Already loads with every title"
-                            : "Load by itself when this title starts",
+                ? "该进程启动时自动加载"
+            : file.auto_all ? "已随所有游戏自动加载"
+                            : "该游戏启动时自动加载",
             "plugins")
         ->SetAttribute("value", on ? "1" : "0");
 
@@ -278,9 +277,10 @@ void append_title_plugins(XMLDocument &doc, XMLElement *list,
 
   if (!count)
     add_label(doc, list, "id_no_plugins_label",
-              known ? "No plugins found in " + display_dir(PLUGIN_DIR) +
-                          ", /data/plugins or plugins on a drive"
-                    : std::string("Plugin list loading; reopen Toolbox"));
+              known ? "未在 " + display_dir(PLUGIN_DIR) +
+                          "、/data/plugins 或驱动器上的 plugins 文件夹中"
+                          "找到插件"
+                    : std::string("正在加载插件列表，请重新打开工具箱"));
 }
 
 constexpr const char *kProcessListKey = "processes";
@@ -354,8 +354,7 @@ void append_processes(XMLDocument &doc, XMLElement *list) {
         "PID " + std::to_string(process.pid) + " · " + process.tid;
 
     if (const size_t loaded = process.plugins.size())
-      detail += " · " + std::to_string(loaded) +
-                (loaded == 1 ? " plugin" : " plugins") + " loaded";
+      detail += " · 已加载 " + std::to_string(loaded) + " 个插件";
 
     XMLElement *row = add_row(doc, list, "link", "id_plugin_process_" + key,
                               process.name, detail, "plugins");
@@ -367,7 +366,7 @@ void append_processes(XMLDocument &doc, XMLElement *list) {
 
   if (!count)
     add_label(doc, list, "id_no_processes_label",
-              "Process list loading; reopen Toolbox");
+              "正在加载进程列表，请重新打开工具箱");
 }
 
 void append_process_plugins(XMLDocument &doc, XMLElement *list,
@@ -398,7 +397,7 @@ void append_process_plugins(XMLDocument &doc, XMLElement *list,
 #endif
 
     add_row(doc, list, "toggle_switch", id, file.name,
-            "Load or unload in " + process.name +
+            "在 " + process.name + " 中加载或卸载" +
                 (folder == display_dir(PLUGIN_DIR) ? "" : " · " + folder),
             "plugins")
         ->SetAttribute("value", on ? "1" : "0");
@@ -412,9 +411,10 @@ void append_process_plugins(XMLDocument &doc, XMLElement *list,
 
   if (!count)
     add_label(doc, list, "id_no_plugins_label",
-              known ? "No plugins found in " + display_dir(PLUGIN_DIR) +
-                          ", /data/plugins or plugins on a drive"
-                    : std::string("Plugin list loading; reopen Toolbox"));
+              known ? "未在 " + display_dir(PLUGIN_DIR) +
+                          "、/data/plugins 或驱动器上的 plugins 文件夹中"
+                          "找到插件"
+                    : std::string("正在加载插件列表，请重新打开工具箱"));
 }
 
 void append_autoload_processes(XMLDocument &doc, XMLElement *list) {
@@ -459,11 +459,10 @@ void append_autoload_processes(XMLDocument &doc, XMLElement *list) {
     for (const PluginFile &file : files)
       set += plugin_loads_with(file, process.scope);
 
-    std::string detail = process.running ? "Running" : "Not running";
+    std::string detail = process.running ? "运行中" : "未运行";
 
     if (set)
-      detail +=
-          " · " + std::to_string(set) + (set == 1 ? " plugin" : " plugins");
+      detail += " · " + std::to_string(set) + " 个插件";
 
     const std::string key = hex_id(kProcessAutoPrefix, process.scope);
     XMLElement *row = add_row(doc, list, "link", "id_plugin_rule_" + key,
@@ -476,7 +475,7 @@ void append_autoload_processes(XMLDocument &doc, XMLElement *list) {
 
   if (!count)
     add_label(doc, list, "id_no_processes_label",
-              "Process list loading; reopen Toolbox");
+              "正在加载进程列表，请重新打开工具箱");
 }
 }
 
@@ -498,16 +497,16 @@ void append_plugins(XMLDocument &doc, XMLElement *list) {
 
   if (!files.empty()) {
     XMLElement *row =
-        add_row(doc, list, "link", "id_plugin_auto", "Autoload",
-                "Choose the plugins each title loads", "autoload");
+        add_row(doc, list, "link", "id_plugin_auto", "自动加载",
+                "选择每个游戏要加载的插件", "autoload");
 
     row->SetAttribute("file",
                       (std::string(kPluginAutoFile) + "index.xml").c_str());
     row->SetAttribute("target_id",
                       (std::string(kPluginAutoPage) + "index").c_str());
 
-    row = add_row(doc, list, "link", "id_plugin_processes", "Running Processes",
-                  "Load plugins into a running process, such as ShellUI",
+    row = add_row(doc, list, "link", "id_plugin_processes", "运行中的进程",
+                  "将插件加载到正在运行的进程，例如 ShellUI",
                   "plugins");
     row->SetAttribute(
         "file",
@@ -527,19 +526,20 @@ void append_plugins(XMLDocument &doc, XMLElement *list) {
 
   for (const std::string &folder : folders)
     add_storage_folder_row(doc, list, kPluginFolderKey, folder,
-                           storage_folder_title(folder, "plugins", "Plugins"),
+                           storage_folder_title(folder, "plugins", "插件"),
                            std::count_if(files.begin(), files.end(),
                                          [&](const PluginFile &file) {
                                            return parent_dir(file.path) ==
                                                   folder;
                                          }),
-                           "plugin");
+                           "插件");
 
   if (files.empty())
     add_label(doc, list, "id_no_plugins_label",
-              known ? "No plugins found in " + display_dir(PLUGIN_DIR) +
-                          ", /data/plugins or plugins on a drive"
-                    : std::string("Plugin list loading; reopen Toolbox"));
+              known ? "未在 " + display_dir(PLUGIN_DIR) +
+                          "、/data/plugins 或驱动器上的 plugins 文件夹中"
+                          "找到插件"
+                    : std::string("正在加载插件列表，请重新打开工具箱"));
 }
 
 void append_plugin_folder(XMLDocument &doc, XMLElement *list,
@@ -549,7 +549,7 @@ void append_plugin_folder(XMLDocument &doc, XMLElement *list,
 #ifdef __ORBIS__
   if (open)
     add_label(doc, list, "id_plugin_target",
-              "Running game: " + running_title_id());
+              "正在运行的游戏：" + running_title_id());
 #endif
 #ifdef __PROSPERO__
   xml_files.clear();
@@ -589,10 +589,10 @@ void append_plugin_folder(XMLDocument &doc, XMLElement *list,
 
   if (!open)
     add_label(doc, list, "id_no_plugins_label",
-              "Start a game to load these plugins");
+              "启动游戏后即可加载这些插件");
   else if (!count)
     add_label(doc, list, "id_no_plugins_label",
-              "No plugins found in " + folder);
+              "未在 " + folder + " 中找到插件");
 }
 
 std::vector<InstalledTitle> read_title_list(bool renamed) {
@@ -638,8 +638,8 @@ void append_title_plugins_link(XMLDocument &doc, XMLElement *list,
   std::vector<PluginFile> files;
 
   plugin_files(files);
-  add_title_link(doc, list, files, tid, "Plugins",
-                 "Choose the plugins " + tid + " loads", "plugins");
+  add_title_link(doc, list, files, tid, "插件",
+                 "选择 " + tid + " 要加载的插件", "plugins");
 }
 
 std::string plugin_auto_key(const std::string &resource) {
@@ -667,10 +667,10 @@ std::string plugin_auto_xml(const std::string &key) {
   const std::string page = kPluginAutoPage + key;
 
   if (key == "index") {
-    list = begin_settings_doc(doc, page.c_str(), "Plugin Autoload");
+    list = begin_settings_doc(doc, page.c_str(), "插件自动加载");
     append_autoload_titles(doc, list);
   } else if (key == kProcessAutoKey) {
-    list = begin_settings_doc(doc, page.c_str(), "System Processes");
+    list = begin_settings_doc(doc, page.c_str(), "系统进程");
     append_autoload_processes(doc, list);
   } else if (const std::string scope = decode_hex_id(key, kProcessAutoPrefix);
              process_scope(scope)) {
@@ -683,7 +683,7 @@ std::string plugin_auto_xml(const std::string &key) {
     list = begin_settings_doc(doc, page.c_str(), title);
     append_title_plugins(doc, list, scope);
   } else if (key == kProcessListKey) {
-    list = begin_settings_doc(doc, page.c_str(), "Running Processes");
+    list = begin_settings_doc(doc, page.c_str(), "运行中的进程");
     append_processes(doc, list);
   } else if (const int pid = process_key_pid(key); pid > 0) {
     const std::vector<RunningProcess> processes = running_processes();
@@ -699,10 +699,10 @@ std::string plugin_auto_xml(const std::string &key) {
       append_process_plugins(doc, list, *found);
     else if ((plugin_rows_pending = processes.empty()))
       add_label(doc, list, "id_no_processes_label",
-                "Process list loading; reopen Toolbox");
+                "正在加载进程列表，请重新打开工具箱");
     else
       add_label(doc, list, "id_no_processes_label",
-                "This process is no longer running");
+                "此进程已不再运行");
   } else {
     const std::string scope = folded_title(key, true);
     std::string title = scope;

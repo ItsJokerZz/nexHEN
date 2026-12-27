@@ -63,11 +63,10 @@ const std::vector<ToolboxItem> &toolbox_items();
 const ToolboxItem &item_for(const char *id);
 const char *icon_for(const ToolboxItem &item);
 
-inline constexpr const char *kConfirmPhrase = "OK,Cancel";
+inline constexpr const char *kConfirmPhrase = "确定,取消";
 inline constexpr const char *kDebugNoticeText =
-    "These are the console's own developer settings. Only change something "
-    "here if you know what it does, because a wrong setting can cause "
-    "problems.";
+    "这些是主机自带的开发者设置。错误设置可能引发问题，"
+    "请仅在了解其作用时修改。";
 
 struct InstalledTitle {
   std::string id;

@@ -89,16 +89,16 @@ struct QeItem {
 };
 
 constexpr QeItem kQeItems[] = {
-    {"Toolbox", HOMEUI_NAV_URI_PREFIX "1", HOMEUI_NAV_ICON},
-    {"Payloads", HOMEUI_NAV_URI_PREFIX "payloads",
+    {"工具箱", HOMEUI_NAV_URI_PREFIX "1", HOMEUI_NAV_ICON},
+    {"载荷", HOMEUI_NAV_URI_PREFIX "payloads",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_1},
-    {"Plugins", HOMEUI_NAV_URI_PREFIX "plugins",
+    {"插件", HOMEUI_NAV_URI_PREFIX "plugins",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_2},
-    {"Cheats & Patches", HOMEUI_NAV_URI_PREFIX "cheats",
+    {"金手指与补丁", HOMEUI_NAV_URI_PREFIX "cheats",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_3},
-    {"Package Installer", HOMEUI_NAV_URI_PREFIX "pkg",
+    {"软件包安装器", HOMEUI_NAV_URI_PREFIX "pkg",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_4},
-    {"Configuration", HOMEUI_NAV_URI_PREFIX "config",
+    {"配置", HOMEUI_NAV_URI_PREFIX "config",
      HOMEUI_NAV_ICON_DIR HOMEUI_NAV_ITEM_ICON_5},
 };
 

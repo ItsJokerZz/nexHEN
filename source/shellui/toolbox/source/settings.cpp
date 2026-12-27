@@ -88,7 +88,7 @@ int overlay_row_number(const std::string &id) {
 std::string overlay_order_xml() {
   XMLDocument doc;
   XMLElement *list =
-      begin_settings_doc(doc, kOverlayOrderPage, "Display Order");
+      begin_settings_doc(doc, kOverlayOrderPage, "显示顺序");
   const OverlaySettings settings = overlay_settings();
   unsigned rows[overlay_row_count];
 
@@ -105,8 +105,8 @@ std::string overlay_order_xml() {
     add_row(doc, list, "button", kOverlayRowPrefix + std::to_string(number),
             overlay_row_title(rows[slot]),
             overlay_row_shown(rows[slot], settings.options)
-                ? "Shown in the overlay"
-                : "Turned off",
+                ? "在叠加层中显示"
+                : "已关闭",
             "overlay");
   }
 

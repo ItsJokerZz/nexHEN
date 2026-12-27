@@ -33,7 +33,7 @@ struct MonoObject;
 #define HOMEUI_NAV_URI_PREFIX NAME "?Toolbox="
 #define HOMEUI_NAV_URI HOMEUI_NAV_URI_PREFIX "1"
 
-#define HOMEUI_NAV_TITLE NAME_SYM " Toolbox"
+#define HOMEUI_NAV_TITLE NAME_SYM "工具箱"
 
 #define QUICK_MENU_ID "nexhen"
 #define QUICK_MENU_SLOT_KEY "home_screen.quick_menu_slot"

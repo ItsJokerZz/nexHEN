@@ -167,13 +167,13 @@ bool save_play_time(const std::map<std::string, play_record> &records) {
 
 std::string play_time_text(uint64_t seconds) {
   if (!seconds)
-    return "None yet";
+    return "暂无记录";
 
   static constexpr struct {
     uint64_t size;
     const char *unit;
-  } units[] = {{31536000, "Y"}, {2592000, "M"}, {86400, "D"},
-               {3600, "H"},     {60, "M"},      {1, "S"}};
+  } units[] = {{31536000, "年"},  {2592000, "个月"}, {86400, "天"},
+               {3600, "小时"},   {60, "分钟"},      {1, "秒"}};
   std::string text;
 
   for (const auto &part : units) {

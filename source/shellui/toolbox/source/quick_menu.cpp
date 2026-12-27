@@ -41,12 +41,12 @@ struct QuickMenuEntry {
 };
 
 static constexpr QuickMenuEntry quickmenu_entries[] = {
-    {"nexhen_quickmenu_toolbox", "Toolbox", "toolbox", "id_nexhen_toolbox"},
-    {"nexhen_quickmenu_payloads", "Payloads", "payloads", "id_payloads"},
-    {"nexhen_quickmenu_plugins", "Plugins", "plugins", "id_plugins"},
-    {"nexhen_quickmenu_cheats", "Cheats & Patches", "cheats", "id_cheats"},
-    {"nexhen_quickmenu_pkg", "Package Installer", "pkg", "id_pkg_installer"},
-    {"nexhen_quickmenu_config", "Configuration", "config", "id_config"},
+    {"nexhen_quickmenu_toolbox", "工具箱", "toolbox", "id_nexhen_toolbox"},
+    {"nexhen_quickmenu_payloads", "载荷", "payloads", "id_payloads"},
+    {"nexhen_quickmenu_plugins", "插件", "plugins", "id_plugins"},
+    {"nexhen_quickmenu_cheats", "金手指与补丁", "cheats", "id_cheats"},
+    {"nexhen_quickmenu_pkg", "软件包安装器", "pkg", "id_pkg_installer"},
+    {"nexhen_quickmenu_config", "配置", "config", "id_config"},
 };
 
 static unsigned quickmenu_list_hook, quickmenu_submenu_hook;

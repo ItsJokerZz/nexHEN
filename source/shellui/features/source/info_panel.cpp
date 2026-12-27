@@ -62,24 +62,25 @@ enum InfoKind {
 
 struct InfoField {
   const char *label;
+  const char *native_label;
   InfoSection section;
 };
 
 constexpr InfoField info_fields[kInfoCount] = {
-    {"System Software", kInfoSection},
-    {"Release Check Mode", kInfoSection},
-    {"HDD", kInfoSection},
-    {"TRC Check Notifications", kInfoSection},
-    {"NP Debug", kInfoSection},
-    {"Operation Mode", kInfoSection},
-    {"IP Address", kNetworkSection},
-    {"MAC Address", kNetworkSection},
-    {"DHCP Host Name", kNetworkSection},
-    {"Serial No", kSystemSection},
-    {"Model Name", kSystemSection},
-    {"System Name", kSystemSection},
-    {"M.2", kSystemSection},
-    {NAME_SYM, kSystemSection},
+    {"系统软件", "System Software", kInfoSection},
+    {"版本检查模式", "Release Check Mode", kInfoSection},
+    {"硬盘", "HDD", kInfoSection},
+    {"TRC 检查通知", "TRC Check Notifications", kInfoSection},
+    {"NP 调试", "NP Debug", kInfoSection},
+    {"运行模式", "Operation Mode", kInfoSection},
+    {"IP 地址", "IP Address", kNetworkSection},
+    {"MAC 地址", "MAC Address", kNetworkSection},
+    {"DHCP 主机名", "DHCP Host Name", kNetworkSection},
+    {"序列号", "Serial No", kSystemSection},
+    {"型号名称", "Model Name", kSystemSection},
+    {"系统名称", "System Name", kSystemSection},
+    {"M.2", "M.2", kSystemSection},
+    {NAME_SYM, NAME_SYM, kSystemSection},
 };
 
 std::optional<std::string> device_value(size_t kind, const std::string &native);
@@ -173,10 +174,10 @@ std::optional<std::string> device_value(size_t kind,
                                         const std::string &native) {
   switch (kind) {
   case kTrcCheck:
-    return "Disable";
+    return "已禁用";
 
   case kNpDebug:
-    return "Off";
+    return "关闭";
 
   case kAddress:
     return present(status_address);
@@ -188,7 +189,7 @@ std::optional<std::string> device_value(size_t kind,
     return present(status_system_name);
 
   default:
-    return present(native_value(native, info_fields[kind].label));
+    return present(native_value(native, info_fields[kind].native_label));
   }
 }
 
@@ -541,8 +542,8 @@ std::string release_check_mode_text() {
   MonoObject *result = method ? invoke_managed(method, nullptr, nullptr, &ok)
                               : nullptr;
 
-  return ok && result && *(int *)mono_object_unbox(result) > 0 ? "Assist"
-                                                               : "Release";
+  return ok && result && *(int *)mono_object_unbox(result) > 0 ? "辅助模式"
+                                                               : "发行模式";
 }
 
 std::string trc_check_text() {
@@ -553,7 +554,7 @@ std::string trc_check_text() {
   if (!get_int || get_int(kTrcCheckKey, &value) != 0)
     value = 0;
 
-  return value ? "Enable" : "Disable";
+  return value ? "已启用" : "已禁用";
 }
 
 std::string operation_mode_text() {
@@ -566,7 +567,7 @@ std::string operation_mode_text() {
   int mode = -1;
 
   if (app < 0 || !get_mode || get_mode(app, &mode) < 0)
-    return ultra_boost ? "None" : "Native";
+    return ultra_boost ? "无" : "Native";
 
   if (!ultra_boost)
     return mode == 1 ? "Base" : mode == 2 ? "Neo" : "Native";
@@ -583,7 +584,7 @@ std::string operation_mode_text() {
   return mode == 1   ? "PS4 Base"
          : mode == 2 ? "PS4 Neo"
          : mode == 3 ? "Trinity"
-                     : "None";
+                     : "无";
 }
 
 std::string host_name_text() {
@@ -640,15 +641,15 @@ std::optional<std::string> m2_space_text() {
 }
 
 std::optional<std::string> m2_text() {
-  static const char *const states[] = {"Not connected",
-                                       "Available",
-                                       "Not formatted",
-                                       "Encryption key mismatch",
-                                       "File system corrupted",
-                                       "Not supported",
-                                       "Device broken",
-                                       "System software too old",
-                                       "Internal error"};
+  static const char *const states[] = {"未连接",
+                                       "可用",
+                                       "未格式化",
+                                       "加密密钥不匹配",
+                                       "文件系统已损坏",
+                                       "不支持",
+                                       "设备故障",
+                                       "系统软件版本过旧",
+                                       "内部错误"};
   static MonoMethod *method =
       wrapper_method("Sce.Vsh.AutoMounterWrapper.dll", "AutoMounterWrapper",
                      "sceAutoMounterM2GetAvailabilityInternal", 1);
@@ -664,7 +665,7 @@ std::optional<std::string> m2_text() {
 
   if (availability < 0 ||
       availability >= (int)(sizeof(states) / sizeof(states[0])))
-    return "unknown";
+    return "未知";
 
   if (availability == 1)
     if (std::optional<std::string> space = m2_space_text())

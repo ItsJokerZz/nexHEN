@@ -865,7 +865,7 @@ along with this program; see the file COPYING. If not, see
                     testID: "nexhen-search-icon",
                     name: "nexhenSearchIcon",
                     accessibilitySpeakable: true,
-                    accessibilityLabel: "Search",
+                    accessibilityLabel: "搜索",
                     legacy: false
                   }));
   }
@@ -959,8 +959,8 @@ along with this program; see the file COPYING. If not, see
   }
 
   var FOLDER_SORT = {
-    label: "Folder Default",
-    accessibilityLabel: "Folder Default",
+    label: "文件夹默认",
+    accessibilityLabel: "文件夹默认",
     enabled: true,
     value: {fieldName: "nexhenFolder", direction: "folder"}
   };
@@ -1406,7 +1406,7 @@ along with this program; see the file COPYING. If not, see
     if (title !== g.__nexhenRunningTitle)
       return null;
 
-    var label = g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+    var label = g.__nexhenRunningMedia ? "关闭媒体应用" : "关闭游戏";
 
     once("relabel|" + title,
          "play button for " + title + " now reads " + label);
@@ -1574,7 +1574,7 @@ along with this program; see the file COPYING. If not, see
       if ((PLAY_LABELS[text] || PLAY_KEYS[key]) &&
           (space === "game" || space === "media")) {
         if (selectionIsRunning(g.__nexhenRunningTitle))
-          return g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+          return g.__nexhenRunningMedia ? "关闭媒体应用" : "关闭游戏";
       }
 
       if (active && TITLE_LABELS.indexOf(key) !== -1)
@@ -1777,7 +1777,7 @@ along with this program; see the file COPYING. If not, see
       if (!typedSearch)
         return text;
 
-      var found = "Search: \"" + typedSearch + "\"";
+      var found = "搜索：“" + typedSearch + "”";
 
       return text ? text + " | " + found : found;
     };

@@ -16,20 +16,20 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <link id="id_nexhen_debug_settings" title="Debug Settings" detail="The console's own debug settings" icon="wrench">
-    <setting_list id="id_debug" title="{NAME}" detail="Application and {NAME} controls" icon="wrench">
-      <button id="id_close_app" title="Close Running App" detail="Closes the foreground application through ShellCore" icon="close"/>
-      <button id="id_restart_shellui" title="Reload ShellUI" detail="Reloads the {NAME} ShellUI worker" icon="refresh" console="ps4"/>
-      <button id="id_restart_shellui" title="Reload ShellUI" detail="Restarts ShellUI and loads {NAME} into it again" icon="refresh" console="ps5"/>
-      <button id="id_restart_daemon" title="Restart Daemon" detail="Restarts {NAME} while keeping service payloads running" icon="sync"/>
-      <toggle_switch id="id_config_debug_inject_shellui" title="Load into ShellUI" detail="Off leaves ShellUI stock from the next load, without this toolbox"/>
-      <toggle_switch id="id_config_debug_debug_logs" title="Debug Logs" detail="Writes detailed debug lines to the logs"/>
-      <toggle_switch id="id_config_debug_nightly" title="Nightly Builds" detail="Updates install the latest nightly build instead of the latest release"/>
-      <toggle_switch id="id_config_debug_auto_update" title="Auto Update" detail="Installs a newer {NAME} the first time it loads after a boot"/>
-      <toggle_switch id="id_config_debug_no_rest" title="Disable Rest Mode Support" detail="Unloads {NAME} when the console wakes from rest"/>
-      <button id="id_dump_rnps" title="Dump System UI Bundles" detail="Decrypts every system UI bundle to {RNPS_DUMP_DIR}" icon="download" console="ps5"/>
-      <toggle_switch id="id_config_debug_log_regmgr" title="Log Registry Reads" detail="Logs every registry key ShellUI reads" console="ps5"/>
-      <toggle_switch id="id_config_debug_debug_notis" title="Debug Notifications" detail="Shows the debug notifications payloads send" console="ps5"/>
+  <link id="id_nexhen_debug_settings" title="调试设置" detail="主机自带的调试设置" icon="wrench">
+    <setting_list id="id_debug" title="{NAME}" detail="应用与 {NAME} 控制" icon="wrench">
+      <button id="id_close_app" title="关闭正在运行的应用" detail="通过 ShellCore 关闭前台应用" icon="close"/>
+      <button id="id_restart_shellui" title="重新加载 ShellUI" detail="重新加载 {NAME} 的 ShellUI 工作组件" icon="refresh" console="ps4"/>
+      <button id="id_restart_shellui" title="重新加载 ShellUI" detail="重启 ShellUI 并重新加载 {NAME}" icon="refresh" console="ps5"/>
+      <button id="id_restart_daemon" title="重启守护进程" detail="重启 {NAME}，同时保持服务载荷继续运行" icon="sync"/>
+      <toggle_switch id="id_config_debug_inject_shellui" title="加载到 ShellUI" detail="关闭后，下次加载时保持 ShellUI 原样，且不提供此工具箱"/>
+      <toggle_switch id="id_config_debug_debug_logs" title="调试日志" detail="将详细的调试信息写入日志"/>
+      <toggle_switch id="id_config_debug_nightly" title="每日构建版" detail="更新时安装最新的每日构建版，而非正式发行版"/>
+      <toggle_switch id="id_config_debug_auto_update" title="自动更新" detail="开机后首次加载时，自动安装更新版本的 {NAME}"/>
+      <toggle_switch id="id_config_debug_no_rest" title="禁用休息模式支持" detail="主机从休息模式唤醒时卸载 {NAME}"/>
+      <button id="id_dump_rnps" title="转储系统 UI 资源包" detail="将所有系统 UI 资源包解密到 {RNPS_DUMP_DIR}" icon="download" console="ps5"/>
+      <toggle_switch id="id_config_debug_log_regmgr" title="记录注册表读取" detail="记录 ShellUI 读取的每个注册表键" console="ps5"/>
+      <toggle_switch id="id_config_debug_debug_notis" title="调试通知" detail="显示载荷发送的调试通知" console="ps5"/>
     </setting_list>
   </link>
 </toolbox>

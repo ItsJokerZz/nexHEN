@@ -35,9 +35,9 @@ void open_update_prompt(MonoObject *scene) {
   if (update_dialog)
     return;
 
-  MonoObject *dialog = show_message_dialog(scene, "Update " NAME,
-                                           update_prompt_text, "RELEASE",
-                                           "NIGHTLY");
+  MonoObject *dialog = show_message_dialog(scene, "更新 " NAME,
+                                           update_prompt_text, "正式版",
+                                           "每日构建版");
 
   if (!dialog) {
     send_update(UPDATE_RELEASE);

@@ -545,7 +545,7 @@ static bool cancel_item(int id) {
 
   if (started(*it)) {
     it->cancel_req = true;
-    it->msg = "Cancelling...";
+    it->msg = "正在取消…";
     return false;
   }
 
@@ -562,7 +562,7 @@ static bool cancel_item(int id) {
 static bool drop_locked(std::vector<QItem>::iterator &it) {
   if (started(*it)) {
     it->cancel_req = true;
-    it->msg = "Cancelling...";
+    it->msg = "正在取消…";
     ++it;
 
     return false;
@@ -684,7 +684,7 @@ bool install_pkg(const std::string &target, bool *already_queued,
     *already_queued = false;
 
   if (!valid_target(target)) {
-    say("Expected an absolute .pkg path or an http(s) link");
+    say("需要 .pkg 的绝对路径或 http(s) 链接");
     return false;
   }
 
@@ -699,7 +699,7 @@ bool install_pkg(const std::string &target, bool *already_queued,
         if (already_queued)
           *already_queued = true;
 
-        say("Already queued");
+        say("已在队列中");
 
         return true;
       }
@@ -707,11 +707,11 @@ bool install_pkg(const std::string &target, bool *already_queued,
       if (!requeue_locked(it)) {
         hen_log(WARN, "[PKG] Cannot queue %s again: the uploaded file is gone",
                 target.c_str());
-        say("The uploaded file is no longer on the console");
+        say("上传的文件已不在主机上");
         return false;
       }
 
-      say("Queued");
+      say("已加入队列");
 
       return true;
     }
@@ -719,7 +719,7 @@ bool install_pkg(const std::string &target, bool *already_queued,
 
   add_item(base_name(target), target, QState::Waiting, false, "", 0);
   hen_log(INFO, "[PKG] Queued %s", target.c_str());
-  say("Queued");
+  say("已加入队列");
 
   return true;
 }
@@ -938,13 +938,13 @@ static void *upload_thread(void *argument) {
   int out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0777);
 
   if (out < 0)
-    error = "Cannot create the package file: " + sce_error(errno);
+    error = "无法创建软件包文件：" + sce_error(errno);
 
   auto store = [&](const char *data, size_t count) {
     if (write_all(out, data, count))
       return true;
 
-    error = "Cannot write the package: " + sce_error(errno);
+    error = "无法写入软件包：" + sce_error(errno);
 
     return false;
   };
@@ -964,7 +964,7 @@ static void *upload_thread(void *argument) {
 
   while (error.empty() && received < job->size) {
     if (stopping) {
-      error = "The package service is stopping";
+      error = "软件包服务正在停止";
       break;
     }
 
@@ -975,15 +975,15 @@ static void *upload_thread(void *argument) {
       continue;
 
     if (rc < 0) {
-      error = "Connection error: " + sce_error(errno);
+      error = "连接错误：" + sce_error(errno);
       break;
     }
 
     if (!rc) {
       if (time(nullptr) - last > 30)
-        error = "Upload stalled";
+        error = "上传已停滞";
       else if (!item_exists(job->id))
-        error = "Upload stopped";
+        error = "上传已停止";
 
       continue;
     }
@@ -996,7 +996,7 @@ static void *upload_thread(void *argument) {
       continue;
 
     if (n <= 0) {
-      error = "Upload interrupted";
+      error = "上传已中断";
       break;
     }
 
@@ -1008,7 +1008,7 @@ static void *upload_thread(void *argument) {
 
     if (received >= next_report || last != reported) {
       if (!item_exists(job->id)) {
-        error = "Upload stopped";
+        error = "上传已停止";
         break;
       }
 
@@ -1021,10 +1021,10 @@ static void *upload_thread(void *argument) {
   set_sent(job->id, received);
 
   if (out >= 0 && close(out) && error.empty())
-    error = "Cannot finish the package file: " + sce_error(errno);
+    error = "无法完成软件包文件：" + sce_error(errno);
 
   if (error.empty() && rename(part.c_str(), job->path.c_str()))
-    error = "Cannot store the package: " + sce_error(errno);
+    error = "无法保存软件包：" + sce_error(errno);
 
   if (error.empty()) {
     set_state(job->id, QState::Waiting);
@@ -1048,12 +1048,12 @@ static bool start_upload(int c, Request &rq) {
   const std::string name = upload_name(query_param(rq.query, "name"));
 
   if (name.empty()) {
-    http_error(c, 400, "Expected ?name= with a file name ending in .pkg");
+    http_error(c, 400, "缺少 ?name= 参数，或文件名不是以 .pkg 结尾");
     return false;
   }
 
   if (!rq.length) {
-    http_error(c, 400, "Expected the package as the request body");
+    http_error(c, 400, "请求正文中缺少软件包");
     return false;
   }
 
@@ -1070,7 +1070,7 @@ static bool start_upload(int c, Request &rq) {
 
       if (!finished_state(it->state)) {
         http_error(c, 400,
-                   name + " is still in the queue; wait for it to finish");
+                   name + " 仍在队列中，请等待完成");
         return false;
       }
 
@@ -1095,8 +1095,8 @@ static bool start_upload(int c, Request &rq) {
     hen_log(ERROR, "[PKG] Could not start the upload thread for %s: %s",
             full.c_str(), sce_error(rc).c_str());
     delete job;
-    set_state(id, QState::Error, "Upload failed");
-    http_error(c, 400, "Cannot start the upload");
+    set_state(id, QState::Error, "上传失败");
+    http_error(c, 400, "无法开始上传");
 
     return false;
   }
@@ -1123,12 +1123,12 @@ static bool handle_http(int c, Request &rq) {
     hen_log(WARN, "[PKG] Rejected %s %s from origin %s (host %s)",
             rq.method.c_str(), rq.path.c_str(), rq.origin.c_str(),
             rq.host.c_str());
-    http_error(c, 403, "Cross-origin request rejected");
+    http_error(c, 403, "已拒绝跨源请求");
     return false;
   }
 
   if (rq.method != "POST") {
-    http_error(c, 405, "This request must be a POST");
+    http_error(c, 405, "此请求必须使用 POST");
     return false;
   }
 
@@ -1180,7 +1180,7 @@ static bool handle_http(int c, Request &rq) {
 
     return false;
   } else {
-    http_send(c, 404, "text/plain", "not found");
+    http_send(c, 404, "text/plain", "未找到");
     return false;
   }
 

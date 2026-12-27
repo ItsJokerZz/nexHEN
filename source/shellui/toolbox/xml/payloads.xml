@@ -16,7 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <setting_list id="id_payloads" title="Payloads" detail="Start payloads and choose what loads with {NAME_SYM}" icon="payloads">
-    <setting_list id="id_auto_payloads" title="Load at Startup" detail="Choose automatic payloads" icon="autoload"/>
+  <setting_list id="id_payloads" title="载荷" detail="启动载荷，并选择随 {NAME_SYM} 加载的项目" icon="payloads">
+    <setting_list id="id_auto_payloads" title="启动时加载" detail="选择自动加载的载荷" icon="autoload"/>
   </setting_list>
 </toolbox>

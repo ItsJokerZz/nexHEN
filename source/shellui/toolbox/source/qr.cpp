@@ -41,9 +41,9 @@ struct QrCode {
 };
 
 constexpr QrCode qr_codes[] = {
-    {"qr_donate.png", "Send a donation", 125.0f},
-    {"qr_issues.png", "Report an issue", 125.0f},
-    {"qr_discord.png", "Join the Discord", 125.0f},
+    {"qr_donate.png", "捐赠支持", 125.0f},
+    {"qr_issues.png", "反馈问题", 125.0f},
+    {"qr_discord.png", "加入 Discord", 125.0f},
 };
 
 constexpr unsigned qr_count = sizeof(qr_codes) / sizeof(qr_codes[0]);

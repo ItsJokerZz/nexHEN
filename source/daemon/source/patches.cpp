@@ -988,7 +988,7 @@ void *patch_download_thread(void *) {
   const int source = download_source;
   const char *name = patch_sources[source].name;
 
-  notify("Is downloading game patches from %s", name);
+  notify("正在从 %s 下载游戏补丁", name);
 
   mkdir(PATCHES_DIRECTORY, 0777);
 
@@ -1023,11 +1023,11 @@ void *patch_download_thread(void *) {
       if (&other != &patch_sources[source])
         clear_patch_folder(std::string(PATCHES_DIRECTORY) + other.folder);
 
-    notify("Downloaded %d patch file(s) from %s", written, name);
+    notify("已下载 %d 个补丁文件，来源：%s", written, name);
   } else if (written == 0)
-    notify("The patch download had no patches for this console");
+    notify("本次补丁下载没有适用于此主机的补丁");
   else
-    notify("Could not download game patches; check the network");
+    notify("无法下载游戏补丁，请检查网络");
 
   hen_log(written > 0 ? INFO : ERROR, "[Patches] Download from %s: %d file(s)",
           patch_sources[source].url, written);
@@ -1170,7 +1170,7 @@ void apply_patches(const process_info &game) {
 
   if (kernel_dynlib_obj(pid, 0, &module) || !module.mapbase) {
     hen_log(ERROR, "[Patches] PID %d: its main module could not be read", pid);
-    notify("Could not apply patches to %s", game.tid.c_str());
+    notify("无法为 %s 应用补丁", game.tid.c_str());
     return;
   }
 
@@ -1203,8 +1203,8 @@ void apply_patches(const process_info &game) {
   }
 
   if (failed)
-    notify("Applied %d patch(es) to %s; %d line(s) failed", applied,
+    notify("已应用 %d 个补丁到 %s；%d 行失败", applied,
            game.tid.c_str(), failed);
   else
-    notify("Applied %d patch(es) to %s", applied, game.tid.c_str());
+    notify("已应用 %d 个补丁到 %s", applied, game.tid.c_str());
 }

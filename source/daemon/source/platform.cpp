@@ -95,12 +95,12 @@ void daemon_idle() {
 bool restart_allowed(bool daemon, std::string &message) {
 #ifdef __ORBIS__
   if (!shellui_online || shellui_restarting || daemon_stopping) {
-    message = "ShellUI worker is unavailable or restarting";
+    message = "ShellUI 工作组件不可用或正在重启";
     return false;
   }
 
   if (daemon && !config_enabled("services.elfldr")) {
-    message = "Enable ELF Loader before restarting the daemon";
+    message = "请先启用 ELF 加载器，再重启守护进程";
     return false;
   }
 #endif
@@ -110,11 +110,11 @@ bool restart_allowed(bool daemon, std::string &message) {
   if (!read_payload(daemon ? ASSETS_DIR "daemon.elf" : ASSETS_DIR "shellui.elf",
                     image) ||
       !elf_valid(image.data(), image.size())) {
-    message = "Restart image is missing or invalid";
+    message = "重启镜像缺失或无效";
     return false;
   }
 
-  message = daemon ? "Daemon restart accepted" : "ShellUI reload accepted";
+  message = daemon ? "已接受守护进程重启请求" : "已接受 ShellUI 重新加载请求";
 
   return true;
 }
@@ -179,8 +179,8 @@ bool mount_drives(bool wanted, std::string &message) {
   if (!wanted) {
     int released = unmount_drives();
 
-    notify("Released %d drive(s)", released);
-    message = "Released " + std::to_string(released) + " drive(s)";
+    notify("已卸载 %d 个驱动器", released);
+    message = "已卸载 " + std::to_string(released) + " 个驱动器";
 
     return true;
   }
@@ -188,17 +188,17 @@ bool mount_drives(bool wanted, std::string &message) {
   std::string tid = app_tid();
 
   if (tid == SHELLUI_TID) {
-    notify("Will mount drives when an app opens");
-    message = "Drives will mount when an app opens";
+    notify("将在应用打开时挂载驱动器");
+    message = "将在应用打开时挂载驱动器";
     return true;
   }
 
   if (mount_drives_for_app(tid).empty()) {
-    notify("Found no drives to mount for %s", tid.c_str());
-    message = "No drives to mount for " + tid;
+    notify("未找到可为 %s 挂载的驱动器", tid.c_str());
+    message = "没有可为 " + tid + " 挂载的驱动器";
   } else {
-    notify("Mounted drives for %s", tid.c_str());
-    message = "Mounted drives for " + tid;
+    notify("已为 %s 挂载驱动器", tid.c_str());
+    message = "已为 " + tid + " 挂载驱动器";
   }
 
   return true;
@@ -208,7 +208,7 @@ bool mount_drives(bool wanted, std::string &message) {
 bool apply_update(const char *path, std::string &message) {
 #ifdef __ORBIS__
   if (!config_enabled("services.elfldr")) {
-    message = "Enable ELF Loader before updating";
+    message = "请先启用 ELF 加载器，再更新";
     return false;
   }
 #endif
@@ -216,7 +216,7 @@ bool apply_update(const char *path, std::string &message) {
   MappedFile image(path, 0);
 
   if (!image.data || !elf_valid(image.data, image.size)) {
-    message = "The update is not a usable payload";
+    message = "更新文件不是可用的载荷";
     return false;
   }
 
@@ -224,12 +224,12 @@ bool apply_update(const char *path, std::string &message) {
   const release_tag running = running_release();
 
   if (update.build < 0) {
-    message = "That update is not a " NAME " build for " PLATFORM_NAME;
+    message = "该更新文件不是适用于 " PLATFORM_NAME " 的 " NAME " 构建";
     return false;
   }
 
   if (compare_release(update, running) <= 0) {
-    message = "Already up to date (" + release_text(running) + ")";
+    message = "已是最新版本（" + release_text(running) + "）";
     return false;
   }
 
@@ -242,7 +242,7 @@ bool apply_update(const char *path, std::string &message) {
             "[Update] Could not keep the update as " UPDATE_FILE ": %s",
             sce_error(errno).c_str());
 
-  notify("Starting the update...");
+  notify("正在启动更新…");
 
 #ifdef __PROSPERO__
   if (!port_open(ELFLDR_PORT)) {
@@ -250,22 +250,22 @@ bool apply_update(const char *path, std::string &message) {
             (int)ELFLDR_PORT);
 
     if (spawn_payload(NAME ".elf", image.data, image.size) < 0) {
-      message = "The update could not be started";
+      message = "无法启动更新";
       return false;
     }
 
-    message = "Update started without the loader";
+    message = "更新已在没有加载器的情况下启动";
 
     return true;
   }
 #endif
 
   if (!relay_elf(image.data, image.size)) {
-    message = "The update could not be started";
+    message = "无法启动更新";
     return false;
   }
 
-  message = "Update handed to the loader";
+  message = "更新已交给加载器";
 
   return true;
 }
@@ -354,18 +354,18 @@ bool sync_clock(std::string &message) {
       (unsigned)config_integer("datetime.source", SHELLUI_CLOCK_GOOGLE);
 
   if (source == SHELLUI_CLOCK_FAKE) {
-    message = "Fake date " SHELLUI_CLOCK_FAKE_TEXT " queued";
+    message = "已排队设置模拟日期 " SHELLUI_CLOCK_FAKE_TEXT;
     return leave_marker("fake\n");
   }
 
   int64_t seconds = 0;
 
   if (!network_time(source, seconds)) {
-    message = "The time server did not answer";
+    message = "时间服务器没有响应";
     return false;
   }
 
-  message = "Network time " + std::to_string(seconds) + " queued";
+  message = "已排队同步网络时间（" + std::to_string(seconds) + "）";
 
   return leave_marker(std::to_string(seconds) + "\n");
 }
@@ -385,7 +385,7 @@ static void *start_thread(void *) {
     sleep(10);
   }
 
-  notify("Could not reach the time server");
+  notify("无法连接时间服务器");
   return nullptr;
 }
 

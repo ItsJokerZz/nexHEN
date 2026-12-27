@@ -16,10 +16,10 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <setting_list id="id_credits" title="About" detail="Version, credits and support" icon="about">
-    <setting_list id="id_about_credits" title="Credits" detail="The people who made nexHEN"/>
-    <setting_list id="id_about_testers" title="Testers" detail="The people who tested nexHEN"/>
-    <setting_list id="id_about_references" title="References" detail="The projects nexHEN builds on"/>
-    <setting_list id="id_qr_support" title="Support" detail="Donate, report issues, hang out"/>
+  <setting_list id="id_credits" title="关于" detail="版本、致谢与支持" icon="about">
+    <setting_list id="id_about_credits" title="致谢" detail="打造 nexHEN 的人们"/>
+    <setting_list id="id_about_testers" title="测试人员" detail="参与测试 nexHEN 的人们"/>
+    <setting_list id="id_about_references" title="参考项目" detail="nexHEN 所依托的项目"/>
+    <setting_list id="id_qr_support" title="支持与社区" detail="捐赠、反馈问题与交流"/>
   </setting_list>
 </toolbox>

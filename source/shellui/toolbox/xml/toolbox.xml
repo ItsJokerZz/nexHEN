@@ -22,6 +22,6 @@ along with this program; see the file COPYING. If not, see
   <include file="cheats.xml"/>
   <include file="config.xml"/>
   <include file="debug.xml"/>
-  <button id="id_button_update_toolbox" title="Update {NAME_SYM}" detail="Checks for and installs updates" icon="update"/>
+  <button id="id_button_update_toolbox" title="更新 {NAME_SYM}" detail="检查并安装更新" icon="update"/>
   <include file="about.xml"/>
 </toolbox>

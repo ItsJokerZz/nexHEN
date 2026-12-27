@@ -754,7 +754,7 @@ static void *update_thread(void *) {
   std::string message;
 
   hen_log(INFO, "[Update] Downloading %s", url.c_str());
-  notify("Downloading the latest " NAME_SYM "...");
+  notify("正在下载最新版 " NAME_SYM "…");
   begin_progress(SHELLUI_ROW_UPDATE, true);
 
   const bool downloaded = download_update(url, UPDATE_FILE ".tmp");
@@ -762,7 +762,7 @@ static void *update_thread(void *) {
   end_progress();
 
   if (!downloaded) {
-    notify("The update download failed");
+    notify("更新下载失败");
   } else if (!apply_update(UPDATE_FILE ".tmp", message)) {
     hen_log(INFO, "[Update] %s", message.c_str());
     notify("%s", message.c_str());
@@ -777,12 +777,12 @@ static void *update_thread(void *) {
 bool start_update(const std::string &url, std::string &message) {
   if (!url.empty() && !url.starts_with("http://") &&
       !url.starts_with("https://")) {
-    message = "Expected an http or https link";
+    message = "需要 http 或 https 链接";
     return false;
   }
 
   if (update_running.exchange(true)) {
-    message = "An update is already running";
+    message = "已有更新正在进行";
     return false;
   }
 
@@ -796,13 +796,13 @@ bool start_update(const std::string &url, std::string &message) {
     update_running = false;
     hen_log(ERROR, "[Update] Could not start the update thread: %s",
             sce_error(rc).c_str());
-    message = "Could not start the update thread";
+    message = "无法启动更新线程";
 
     return false;
   }
 
   pthread_detach(thread);
-  message = "Downloading " + update_source;
+  message = "正在下载 " + update_source;
 
   return true;
 }
@@ -856,7 +856,7 @@ static void *update_check_thread(void *) {
 
   if (!config_enabled("debug.auto_update")) {
     remove(UPDATE_FILE ".tmp");
-    notify(NAME_SYM " %s is available. Update it from the toolbox",
+    notify(NAME_SYM " %s 已发布，请前往工具箱更新",
            release_text(latest).c_str());
     return nullptr;
   }
@@ -870,7 +870,7 @@ static void *update_check_thread(void *) {
     return nullptr;
   }
 
-  notify("Updating " NAME_SYM " to %s...", release_text(latest).c_str());
+  notify("正在将 " NAME_SYM " 更新到 %s…", release_text(latest).c_str());
 
   if (!apply_update(UPDATE_FILE ".tmp", message)) {
     hen_log(WARN, "[Update] %s", message.c_str());

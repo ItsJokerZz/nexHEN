@@ -16,5 +16,5 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <setting_list id="id_plugins" title="Plugins" detail="Load plugins into the running game or a system process" icon="plugins"/>
+  <setting_list id="id_plugins" title="插件" detail="将插件加载到正在运行的游戏或系统进程中" icon="plugins"/>
 </toolbox>

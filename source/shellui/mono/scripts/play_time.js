@@ -122,7 +122,7 @@ along with this program; see the file COPYING. If not, see
       return;
 
     var times = g.__nexhenPlayTime || {};
-    var text = id && typeof times[id] === "string" ? times[id] : "None yet";
+    var text = id && typeof times[id] === "string" ? times[id] : "暂无记录";
     var label = first.props.firstLineLabel;
     var value = first.props.firstLineValue;
 
@@ -131,7 +131,7 @@ along with this program; see the file COPYING. If not, see
 
     list.unshift(copy(first, {
       testID: "cnt-info-play-time",
-      firstLineLabel: copy(label, {children: "Play time"}),
+      firstLineLabel: copy(label, {children: "游戏时长"}),
       firstLineValue: copy(value, {children: text})
     }, "nexhen-play-time"));
   }

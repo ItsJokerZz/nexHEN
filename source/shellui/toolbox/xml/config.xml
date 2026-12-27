@@ -16,127 +16,127 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <setting_list id="id_config" title="Configuration" detail="Services, game overlay and system" icon="settings">
-    <setting_list id="id_services" title="Services" detail="Servers that start with {NAME_SYM}" icon="services">
-      <toggle_switch id="id_config_services_binsrv" title="BIN Loader" detail="binldr · port 9090" console="ps4"/>
-      <toggle_switch id="id_config_services_elfldr" title="ELF Loader" detail="elfldr · port 9021"/>
-      <toggle_switch id="id_config_services_ftpsrv" title="FTP Server" detail="ftpsrv · port 2121"/>
-      <toggle_switch id="id_config_services_klogsrv" title="Kernel Log Server" detail="klogsrv · port 3232"/>
-      <toggle_switch id="id_config_services_websrv" title="Web Server" detail="websrv · port 8080"/>
-      <toggle_switch id="id_config_services_shsrv" title="Shell Server" detail="shsrv · port 2323"/>
-      <toggle_switch id="id_config_services_gdbsrv" title="Debug Server" detail="gdbsrv · port 2159"/>
-      <toggle_switch id="id_config_services_rpcsrv" title="Discord RPC Server" detail="rpcsrv · port 8000"/>
+  <setting_list id="id_config" title="配置" detail="服务、游戏叠加层与系统" icon="settings">
+    <setting_list id="id_services" title="服务" detail="随 {NAME_SYM} 启动的服务" icon="services">
+      <toggle_switch id="id_config_services_binsrv" title="BIN 加载器" detail="binldr · 端口 9090" console="ps4"/>
+      <toggle_switch id="id_config_services_elfldr" title="ELF 加载器" detail="elfldr · 端口 9021"/>
+      <toggle_switch id="id_config_services_ftpsrv" title="FTP 服务器" detail="ftpsrv · 端口 2121"/>
+      <toggle_switch id="id_config_services_klogsrv" title="内核日志服务器" detail="klogsrv · 端口 3232"/>
+      <toggle_switch id="id_config_services_websrv" title="Web 服务器" detail="websrv · 端口 8080"/>
+      <toggle_switch id="id_config_services_shsrv" title="Shell 服务器" detail="shsrv · 端口 2323"/>
+      <toggle_switch id="id_config_services_gdbsrv" title="调试服务器" detail="gdbsrv · 端口 2159"/>
+      <toggle_switch id="id_config_services_rpcsrv" title="Discord RPC 服务器" detail="rpcsrv · 端口 8000"/>
     </setting_list>
-    <setting_list id="id_config_overlay" title="Game Overlay" detail="Performance stats drawn over games" icon="overlay">
-      <toggle_switch id="id_config_overlay_enable" title="Show Overlay" detail="Turns the whole overlay on or off"/>
-      <list id="id_config_overlay_position" title="Position" detail="Screen corner the overlay sits in">
-        <list_item id="id_config_overlay_pos_tl" title="Top Left"/>
-        <list_item id="id_config_overlay_pos_tr" title="Top Right"/>
-        <list_item id="id_config_overlay_pos_bl" title="Bottom Left"/>
-        <list_item id="id_config_overlay_pos_br" title="Bottom Right"/>
-        <list_item id="id_config_overlay_pos_tc" title="Top Center"/>
-        <list_item id="id_config_overlay_pos_bc" title="Bottom Center"/>
+    <setting_list id="id_config_overlay" title="游戏内叠加层" detail="在游戏画面上显示性能统计" icon="overlay">
+      <toggle_switch id="id_config_overlay_enable" title="显示叠加层" detail="开启或关闭整个叠加层"/>
+      <list id="id_config_overlay_position" title="位置" detail="叠加层在屏幕上的停靠角落">
+        <list_item id="id_config_overlay_pos_tl" title="左上"/>
+        <list_item id="id_config_overlay_pos_tr" title="右上"/>
+        <list_item id="id_config_overlay_pos_bl" title="左下"/>
+        <list_item id="id_config_overlay_pos_br" title="右下"/>
+        <list_item id="id_config_overlay_pos_tc" title="顶部居中"/>
+        <list_item id="id_config_overlay_pos_bc" title="底部居中"/>
       </list>
-      <setting_list id="id_config_overlay_colors" title="Colors" detail="Red, green and blue for the overlay" icon="colors">
-        <button id="id_color_label_r" title="Label Red" detail="Red channel of the captions" icon="channel"/>
-        <button id="id_color_label_g" title="Label Green" detail="Green channel of the captions" icon="channel"/>
-        <button id="id_color_label_b" title="Label Blue" detail="Blue channel of the captions" icon="channel"/>
-        <button id="id_color_value_r" title="Value Red" detail="Red channel of the readings" icon="channel"/>
-        <button id="id_color_value_g" title="Value Green" detail="Green channel of the readings" icon="channel"/>
-        <button id="id_color_value_b" title="Value Blue" detail="Blue channel of the readings" icon="channel"/>
-        <button id="id_color_bg_r" title="Background Red" detail="Red channel of the panel behind the overlay" icon="channel"/>
-        <button id="id_color_bg_g" title="Background Green" detail="Green channel of the panel behind the overlay" icon="channel"/>
-        <button id="id_color_bg_b" title="Background Blue" detail="Blue channel of the panel behind the overlay" icon="channel"/>
-        <button id="id_color_bg_a" title="Background Opacity" detail="How solid the panel behind the overlay is" icon="opacity"/>
+      <setting_list id="id_config_overlay_colors" title="颜色" detail="叠加层的红、绿、蓝通道" icon="colors">
+        <button id="id_color_label_r" title="标签红色" detail="标签文字的红色分量" icon="channel"/>
+        <button id="id_color_label_g" title="标签绿色" detail="标签文字的绿色分量" icon="channel"/>
+        <button id="id_color_label_b" title="标签蓝色" detail="标签文字的蓝色分量" icon="channel"/>
+        <button id="id_color_value_r" title="数值红色" detail="读数的红色分量" icon="channel"/>
+        <button id="id_color_value_g" title="数值绿色" detail="读数的绿色分量" icon="channel"/>
+        <button id="id_color_value_b" title="数值蓝色" detail="读数的蓝色分量" icon="channel"/>
+        <button id="id_color_bg_r" title="背景红色" detail="叠加层背板的红色分量" icon="channel"/>
+        <button id="id_color_bg_g" title="背景绿色" detail="叠加层背板的绿色分量" icon="channel"/>
+        <button id="id_color_bg_b" title="背景蓝色" detail="叠加层背板的蓝色分量" icon="channel"/>
+        <button id="id_color_bg_a" title="背景不透明度" detail="叠加层背板的实心程度" icon="opacity"/>
       </setting_list>
-      <list id="id_config_overlay_text_size" title="Text Size" detail="How large the overlay text is">
-        <list_item id="id_config_overlay_text_size_small" title="Small"/>
-        <list_item id="id_config_overlay_text_size_medium" title="Medium"/>
-        <list_item id="id_config_overlay_text_size_large" title="Large"/>
+      <list id="id_config_overlay_text_size" title="文字大小" detail="叠加层文字的大小">
+        <list_item id="id_config_overlay_text_size_small" title="小"/>
+        <list_item id="id_config_overlay_text_size_medium" title="中"/>
+        <list_item id="id_config_overlay_text_size_large" title="大"/>
       </list>
-      <link id="id_overlay_order" title="Display Order" detail="Choose which stats come first"/>
-      <toggle_switch id="id_config_overlay_fps" title="FPS" detail="Frame rate of the running game"/>
-      <toggle_switch id="id_config_overlay_frame_time" title="Frame Time" detail="How long each frame takes, in milliseconds"/>
-      <toggle_switch id="id_config_overlay_fps_min" title="Lowest FPS" detail="The lowest frame rate since the game opened"/>
-      <toggle_switch id="id_config_overlay_fps_average" title="Average FPS" detail="The average frame rate since the game opened"/>
-      <toggle_switch id="id_config_overlay_runtime" title="Play Time" detail="How long the running game has been open"/>
-      <toggle_switch id="id_config_overlay_uptime" title="Console Uptime" detail="How long the console has been on"/>
-      <toggle_switch id="id_config_overlay_cpu_freq" title="CPU Frequency" detail="Current CPU clock speed"/>
-      <toggle_switch id="id_config_overlay_cpu_average" title="CPU Usage" detail="How busy the CPU is, averaged across all cores"/>
-      <toggle_switch id="id_config_overlay_threads" title="Thread Count" detail="Threads running on the console"/>
-      <list id="id_config_overlay_ram" title="RAM Usage" detail="System memory in use">
-        <list_item id="id_config_overlay_ram_off" title="Off"/>
-        <list_item id="id_config_overlay_ram_plain" title="Used / Total"/>
-        <list_item id="id_config_overlay_ram_full" title="Used / Total (%)"/>
-        <list_item id="id_config_overlay_ram_share" title="Percentage"/>
-        <list_item id="id_config_overlay_ram_used" title="Used"/>
+      <link id="id_overlay_order" title="显示顺序" detail="选择各项统计的排列顺序"/>
+      <toggle_switch id="id_config_overlay_fps" title="FPS" detail="当前游戏的帧率"/>
+      <toggle_switch id="id_config_overlay_frame_time" title="帧时间" detail="每帧的耗时（毫秒）"/>
+      <toggle_switch id="id_config_overlay_fps_min" title="最低 FPS" detail="游戏启动以来的最低帧率"/>
+      <toggle_switch id="id_config_overlay_fps_average" title="平均 FPS" detail="游戏启动以来的平均帧率"/>
+      <toggle_switch id="id_config_overlay_runtime" title="已运行时长" detail="当前游戏已运行的时间"/>
+      <toggle_switch id="id_config_overlay_uptime" title="主机运行时长" detail="主机已开机的时间"/>
+      <toggle_switch id="id_config_overlay_cpu_freq" title="CPU 频率" detail="当前 CPU 时钟频率"/>
+      <toggle_switch id="id_config_overlay_cpu_average" title="CPU 占用率" detail="所有核心的平均 CPU 占用率"/>
+      <toggle_switch id="id_config_overlay_threads" title="线程数" detail="主机上运行的线程数量"/>
+      <list id="id_config_overlay_ram" title="内存占用" detail="正在使用的系统内存">
+        <list_item id="id_config_overlay_ram_off" title="关闭"/>
+        <list_item id="id_config_overlay_ram_plain" title="已用 / 总计"/>
+        <list_item id="id_config_overlay_ram_full" title="已用 / 总计（%）"/>
+        <list_item id="id_config_overlay_ram_share" title="百分比"/>
+        <list_item id="id_config_overlay_ram_used" title="已用"/>
       </list>
-      <list id="id_config_overlay_vram" title="VRAM Usage" detail="Video memory in use">
-        <list_item id="id_config_overlay_vram_off" title="Off"/>
-        <list_item id="id_config_overlay_vram_plain" title="Used / Total"/>
-        <list_item id="id_config_overlay_vram_full" title="Used / Total (%)"/>
-        <list_item id="id_config_overlay_vram_share" title="Percentage"/>
-        <list_item id="id_config_overlay_vram_used" title="Used"/>
+      <list id="id_config_overlay_vram" title="显存占用" detail="正在使用的显存">
+        <list_item id="id_config_overlay_vram_off" title="关闭"/>
+        <list_item id="id_config_overlay_vram_plain" title="已用 / 总计"/>
+        <list_item id="id_config_overlay_vram_full" title="已用 / 总计（%）"/>
+        <list_item id="id_config_overlay_vram_share" title="百分比"/>
+        <list_item id="id_config_overlay_vram_used" title="已用"/>
       </list>
-      <toggle_switch id="id_config_overlay_ip" title="IP Address" detail="Network address of this console"/>
-      <toggle_switch id="id_config_overlay_fan" title="Fan Speed" detail="Current cooling fan duty cycle"/>
-      <toggle_switch id="id_config_overlay_background" title="Background" detail="Draws a translucent panel behind the overlay"/>
-      <list id="id_config_overlay_temps" title="Temperatures" detail="CPU, SoC or both">
-        <list_item id="id_config_overlay_temps_none" title="None"/>
+      <toggle_switch id="id_config_overlay_ip" title="IP 地址" detail="本机的网络地址"/>
+      <toggle_switch id="id_config_overlay_fan" title="风扇转速" detail="当前散热风扇的转速百分比"/>
+      <toggle_switch id="id_config_overlay_background" title="背景" detail="在叠加层后方绘制半透明背板"/>
+      <list id="id_config_overlay_temps" title="温度" detail="显示 CPU、SoC 或两者的温度">
+        <list_item id="id_config_overlay_temps_none" title="无"/>
         <list_item id="id_config_overlay_temps_cpu" title="CPU"/>
         <list_item id="id_config_overlay_temps_soc" title="SoC"/>
-        <list_item id="id_config_overlay_temps_all" title="Both"/>
+        <list_item id="id_config_overlay_temps_all" title="两者"/>
       </list>
-      <toggle_switch id="id_config_overlay_fahrenheit" title="Use Fahrenheit" detail="Shows temperatures in °F"/>
+      <toggle_switch id="id_config_overlay_fahrenheit" title="使用华氏度" detail="以 °F 显示温度"/>
     </setting_list>
-    <setting_list id="id_system" title="System" detail="Fan, drives, disc and home screen" icon="system">
-      <button id="id_config_fan_target" title="Fan Target" detail="Temperature the fan works to hold" icon="thermometer"/>
-      <button id="id_config_fan_reset" title="Reset Fan Target" detail="Restores the stock temperature target" icon="reset"/>
-      <toggle_switch id="id_config_home_screen_dev_panel" title="Console Info Overlay" detail="Shows console information on the home screen" icon="panel"/>
-      <toggle_switch id="id_config_mounts_external" title="Mount USB and External Drives" detail="Makes connected drives available to apps" icon="usb"/>
-      <toggle_switch id="id_config_home_screen_show_title_ids" title="Show Title IDs on Home Screen" detail="Shows the title ID on each game tile" icon="title_ids"/>
-      <toggle_switch id="id_config_home_screen_hide_psn_tiles" title="Hide PSN Tiles on Home Screen" detail="Hides What's New, PlayStation Store, Live from PlayStation and other PSN items" icon="title_ids" console="ps4"/>
-      <toggle_switch id="id_config_home_screen_hide_psn_tiles" title="Hide PSN Tiles on Home Screen" detail="Hides PlayStation Plus, PlayStation Store, Welcome, Discover and Live TV" icon="title_ids" console="ps5"/>
-      <toggle_switch id="id_config_disc_close_player" title="Close Disc Player on Load" detail="Closes the disc player once {NAME} has loaded from it" icon="disc"/>
-      <toggle_switch id="id_config_disc_eject" title="Eject Disc on Load" detail="Ejects the disc {NAME} was loaded from" icon="eject"/>
-      <toggle_switch id="id_config_video_120hz" title="120Hz for PS4 Games" detail="Asks the display for 120Hz when a PS4 game starts" icon="overlay" console="ps5"/>
-      <toggle_switch id="id_config_memory_ps4_games" title="Extra Memory for PS4 Games" detail="Gives PS4 games all the memory the console allows when they start" icon="system" console="ps5"/>
-      <toggle_switch id="id_config_power_skip_rest" title="Turn Off Instead of Rest Mode" detail="Turns the console off whenever it would go into rest mode" icon="system"/>
-      <button id="id_remote_play" title="Remote Play" detail="Pair a phone, PC or handheld with this console" icon="remote_play"/>
-      <list id="id_config_debug_menu" title="Debug Menu" detail="How much of the console's own debug menu is offered">
-        <list_item id="id_config_debug_menu_off" title="Off"/>
-        <list_item id="id_config_debug_menu_mini" title="Mini Menu"/>
-        <list_item id="id_config_debug_menu_full" title="Full Menu"/>
+    <setting_list id="id_system" title="系统" detail="风扇、驱动器、光盘与主屏幕" icon="system">
+      <button id="id_config_fan_target" title="风扇目标温度" detail="风扇维持的目标温度" icon="thermometer"/>
+      <button id="id_config_fan_reset" title="重置风扇目标温度" detail="恢复出厂默认的目标温度" icon="reset"/>
+      <toggle_switch id="id_config_home_screen_dev_panel" title="主机信息叠加层" detail="在主屏幕显示主机信息" icon="panel"/>
+      <toggle_switch id="id_config_mounts_external" title="挂载 USB 和扩展存储设备" detail="让应用可以访问已连接的存储设备" icon="usb"/>
+      <toggle_switch id="id_config_home_screen_show_title_ids" title="在主屏幕显示 Title ID" detail="在每个游戏图标上显示 Title ID" icon="title_ids"/>
+      <toggle_switch id="id_config_home_screen_hide_psn_tiles" title="在主屏幕隐藏 PSN 磁贴" detail="隐藏“最新资讯”、PlayStation Store、“Live from PlayStation”及其他 PSN 内容" icon="title_ids" console="ps4"/>
+      <toggle_switch id="id_config_home_screen_hide_psn_tiles" title="在主屏幕隐藏 PSN 磁贴" detail="隐藏 PlayStation Plus、PlayStation Store、欢迎、探索和 Live TV" icon="title_ids" console="ps5"/>
+      <toggle_switch id="id_config_disc_close_player" title="加载后关闭光盘播放器" detail="从光盘播放器加载 {NAME} 后将其关闭" icon="disc"/>
+      <toggle_switch id="id_config_disc_eject" title="加载后弹出光盘" detail="弹出用于加载 {NAME} 的光盘" icon="eject"/>
+      <toggle_switch id="id_config_video_120hz" title="为 PS4 游戏启用 120Hz" detail="PS4 游戏启动时向显示器请求 120Hz 模式" icon="overlay" console="ps5"/>
+      <toggle_switch id="id_config_memory_ps4_games" title="为 PS4 游戏提供额外内存" detail="启动 PS4 游戏时提供主机允许的全部内存" icon="system" console="ps5"/>
+      <toggle_switch id="id_config_power_skip_rest" title="以关机代替休息模式" detail="本应进入休息模式时改为关闭主机" icon="system"/>
+      <button id="id_remote_play" title="Remote Play 远程游玩" detail="将手机、PC 或掌上设备与此主机配对" icon="remote_play"/>
+      <list id="id_config_debug_menu" title="调试菜单" detail="选择开放多少主机自带的调试菜单功能">
+        <list_item id="id_config_debug_menu_off" title="关闭"/>
+        <list_item id="id_config_debug_menu_mini" title="精简菜单"/>
+        <list_item id="id_config_debug_menu_full" title="完整菜单"/>
       </list>
     </setting_list>
-    <setting_list id="id_datetime" title="Date and Time" detail="Set the clock from the network or to a fixed date" icon="clock">
-      <button id="id_datetime_update" title="Update Date and Time" detail="Sets the console clock now from the chosen source"/>
-      <list id="id_config_datetime_source" title="Update Source" detail="Where the date and time come from">
+    <setting_list id="id_datetime" title="日期和时间" detail="通过网络或固定日期设置时钟" icon="clock">
+      <button id="id_datetime_update" title="更新日期和时间" detail="立即从所选来源同步主机时钟"/>
+      <list id="id_config_datetime_source" title="时间来源" detail="日期和时间的来源">
         <list_item id="id_config_datetime_source_net" title="Google (time.google.com)"/>
-        <list_item id="id_config_datetime_source_fake" title="Fake Date ({CLOCK_FAKE})"/>
+        <list_item id="id_config_datetime_source_fake" title="模拟日期（{CLOCK_FAKE}）"/>
         <list_item id="id_config_datetime_source_pool" title="NTP Pool (pool.ntp.org)"/>
         <list_item id="id_config_datetime_source_cloudflare" title="Cloudflare (time.cloudflare.com)"/>
-        <list_item id="id_config_datetime_source_alibaba" title="Alibaba (ntp.aliyun.com)"/>
+        <list_item id="id_config_datetime_source_alibaba" title="阿里云（ntp.aliyun.com）"/>
       </list>
-      <list id="id_config_datetime_auto" title="Update at Startup" detail="Sets the clock every time {NAME} loads">
-        <list_item id="id_config_datetime_auto_off" title="Off"/>
-        <list_item id="id_config_datetime_auto_on" title="On"/>
+      <list id="id_config_datetime_auto" title="启动时更新" detail="每次加载 {NAME} 时同步时钟">
+        <list_item id="id_config_datetime_auto_off" title="关闭"/>
+        <list_item id="id_config_datetime_auto_on" title="开启"/>
       </list>
     </setting_list>
-    <setting_list id="id_shortcuts" title="Controller Shortcuts" detail="Open the toolbox or cheats from anywhere" icon="buttons">
-      <list id="id_config_shortcuts_toolbox" title="Open Toolbox" detail="Opens the toolbox, even while a game is running">
-        <list_item id="id_config_shortcuts_toolbox_off" title="Off"/>
-        <list_item id="id_config_shortcuts_toolbox_hold" title="Hold {SHARE}"/>
-        <list_item id="id_config_shortcuts_toolbox_tap" title="Tap {SHARE}"/>
-        <list_item id="id_config_shortcuts_toolbox_double" title="Double-tap {SHARE}" console="ps4"/>
-        <list_item id="id_config_shortcuts_toolbox_ps" title="Double-press PS" console="ps4"/>
+    <setting_list id="id_shortcuts" title="手柄快捷键" detail="随时随地打开工具箱或金手指" icon="buttons">
+      <list id="id_config_shortcuts_toolbox" title="打开工具箱" detail="即使游戏正在运行也能打开工具箱">
+        <list_item id="id_config_shortcuts_toolbox_off" title="关闭"/>
+        <list_item id="id_config_shortcuts_toolbox_hold" title="按住 {SHARE}"/>
+        <list_item id="id_config_shortcuts_toolbox_tap" title="轻按 {SHARE}"/>
+        <list_item id="id_config_shortcuts_toolbox_double" title="双击 {SHARE}" console="ps4"/>
+        <list_item id="id_config_shortcuts_toolbox_ps" title="双击 PS 键" console="ps4"/>
       </list>
-      <list id="id_config_shortcuts_cheats" title="Open Cheats &amp; Patches" detail="Opens cheats and patches for the running game">
-        <list_item id="id_config_shortcuts_cheats_off" title="Off"/>
-        <list_item id="id_config_shortcuts_cheats_hold" title="Hold {SHARE}"/>
-        <list_item id="id_config_shortcuts_cheats_tap" title="Tap {SHARE}"/>
-        <list_item id="id_config_shortcuts_cheats_double" title="Double-tap {SHARE}" console="ps4"/>
-        <list_item id="id_config_shortcuts_cheats_ps" title="Double-press PS" console="ps4"/>
+      <list id="id_config_shortcuts_cheats" title="打开金手指与补丁" detail="打开当前游戏的金手指与补丁">
+        <list_item id="id_config_shortcuts_cheats_off" title="关闭"/>
+        <list_item id="id_config_shortcuts_cheats_hold" title="按住 {SHARE}"/>
+        <list_item id="id_config_shortcuts_cheats_tap" title="轻按 {SHARE}"/>
+        <list_item id="id_config_shortcuts_cheats_double" title="双击 {SHARE}" console="ps4"/>
+        <list_item id="id_config_shortcuts_cheats_ps" title="双击 PS 键" console="ps4"/>
       </list>
     </setting_list>
   </setting_list>

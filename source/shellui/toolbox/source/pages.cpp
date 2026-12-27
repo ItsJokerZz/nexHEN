@@ -652,14 +652,14 @@ void sync_footer_hints() {
   const bool tabs = cheats && cheat_tab_count() > 1;
 
   set_scene_hint(scene.get(), "Square",
-                 queue_target(id).empty() ? nullptr : "Remove");
+                 queue_target(id).empty() ? nullptr : "移除");
   set_scene_hint(scene.get(), "L1",
-                 tabs     ? "Previous File"
-                 : wanted ? "Move Up"
+                 tabs     ? "上一个文件"
+                 : wanted ? "上移"
                           : nullptr);
   set_scene_hint(scene.get(), "R1",
-                 tabs     ? "Next File"
-                 : wanted ? "Move Down"
+                 tabs     ? "下一个文件"
+                 : wanted ? "下移"
                           : nullptr);
 }
 

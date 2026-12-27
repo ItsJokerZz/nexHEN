@@ -29,8 +29,7 @@ along with this program; see the file COPYING. If not, see
 
 static std::string folder_games(const std::vector<std::string> &titles) {
   constexpr size_t kShown = 4;
-  std::string text =
-      std::to_string(titles.size()) + (titles.size() == 1 ? " game" : " games");
+  std::string text = std::to_string(titles.size()) + " 个游戏";
 
   for (size_t i = 0; i < titles.size() && i < kShown; i++)
     text += (i ? ", " : " · ") + titles[i];
@@ -43,11 +42,11 @@ static std::string folder_games(const std::vector<std::string> &titles) {
 
 std::string folder_pick_xml() {
   XMLDocument doc;
-  XMLElement *list = begin_settings_doc(doc, "id_folder_pick", "Add to Folder");
+  XMLElement *list = begin_settings_doc(doc, "id_folder_pick", "添加到文件夹");
   std::vector<FolderSummary> folders = folder_list();
 
   add_row(doc, list, "button", std::string(kFolderPickPrefix) + "new",
-          "Add to New Folder", "", "folder_add");
+          "添加到新文件夹", "", "folder_add");
 
   bool any = false;
 
@@ -55,7 +54,7 @@ std::string folder_pick_xml() {
     any = any || folder_matches_pick(folder);
 
   if (any)
-    add_label(doc, list, "id_folder_existing", "Add to Existing Folder");
+    add_label(doc, list, "id_folder_existing", "添加到现有文件夹");
 
   for (size_t i = 0; i < folders.size(); i++) {
     if (!folder_matches_pick(folders[i]))
@@ -95,17 +94,17 @@ std::string folder_sort_xml() {
   FolderDraftView draft = folder_draft();
   XMLElement *list =
       begin_settings_doc(doc, kFolderSortPage,
-                         draft.edit ? "Edit Folder" : "Add to Existing Folder");
+                         draft.edit ? "编辑文件夹" : "添加到现有文件夹");
 
   if (!draft.active) {
     add_label(doc, list, "id_folder_draft_none",
-              "Choose the game again with Add to Folder in its Options menu.");
+              "请再次在游戏的选项菜单中选择“添加到文件夹”。");
     return print_settings_doc(doc);
   }
 
   for (size_t i = 0; i < draft.titles.size(); i++) {
     const std::string &title = draft.titles[i];
-    std::string second = title + (title == draft.added ? " · New" : "");
+    std::string second = title + (title == draft.added ? " · 新建" : "");
     XMLElement *row =
         add_row(doc, list, "button", kFolderSlotPrefix + std::to_string(i),
                 title_name(title), second, nullptr);

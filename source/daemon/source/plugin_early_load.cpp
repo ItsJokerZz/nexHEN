@@ -1323,9 +1323,9 @@ static void early_load(const process_info &game) {
             game.tid.c_str());
 
     if (patching)
-      notify("Could not apply patches to %s", game.tid.c_str());
+      notify("无法为 %s 应用补丁", game.tid.c_str());
     else
-      notify("Could not turn on 120Hz for %s", game.tid.c_str());
+      notify("无法为 %s 启用 120Hz", game.tid.c_str());
   }
 
   bool ready = false;

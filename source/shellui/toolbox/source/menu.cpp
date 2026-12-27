@@ -87,9 +87,9 @@ std::string fan_reset_text() {
 #endif
 
   if (stock >= FAN_TARGET_MIN && stock <= FAN_TARGET_MAX)
-    return "Back to the stock " + std::to_string(stock) + " °C";
+    return "恢复出厂默认 " + std::to_string(stock) + " °C";
 
-  return "The stock target is not known yet";
+  return "尚未获取出厂默认温度";
 }
 
 std::string item_detail(const ToolboxItem &item) {
@@ -103,7 +103,7 @@ std::string item_detail(const ToolboxItem &item) {
     return text;
 
   if (is_toolbox_placeholder(item.id))
-    return std::string("Placeholder - ") + item.detail;
+    return std::string("占位项 - ") + item.detail;
 #endif
 
   return item.detail;
@@ -142,13 +142,13 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
 #ifdef __PROSPERO__
   if (gated) {
     element->SetAttribute("confirm", kDebugNoticeText);
-    element->SetAttribute("confirm_phrase", "OK");
+    element->SetAttribute("confirm_phrase", "确定");
   }
 #endif
 
   if (!strcmp(item.id, "id_dl_all_cheats"))
-    set_confirm(element, "Download every cheat? This can take a while, and "
-                         "it keeps going in the background.");
+    set_confirm(element, "要下载全部金手指吗？这可能需要一段时间，"
+                         "下载会在后台继续进行。");
 
   if (!strcmp(item.type, "list_item"))
     element->SetAttribute("value", list_value++);

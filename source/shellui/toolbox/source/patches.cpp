@@ -102,8 +102,8 @@ void append_patches(XMLDocument &doc, XMLElement *list) {
 
   if (tid.empty()) {
     add_label(doc, list, "id_patches_empty",
-              "Start a game, or open Cheats & Patches from a game's options "
-              "menu, to choose its patches.",
+              "请先启动游戏，或从游戏的选项菜单打开“金手指与补丁”"
+              "来选择补丁。",
               true);
     return;
   }
@@ -112,17 +112,17 @@ void append_patches(XMLDocument &doc, XMLElement *list) {
 
   if (patches.tid != tid) {
     add_label(doc, list, "id_patches_empty",
-              "Loading the patches for " + tid + "...", true);
+              "正在加载 " + tid + " 的补丁...", true);
     return;
   }
 
   patch_shown_tid = tid;
 
   const std::string version =
-      patches.version.empty() ? "" : " version " + patches.version;
+      patches.version.empty() ? "" : " 版本 " + patches.version;
   if (!patches.rows.empty())
     add_label(doc, list, "id_patches_note",
-              "Patches for " + tid + version + " apply when the game starts.",
+              "适用于 " + tid + version + " 的补丁将在游戏启动时生效。",
               true);
 
   for (const PatchRow &row : patches.rows) {
@@ -142,14 +142,14 @@ void append_patches(XMLDocument &doc, XMLElement *list) {
   }
 
   if (patches.rows.empty()) {
-    std::string text = "No patches for " + tid + version + ".";
+    std::string text = "没有适用于 " + tid + version + " 的补丁。";
 
     if (patches.others)
-      text += " " + std::to_string(patches.others) +
-              " patch(es) are for other game versions.";
+      text += " 另有 " + std::to_string(patches.others) +
+              " 个补丁适用于其他游戏版本。";
 
     add_label(doc, list, "id_patches_empty",
-              text + " Use Download Patches below to fetch them.", true);
+              text + " 请使用下方的“下载补丁”获取。", true);
   }
 }
 

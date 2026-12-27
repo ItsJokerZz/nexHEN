@@ -37,12 +37,11 @@ along with this program; see the file COPYING. If not, see
 
 void show_remote_play(MonoObject *scene, MonoObject *) {
   show_message_dialog(
-      scene, "Remote Play",
-      "Remote Play is unlocked each time " NAME " loads.\n\nTo pair a "
-      "device, open Settings > Remote Play Connection Settings > Add Device "
-      "and enter the code shown there in your Remote Play app. The user's "
-      "account has to be activated first.",
-      "OK");
+      scene, "Remote Play 远程游玩",
+      "Remote Play 会在每次加载 " NAME " 时解锁。\n\n要配对设备，请打开"
+      "“设置 > 远程游玩连接设置 > 添加设备”，然后在 Remote Play 应用中"
+      "输入此处显示的配对码。请先激活当前用户的账号。",
+      "确定");
 }
 
 #endif
@@ -214,7 +213,7 @@ void *confirm_thread(void *) {
     }
 
     if (state == kPaired) {
-      notify("Remote Play device paired");
+      notify("Remote Play 设备配对成功");
       break;
     }
 
@@ -247,8 +246,8 @@ void show_remote_play(MonoObject *, MonoObject *element) {
   const RemotePlayApi *api = remote_play_api();
 
   if (!api) {
-    report(element, "Not available on this firmware",
-           "Remote Play pairing is not available on this firmware");
+    report(element, "此固件不可用",
+           "此固件不支持 Remote Play 配对");
     return;
   }
 
@@ -256,8 +255,8 @@ void show_remote_play(MonoObject *, MonoObject *element) {
 
   if (!account) {
     hen_log(WARN, "[RemotePlay] The foreground user has no activated account");
-    report(element, "This user's account is not activated",
-           "Remote Play needs an activated account for this user");
+    report(element, "此用户的账号尚未激活",
+           "Remote Play 需要先激活此用户的账号");
     return;
   }
 
@@ -279,16 +278,16 @@ void show_remote_play(MonoObject *, MonoObject *element) {
   if (result) {
     hen_log(ERROR, "[RemotePlay] The pairing code request returned %s",
             sce_error(result).c_str());
-    report(element, "The console would not give a pairing code",
-           "The console would not give a Remote Play pairing code");
+    report(element, "主机未能生成配对码",
+           "主机未能生成 Remote Play 配对码");
     return;
   }
 
   char row[160], toast[160];
 
-  snprintf(row, sizeof(row), "Code %04u %04u   Account ID %s", pin / 10000,
+  snprintf(row, sizeof(row), "配对码 %04u %04u   账号 ID %s", pin / 10000,
            pin % 10000, base64(account).c_str());
-  snprintf(toast, sizeof(toast), "Remote Play code %04u %04u", pin / 10000,
+  snprintf(toast, sizeof(toast), "Remote Play 配对码 %04u %04u", pin / 10000,
            pin % 10000);
 
   report(element, row, toast);

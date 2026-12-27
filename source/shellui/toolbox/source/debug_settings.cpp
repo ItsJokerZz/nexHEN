@@ -79,7 +79,7 @@ bool debug_settings_pressed(MonoObject *scene) {
   }
 
   MonoObject *dialog =
-      show_message_dialog(scene, "Debug Settings", kDebugNoticeText, "OK");
+      show_message_dialog(scene, "调试设置", kDebugNoticeText, "确定");
 
   if (!dialog) {
     save_number_setting(SHELLUI_NUMBER_DEBUG_WARNED, 1);

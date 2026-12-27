@@ -446,17 +446,17 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     int32_t source = (int32_t)number_setting(SHELLUI_NUMBER_CHEAT_SOURCE);
 
     if (!ipc_send(ACTION, {(int32_t)ACTION_CHEAT_DOWNLOAD, source}))
-      notify("The cheat download could not start");
+      notify("无法开始下载金手指");
   } else if (id == "id_dl_all_cheats") {
     int32_t source = (int32_t)number_setting(SHELLUI_NUMBER_CHEAT_SOURCE);
 
     if (!ipc_send(ACTION, {(int32_t)ACTION_CHEAT_DOWNLOAD_ALL, source}))
-      notify("The cheat download could not start");
+      notify("无法开始下载金手指");
   } else if (id == "id_dl_patches") {
     int32_t source = (int32_t)number_setting(SHELLUI_NUMBER_PATCH_SOURCE);
 
     if (!ipc_send(ACTION, {(int32_t)ACTION_PATCH_DOWNLOAD, source}))
-      notify("The patch download could not start");
+      notify("无法开始下载补丁");
   } else if (id.starts_with(kPatchPrefix)) {
     const std::string request = patch_request(id);
     const bool on = value == "1";
@@ -465,7 +465,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
         !ipc_send(ACTION,
                   {(int32_t)(on ? ACTION_PATCH_ENABLE : ACTION_PATCH_DISABLE),
                    request})) {
-      notify("That patch could not be changed");
+      notify("无法更改该补丁");
     } else {
       std::erase(patch_enabled_ids, id);
 
@@ -484,10 +484,10 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     int32_t index = atoi(id.c_str() + strlen(kCheatPrefix));
 
     if (!ipc_send(ACTION, {(int32_t)ACTION_CHEAT_TOGGLE, index}))
-      notify("That cheat could not be applied");
+      notify("无法应用该金手指");
   } else if (id == "id_close_app") {
     if (!ipc_send(EXIT_APP, {}))
-      notify("There is no running app to close");
+      notify("当前没有可关闭的运行中应用");
   } else if (id == "id_restart_shellui") {
     ipc_send(ACTION, {(int32_t)ACTION_RESTART_SHELLUI});
   } else if (id == "id_restart_daemon") {
@@ -498,10 +498,10 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     int stock = config_integer("fan.stock", 0);
 
     if (stock < FAN_TARGET_MIN || stock > FAN_TARGET_MAX) {
-      notify("The stock fan target is not known yet");
+      notify("尚未获取出厂默认风扇目标温度");
     } else {
       ipc_send(SET_SETTING, {"fan.target", (int32_t)stock});
-      notify("Fan target reset to %d C", stock);
+      notify("风扇目标温度已重置为 %d °C", stock);
     }
   } else if (int number = number_setting_index(id); number >= 0) {
     save_number_setting(number, list_choice(value));
@@ -543,7 +543,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
   } else if (id == "id_dump_rnps") {
     if (!ipc_send(ACTION, {(int32_t)ACTION_LAUNCH_PAYLOAD, RNPS_DUMPER_FILE,
                            ASSETS_DIR RNPS_DUMPER_FILE}))
-      notify("The bundle dumper could not be started");
+      notify("无法启动资源包转储工具");
   } else if (id == "id_config_video_120hz") {
     ipc_send(SET_SETTING, {"video.120hz"});
   } else if (id == "id_config_memory_ps4_games") {
@@ -616,7 +616,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
               int pid = app_pid();
 
               if (pid <= 0) {
-                notify("Please launch an application first!");
+                notify("请先启动一个应用！");
                 return OnPress_orig(Instance, element, e);
               }
 
@@ -626,7 +626,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
               const plugin_binding *binding = plugin_for(bindings, entry.file);
 
               if (enable && !plugin_allows(binding, running)) {
-                notify("%s is only for %s", entry.file.c_str(),
+                notify("%s 仅适用于 %s", entry.file.c_str(),
                        plugin_titles(binding).c_str());
                 return OnPress_orig(Instance, element, e);
               }

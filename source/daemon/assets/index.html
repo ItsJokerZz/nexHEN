@@ -17,11 +17,11 @@ along with this program; see the file COPYING. If not, see
 -->
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PKG queue</title>
+<title>软件包安装队列</title>
 <style>
 body{margin:0;padding:40px 20px;background:#15171b;color:#e8eaee;
   font:15px/1.5 system-ui,sans-serif}
@@ -58,23 +58,23 @@ li:first-child{border-top:0}
 <body>
 <main>
 
-<h1>PKG queue</h1>
+<h1>软件包安装队列</h1>
 
 <div class="row">
-  <input type="text" id="entry" placeholder="URL, or a path on this console"
-    aria-label="Package URL or path on this console" maxlength="1023"
+  <input type="text" id="entry" placeholder="URL，或此主机上的路径"
+    aria-label="软件包的 URL 或此主机上的路径" maxlength="1023"
     autocomplete="off" spellcheck="false">
-  <button id="add">Add</button>
+  <button id="add">添加</button>
 </div>
 
-<div id="drop" role="button" tabindex="0">Drop a .pkg file, or click to pick one</div>
+<div id="drop" role="button" tabindex="0">将 .pkg 文件拖放到这里，或点击选择文件</div>
 <input type="file" id="file" accept=".pkg" multiple hidden>
 
-<label class="opt"><input type="checkbox" id="del"> Delete uploaded .pkg after install (the console may still need it to resume)</label>
+<label class="opt"><input type="checkbox" id="del"> 安装完成后删除上传的 .pkg（主机恢复安装时可能仍需要该文件）</label>
 
 <p id="result" class="note" role="status"></p>
-<ul id="list" aria-label="Package queue"><li class="empty">Loading queue…</li></ul>
-<button id="clear" hidden>Clear finished</button>
+<ul id="list" aria-label="软件包队列"><li class="empty">正在加载队列…</li></ul>
+<button id="clear" hidden>清除已结束项</button>
 
 </main>
 <script>
@@ -96,7 +96,7 @@ async function call(path, body) {
   const response = await fetch(path, body === undefined
     ? { cache: 'no-store' } : { method: 'POST', body, cache: 'no-store' });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Request failed');
+  if (!response.ok) throw new Error(data.error || '请求失败');
   return data;
 }
 
@@ -106,12 +106,12 @@ function speed(item) {
 
 function subtitle(item) {
   if (item.state === 'uploading')
-    return 'Uploading ' + size(item.sent) + ' / ' + size(item.size) + speed(item);
-  if (item.state === 'installing') return 'Installing ' + (Number(item.pct) || 0).toFixed(0) + '%' + speed(item);
-  if (item.state === 'paused') return item.msg || 'Paused';
-  if (item.state === 'error') return item.msg || 'Failed';
-  if (item.state === 'done') return item.msg || 'Installed';
-  return 'Waiting';
+    return '正在上传 ' + size(item.sent) + ' / ' + size(item.size) + speed(item);
+  if (item.state === 'installing') return '正在安装 ' + (Number(item.pct) || 0).toFixed(0) + '%' + speed(item);
+  if (item.state === 'paused') return item.msg || '已暂停';
+  if (item.state === 'error') return item.msg || '失败';
+  if (item.state === 'done') return item.msg || '已安装';
+  return '等待中';
 }
 
 function percent(item) {
@@ -123,10 +123,10 @@ function percent(item) {
 
 function actions(item) {
   const list = [];
-  if (item.state === 'installing' || item.state === 'waiting') list.push(['pause', 'Pause']);
-  if (item.state === 'paused') list.push(['resume', 'Resume']);
-  if (item.state === 'error') list.push(['retry', 'Retry']);
-  if (item.state !== 'done') list.push(['cancel', 'Stop']);
+  if (item.state === 'installing' || item.state === 'waiting') list.push(['pause', '暂停']);
+  if (item.state === 'paused') list.push(['resume', '继续']);
+  if (item.state === 'error') list.push(['retry', '重试']);
+  if (item.state !== 'done') list.push(['cancel', '停止']);
   return list;
 }
 
@@ -157,7 +157,7 @@ function draw(data) {
     const remove = document.createElement('button');
     remove.className = 'x';
     remove.textContent = '×';
-    remove.title = 'Remove from the queue';
+    remove.title = '从队列中移除';
     remove.dataset.act = 'remove';
     remove.dataset.id = item.id;
     const bar = document.createElement('span');
@@ -169,7 +169,7 @@ function draw(data) {
   if (!items.length) {
     const empty = document.createElement('li');
     empty.className = 'empty';
-    empty.textContent = 'Nothing queued.';
+    empty.textContent = '队列为空。';
     rows.append(empty);
   }
   $('#list').replaceChildren(rows);
@@ -193,10 +193,10 @@ function uploadOne(file) {
       let data = {};
       try { data = JSON.parse(request.responseText); } catch (error) {}
       if (request.status < 300 && data.items) draw(data);
-      resolve(request.status < 300 ? '' : data.error || 'Upload rejected');
+      resolve(request.status < 300 ? '' : data.error || '上传被拒绝');
     };
     request.onerror = request.onabort = () =>
-      resolve('the connection closed before the console answered');
+      resolve('主机响应前连接已关闭');
     request.send(file);
   });
 }
@@ -204,9 +204,9 @@ function uploadOne(file) {
 let uploading = false;
 
 async function upload(files) {
-  if (uploading) return say('An upload is already running; wait for it to finish.', true);
+  if (uploading) return say('已有上传任务正在进行，请等待其完成。', true);
   const packages = [...files].filter(file => /\.pkg$/i.test(file.name));
-  if (!packages.length) return say('Only .pkg files can be installed.', true);
+  if (!packages.length) return say('只能安装 .pkg 文件。', true);
   uploading = true;
   $('#drop').classList.add('busy');
   say('');

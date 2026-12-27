@@ -16,17 +16,17 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <setting_list id="id_cheats" title="Cheats &amp; Patches" detail="Cheats and patches for your games, and their downloads" icon="cheats">
-    <setting_list id="id_patches" title="Patches" detail="Game patches that apply when the game starts" icon="cheats">
-      <button id="id_dl_patches" title="Download Patches" detail="Gets the latest game patches" icon="download"/>
-      <list id="id_config_patches_source" title="Patch Source" detail="Where patch downloads come from">
+  <setting_list id="id_cheats" title="金手指与补丁" detail="管理游戏金手指与补丁并下载" icon="cheats">
+    <setting_list id="id_patches" title="补丁" detail="游戏启动时生效的补丁" icon="cheats">
+      <button id="id_dl_patches" title="下载补丁" detail="获取最新的游戏补丁" icon="download"/>
+      <list id="id_config_patches_source" title="补丁来源" detail="补丁下载的来源">
         <list_item id="id_config_patches_source_illusionyy" title="illusionyy"/>
         <list_item id="id_config_patches_source_shadps4" title="shadPS4"/>
       </list>
     </setting_list>
-    <button id="id_dl_cheats" title="Download Cheats" detail="Gets the latest cheats for the running game" icon="download" when="game"/>
-    <button id="id_dl_all_cheats" title="Download All Cheats" detail="Gets the cheats for every game" icon="download_all" when="no_game"/>
-    <list id="id_config_cheats_source" title="Cheat Source" detail="Where cheat downloads come from">
+    <button id="id_dl_cheats" title="下载金手指" detail="获取当前游戏的最新金手指" icon="download" when="game"/>
+    <button id="id_dl_all_cheats" title="下载全部金手指" detail="获取所有游戏的金手指" icon="download_all" when="no_game"/>
+    <list id="id_config_cheats_source" title="金手指来源" detail="金手指下载的来源">
       <list_item id="id_config_cheats_source_etahen" title="etaHEN"/>
       <list_item id="id_config_cheats_source_goldhen" title="GoldHEN"/>
       <list_item id="id_config_cheats_source_onionhen" title="OnionHEN"/>

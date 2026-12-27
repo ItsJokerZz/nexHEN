@@ -99,18 +99,18 @@ bool any_row_shown(MonoObject *manager, const std::vector<std::string> &ids) {
 std::string download_text(int kind, uint64_t done, uint64_t total,
                           uint64_t rate, int64_t permille) {
   const std::string files =
-      std::to_string(done) + " / " + std::to_string(total) + " files";
+      std::to_string(done) + " / " + std::to_string(total) + " 个文件";
   std::string text;
 
   if (kind == PROGRESS_UNPACK)
-    text = "Unpacking… " + files;
+    text = "正在解压… " + files;
   else if (!done)
-    return "Downloading…";
+    return "正在下载…";
   else if (kind == PROGRESS_BYTES)
-    text = "Downloading… " + human_size(done) +
+    text = "正在下载… " + human_size(done) +
            (total ? " / " + human_size(total) : "");
   else
-    text = "Downloading… " + files;
+    text = "正在下载… " + files;
 
   std::string detail;
 

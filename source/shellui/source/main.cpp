@@ -242,8 +242,8 @@ int main() {
             sce_error(result).c_str());
 
   if (!path_exists(WELCOME_MARKER)) {
-    const int sent = notify("Welcome to " NAME_SYM NOTIFY_ACTION
-                            "Open The Toolbox" NOTIFY_ACTION "%s",
+    const int sent = notify("欢迎使用 " NAME_SYM NOTIFY_ACTION
+                            "打开工具箱" NOTIFY_ACTION "%s",
                             debug_settings_boot_uri());
 
     if (sent)

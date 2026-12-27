@@ -112,8 +112,8 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
 
   if (files.size() > 1)
     add_label(doc, list, "id_cheats_tab",
-              files[tab] + "  \xC2\xB7  " + std::to_string(tab + 1) + " of " +
-                  std::to_string(files.size()),
+              files[tab] + "  \xC2\xB7  文件 " + std::to_string(tab + 1) +
+                  " / " + std::to_string(files.size()),
               true);
 
   for (const CheatRow &row : rows) {
@@ -138,8 +138,7 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
 
   if (!count && running)
     add_label(doc, list, "id_cheats_empty",
-              "No cheats cached for this game. Use Download Cheats below to "
-              "fetch them.",
+              "此游戏尚未缓存金手指，请使用下方的“下载金手指”获取。",
               true);
 }
 
@@ -160,8 +159,8 @@ bool step_cheat_tab(int direction) {
 std::string cheat_page_title() {
   std::string tid = patch_target();
 
-  return tid.empty() ? std::string("Cheats & Patches")
-                     : "Plugins, Cheats & Patches - " + tid;
+  return tid.empty() ? std::string("金手指与补丁")
+                     : "插件、金手指与补丁 - " + tid;
 }
 
 #ifdef __ORBIS__
