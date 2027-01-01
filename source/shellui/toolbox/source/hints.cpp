@@ -163,6 +163,10 @@ void spawn_hint_strip(MonoObject *page) {
   static const HintItem right[] = {{kGuideL1, "Move Up"},
                                    {kGuideR1, "Move Down"}};
 
+  static const HintItem startup[] = {{kGuideSquare, "Add/Remove Delay"},
+                                     {kGuideL1, "Move Up"},
+                                     {kGuideR1, "Move Down"}};
+
   static const HintItem confirm[] = {{kGuideEnter, "Confirm"},
                                      {kGuideBack, "Back"}};
 
@@ -181,7 +185,10 @@ void spawn_hint_strip(MonoObject *page) {
   const HintItem *shoulder = nullptr;
   size_t shoulder_count = ARRAY_COUNT(right);
 
-  if (open_page == "auto_payloads" || open_page == "overlay_order" || sorting) {
+  if (open_page == "auto_payloads") {
+    shoulder = startup;
+    shoulder_count = ARRAY_COUNT(startup);
+  } else if (open_page == "overlay_order" || sorting) {
     shoulder = right;
   } else if (open_page == "cheats" && cheat_tab_count() > 1) {
     shoulder = tabs;

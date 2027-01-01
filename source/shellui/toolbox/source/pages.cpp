@@ -1220,7 +1220,7 @@ static bool refresh_rows_in_place(MonoObject *manager,
   const std::vector<payload_entry> payload_flags = payload_entries();
 
   for (const xml_file_ident &entry : xml_files) {
-    if (!set_value_method || entry.plugin)
+    if (!set_value_method || entry.plugin || payload_delay(entry.file))
       continue;
 
     MonoClass *get = find_method_class(manager, "GetElement", 1);

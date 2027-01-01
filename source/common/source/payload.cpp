@@ -235,6 +235,14 @@ static payload_entry *find_entry(std::vector<payload_entry> &entries,
   return nullptr;
 }
 
+unsigned payload_delay(const std::string &name) {
+  if (name.size() < 2 || name.size() > 4 || name.front() != '!' ||
+      name.find_first_not_of("0123456789", 1) != std::string::npos)
+    return 0;
+
+  return atoi(name.c_str() + 1);
+}
+
 bool entry_auto(const std::vector<payload_entry> &entries,
                 const std::string &name) {
   for (const payload_entry &entry : entries)
@@ -292,7 +300,10 @@ std::vector<payload_entry> payload_entries() {
     if (line.empty())
       continue;
 
-    if (payload_entry *known = find_entry(entries, line))
+    payload_entry *known =
+        payload_delay(line) ? nullptr : find_entry(entries, line);
+
+    if (known)
       known->autoload = known->autoload || autoload;
     else
       entries.push_back({line, autoload});
@@ -360,7 +371,7 @@ bool save_order(const std::vector<std::string> &names) {
   std::vector<payload_entry> ordered;
 
   for (const std::string &name : names) {
-    if (find_entry(ordered, name))
+    if (!payload_delay(name) && find_entry(ordered, name))
       continue;
 
     ordered.push_back({name, entry_auto(current, name)});
@@ -394,6 +405,11 @@ std::vector<std::string> sort_payloads(std::vector<std::string> names) {
   std::sort(names.begin(), names.end());
 
   for (const payload_entry &entry : payload_entries()) {
+    if (payload_delay(entry.name)) {
+      ordered.push_back(entry.name);
+      continue;
+    }
+
     auto found = std::find(names.begin(), names.end(), entry.name);
 
     if (found == names.end())

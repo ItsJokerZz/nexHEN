@@ -147,6 +147,10 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 - Installing a package from a `/data` path works. The console's installer can't read that path, and if the title was already installed, it was removed before the install failed.
 
+#### Payloads
+
+- **Load at Startup** can wait between payloads, for one that needs time before the next one loads. Square on a payload adds a wait after it, as a row you can move with L1 and R1, set from 1 to 999 seconds and remove. Saved in `payloads.ini` as a line such as `!5`.
+
 #### Payload and service fixes
 
 - The FTP server and the RNPS dumper can decrypt system files on 14.40 and 14.42.

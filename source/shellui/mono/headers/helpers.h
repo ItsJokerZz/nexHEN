@@ -26,6 +26,7 @@ along with this program; see the file COPYING. If not, see
 
 inline constexpr const char *kPayloadPrefix = "id_toggle_payload_";
 inline constexpr const char *kAutoPayloadPrefix = "id_toggle_auto_payload_";
+inline constexpr const char *kPayloadDelayPrefix = "id_payload_delay_";
 inline constexpr const char *kPluginPrefix = "id_toggle_plugin_";
 inline constexpr const char *kAutoPluginPrefix = "id_toggle_auto_plugin_";
 inline constexpr const char *kProcessPluginPrefix = "id_toggle_process_plugin_";

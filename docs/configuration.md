@@ -214,9 +214,12 @@ One payload file name per line, in the order they load at startup. Add `?autoloa
 ```ini
 ; Load at Startup order
 ftpsrv-custom.elf?autoload
+!5
 my-tool.elf?autoload
 manual-only.elf
 ```
+
+On PS5, a line with `!` and a number from 1 to 999 waits that many seconds before the next payload that loads, on top of the second nexHEN always leaves between payloads. Above, `my-tool.elf` loads 5 seconds later than it would without the `!5`. Add as many of these lines as you need, anywhere in the list.
 
 [Load at Startup](toolbox.md#pages) in the toolbox edits this file.
 

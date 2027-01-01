@@ -175,14 +175,6 @@ static const char *refresh_key_for_page(const std::string &id) {
   return nullptr;
 }
 
-static std::string auto_payload_name(const std::string &id) {
-  for (const xml_file_ident &entry : xml_files)
-    if (entry.ident == id && entry.auto_load && !entry.plugin)
-      return entry.file;
-
-  return std::string();
-}
-
 std::string focused_item_id() {
   MonoClass *klass = settings_class("UIManager");
 
@@ -213,40 +205,90 @@ static bool remove_focused_queue_entry() {
   return false;
 }
 
-static bool move_focused_payload(MonoObject *page, int delta) {
-  std::string name = auto_payload_name(focused_item_id());
+// Rows go by position, because two delays can have the same name.
+static bool load_order_row(const std::string &id,
+                           std::vector<std::string> &names, size_t &index) {
+  bool found = false;
 
-  if (name.empty())
-    return false;
+  for (const xml_file_ident &entry : xml_files) {
+    if (!entry.auto_load || entry.plugin)
+      continue;
 
-  std::vector<std::string> names;
+    if (entry.ident == id) {
+      index = names.size();
+      found = true;
+    }
 
-  for (const xml_file_ident &entry : xml_files)
-    if (entry.auto_load && !entry.plugin)
-      names.push_back(entry.file);
+    names.push_back(entry.file);
+  }
 
-  auto found = std::find(names.begin(), names.end(), name);
+  return found;
+}
 
-  if (found == names.end())
-    return false;
-
-  size_t index = (size_t)(found - names.begin());
-
-  if (delta < 0 ? index == 0 : index + 1 >= names.size())
-    return false;
-
-  size_t target = (size_t)((int)index + delta);
-
-  std::swap(names[index], names[target]);
-
+static void save_load_order(MonoObject *element,
+                            const std::vector<std::string> &names,
+                            size_t focus) {
   if (!save_order(names))
-    return false;
+    return;
 
-  pending_focus = kAutoPayloadPrefix + std::to_string(target + 1);
+  pending_focus =
+      (payload_delay(names[focus]) ? kPayloadDelayPrefix : kAutoPayloadPrefix) +
+      std::to_string(focus + 1);
 
-  queue_page_refresh(page, "auto_payloads");
+  queue_page_refresh(element, "auto_payloads");
+}
 
-  return true;
+void next_payload_delay(MonoObject *element, const std::string &id) {
+  static constexpr unsigned lengths[] = {1, 3, 5, 10, 15, 30, 60};
+  std::vector<std::string> names;
+  size_t index = 0;
+
+  if (!load_order_row(id, names, index))
+    return;
+
+  const unsigned *next = std::upper_bound(
+      std::begin(lengths), std::end(lengths), payload_delay(names[index]));
+
+  names[index] =
+      "!" + std::to_string(next == std::end(lengths) ? lengths[0] : *next);
+  save_load_order(element, names, index);
+}
+
+static void edit_load_order(MonoObject *page, int down) {
+  std::vector<std::string> names;
+  size_t index = 0;
+
+  if (!load_order_row(focused_item_id(), names, index))
+    return;
+
+  const int delay = (int)payload_delay(names[index]);
+  const bool shorter = down & kPadLeft;
+
+  if (delay && ((down & kPadSquare) || (shorter && delay == 1))) {
+    names.erase(names.begin() + index);
+    index -= index > 0;
+  } else if (down & kPadSquare) {
+    names.insert(names.begin() + ++index, "!5");
+  } else if (down & (kPadL1 | kPadR1)) {
+    const bool up = down & kPadL1;
+
+    if (up ? index == 0 : index + 1 >= names.size())
+      return;
+
+    const size_t target = up ? index - 1 : index + 1;
+
+    std::swap(names[index], names[target]);
+    index = target;
+  } else {
+    const int length = std::min(delay + (shorter ? -1 : 1), 999);
+
+    if (!delay || length == delay)
+      return;
+
+    names[index] = "!" + std::to_string(length);
+  }
+
+  save_load_order(page, names, index);
 }
 
 static bool move_focused_overlay_row(MonoObject *page, int delta) {
@@ -300,7 +342,8 @@ static void poll_hint_buttons() {
 
   int down = read_pad_buttons_down();
 
-  if (!(down & (kPadSquare | kPadTriangle | kPadL1 | kPadR1)))
+  if (!(down &
+        (kPadSquare | kPadTriangle | kPadL1 | kPadR1 | kPadLeft | kPadRight)))
     return;
 
   MonoObject *page = current_setting_page();
@@ -313,6 +356,11 @@ static void poll_hint_buttons() {
   if (!key)
     return;
 
+  if (!(down & kPadTriangle) && strcmp(key, "auto_payloads") == 0) {
+    edit_load_order(page, down);
+    return;
+  }
+
   if (down & kPadSquare) {
     if (strcmp(key, "pkg_queue") == 0 && remove_focused_queue_entry())
       queue_page_refresh(page, key);
@@ -321,9 +369,7 @@ static void poll_hint_buttons() {
   }
 
   if (down & (kPadL1 | kPadR1)) {
-    if (strcmp(key, "auto_payloads") == 0)
-      move_focused_payload(page, (down & kPadL1) ? -1 : 1);
-    else if (strcmp(key, "overlay_order") == 0)
+    if (strcmp(key, "overlay_order") == 0)
       move_focused_overlay_row(page, (down & kPadL1) ? -1 : 1);
     else if (strcmp(key, kFolderSortKey) == 0)
       move_focused_folder_game(page, (down & kPadL1) ? -1 : 1);
@@ -334,7 +380,7 @@ static void poll_hint_buttons() {
     return;
   }
 
-  if (strcmp(key, kFolderSortKey) == 0)
+  if (!(down & kPadTriangle) || strcmp(key, kFolderSortKey) == 0)
     return;
 
   if (strcmp(key, "cheats") == 0)

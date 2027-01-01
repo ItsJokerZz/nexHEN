@@ -68,6 +68,23 @@ bool read_payload_list(std::vector<PayloadFile> &files) {
 
   return root != nullptr;
 }
+
+#ifdef __PROSPERO__
+// The daemon lists only payloads, in load order; the delays go between them.
+void add_payload_delays(std::vector<PayloadFile> &files) {
+  std::vector<std::string> names;
+
+  for (const PayloadFile &file : files)
+    names.push_back(file.name);
+
+  names = sort_payloads(names);
+
+  for (size_t i = 0; i < names.size(); ++i)
+    if (payload_delay(names[i]))
+      files.insert(files.begin() + i,
+                   PayloadFile{names[i], "", false, false, 0});
+}
+#endif
 }
 
 namespace {
@@ -180,12 +197,32 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
   std::vector<PayloadFile> files;
   bool known = read_payload_list(files);
   size_t count = 0;
+
+#ifdef __PROSPERO__
+  if (automatic && !files.empty())
+    add_payload_delays(files);
+#endif
+
   for (const PayloadFile &file : files) {
     if (count >= kMaxRows)
       break;
 
     if (!automatic && payload_folder(file.path) != folder)
       continue;
+
+#ifdef __PROSPERO__
+    if (const unsigned seconds = payload_delay(file.name)) {
+      const std::string id = row_id(kPayloadDelayPrefix, file.name, count++);
+
+      add_row(doc, list, "button", id,
+              "Wait " + std::to_string(seconds) +
+                  (seconds == 1 ? " Second" : " Seconds"),
+              "Square to remove · Press to change · Left or Right for 1 second",
+              "clock");
+      xml_files.push_back({false, id, file.name, "", "", true});
+      continue;
+    }
+#endif
 
     const std::string id = row_id(
         automatic ? kAutoPayloadPrefix : kPayloadPrefix, file.name, count);

@@ -43,6 +43,7 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
 - **Payloads**
   - A page for each folder with payloads: **nexHEN Payloads** (`/data/nexHEN/payloads`), **Data Payloads** (`/data/payloads`), a drive's `payloads` folder, or another HEN's or app's folder such as `/data/recompstore/payloads` or Payload Manager's `/data/pldmgr/payloads`; press a payload to start or stop it
   - **Load at Startup**: every payload, from any folder; press one to load it whenever nexHEN loads; reorder with L1 and R1
+    - **Wait** rows (PS5): Square on a payload adds a 5-second wait after it, for a payload that needs time before the next one loads. Move the row with L1 and R1, press it to step through 1, 3, 5, 10, 15, 30 and 60 seconds, change it by one second with Left and Right, and remove it with Square or by going below 1 second
 - **Plugins**
   - **Plugin Autoload**: pick **Every title** or an installed game, listed with its icon, then press a plugin to load it by itself when that title starts. **System Processes**, under Every title, does the same for a process such as ShellUI, loading the plugin whenever that process starts (saved in `plugins.ini` under the process name, such as `[SCESHELLUI]`; `[DEFAULT]` plugins never load into processes)
   - **Running Processes**: the system processes that are running, such as ShellUI, with how many plugins each has loaded; open one and press a plugin to load or unload it in that process

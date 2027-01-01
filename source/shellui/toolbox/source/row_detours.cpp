@@ -596,6 +596,8 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
                {atoi(row.full_path.c_str()), row.file, value == "1"});
       break;
     }
+  } else if (id.starts_with(kPayloadDelayPrefix)) {
+    next_payload_delay(element, id);
   } else if (id.starts_with(kPayloadPrefix) ||
              id.starts_with(kAutoPayloadPrefix) ||
              id.starts_with(kPluginPrefix)) {

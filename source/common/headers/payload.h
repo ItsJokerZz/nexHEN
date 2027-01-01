@@ -71,6 +71,9 @@ struct payload_entry {
 bool entry_auto(const std::vector<payload_entry> &entries,
                 const std::string &name);
 
+// The seconds a load order line such as !5 waits, or 0 for a payload.
+unsigned payload_delay(const std::string &name);
+
 inline constexpr const char *kPluginEveryTitle = "DEFAULT";
 
 struct plugin_rule {

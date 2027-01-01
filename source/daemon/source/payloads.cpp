@@ -827,7 +827,18 @@ static void autoload() {
   const std::vector<payload_entry> entries = payload_entries();
   std::string autoloaded = read_text_file(autoloaded_path);
 
+#ifdef __PROSPERO__
+  unsigned delay = 0;
+#endif
+
   for (const std::string &name : sort_payloads(payload_files())) {
+#ifdef __PROSPERO__
+    if (const unsigned seconds = payload_delay(name)) {
+      delay += seconds;
+      continue;
+    }
+#endif
+
     if (!entry_auto(entries, name))
       continue;
 
@@ -847,6 +858,16 @@ static void autoload() {
       remember_autoload(autoloaded, name);
       continue;
     }
+
+#ifdef __PROSPERO__
+    // Waiting only here keeps a second load, which starts nothing, instant.
+    if (delay) {
+      hen_log(DEBUG, "[Payload] Autoload waits %u seconds before %s", delay,
+              name.c_str());
+      sleep(delay);
+      delay = 0;
+    }
+#endif
 
     std::string message;
 
